@@ -351,7 +351,7 @@ def _needs_candidate_path(
     candidate: DocumentProcessingCandidate, request: DocumentIngestRequest
 ) -> bool:
     return any(
-        selector.drive_id == candidate.drive_id and any(path for path in selector.paths)
+        selector.drive_id == candidate.drive_id and any(selector.paths)
         for selector in request.include + request.exclude
     )
 

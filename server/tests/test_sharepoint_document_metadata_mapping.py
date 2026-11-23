@@ -244,8 +244,9 @@ def test_graph_drive_error_is_reported_before_page_validation() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(MetadataSourceError) as error:
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert error.value.status_code == 400
     assert "valid drive" in str(error.value)

@@ -162,8 +162,9 @@ def test_ib_parser_rejects_unreadable_or_unrecognized_workbooks(data: bytes) -> 
         ):
             pass
 
+    pending = collect()
     with pytest.raises(InvalidWorkbook):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
 
 def test_rha_parser_rejects_unreadable_workbook() -> None:
@@ -173,5 +174,6 @@ def test_rha_parser_rejects_unreadable_workbook() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(InvalidWorkbook):
-        asyncio.run(collect())
+        asyncio.run(pending)

@@ -230,8 +230,9 @@ def test_status_only_exclude_drive_scope_is_validated_before_metadata_writes(
         ):
             pass
 
+    pending = collect()
     with pytest.raises(InvalidMetadataSelection):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert source.calls == []
     assert store.published == []

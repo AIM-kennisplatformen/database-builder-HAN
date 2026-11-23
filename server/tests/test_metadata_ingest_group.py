@@ -337,8 +337,9 @@ def test_invalid_selection_fails_before_any_write(
         ):
             pass
 
+    pending = collect()
     with pytest.raises(ValueError):
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert metadata.calls == []
     assert store.saved == []
 
@@ -398,8 +399,9 @@ def test_overlapping_equal_path_selectors_fail_before_metadata_run_starts() -> N
         ):
             pass
 
+    pending = collect()
     with pytest.raises(ValueError):
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert store.operation_id is None
     assert store.metadata_runs_started == 0
     assert metadata.calls == []

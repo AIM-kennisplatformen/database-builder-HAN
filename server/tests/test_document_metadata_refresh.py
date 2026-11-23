@@ -156,8 +156,9 @@ def test_failed_scan_preserves_published_data_and_cursor() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(MetadataSourceUnavailable):
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert store.failed
     assert store.cursor == "old-cursor"
     assert store.published == {"old": old}
@@ -192,8 +193,9 @@ def test_cleanup_failure_is_logged_without_masking_scan_failure(
         ):
             pass
 
+    pending = collect()
     with pytest.raises(MetadataSourceUnavailable, match="source is unavailable"):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert store.cleanup_attempted
     assert store.staged == {}

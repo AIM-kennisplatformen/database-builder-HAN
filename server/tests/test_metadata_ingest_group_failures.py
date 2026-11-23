@@ -247,8 +247,9 @@ def test_unavailable_explicit_include_fails_before_any_write() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(MetadataDriveIngestFailure) as error:
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert error.value.drive_id == "unknown"
     assert isinstance(error.value.cause, MetadataSourceError)
     assert error.value.cause.status_code == 403
@@ -343,8 +344,9 @@ def test_explicitly_included_drive_denial_stops_run() -> None:
             if isinstance(update, MetadataGroupIngestProgress)
         ]
 
+    pending = collect()
     with pytest.raises(MetadataDriveIngestFailure) as error:
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert error.value.drive_id == "private-drive"
     assert isinstance(error.value.cause, MetadataSourceError)
     assert error.value.cause.status_code == 403
@@ -438,8 +440,9 @@ def test_later_drive_failure_discards_all_staged_drives() -> None:
             elif isinstance(update, MetadataGroupIngestProgress | MetadataGroupIngestSkipped):
                 seen.append(update.drive_id)
 
+    pending = collect()
     with pytest.raises(MetadataDriveIngestFailure) as error:
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert error.value.drive_id == "private-drive"
     assert isinstance(error.value.cause, MetadataSourceError)
     assert seen == ["team-drive"]
@@ -471,6 +474,7 @@ def test_nonmember_group_is_rejected_before_drive_listing() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(GroupDriveNotAccessible):
-        asyncio.run(collect())
+        asyncio.run(pending)
     assert metadata.calls == []

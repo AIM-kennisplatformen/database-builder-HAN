@@ -191,10 +191,11 @@ def test_empty_candidate_result_requires_the_published_snapshot_to_remain_curren
     if current_snapshot:
         assert asyncio.run(query()) == ()
     else:
+        pending = query()
         with pytest.raises(
             ValueError, match="Published metadata snapshot is no longer current"
         ):
-            asyncio.run(query())
+            asyncio.run(pending)
 
     assert connection.execute.await_count == 2
     validation_sql, validation_parameters = connection.execute.await_args_list[1].args
@@ -358,10 +359,11 @@ def test_single_drive_publication_and_run_outcome_share_one_transaction(
         )
 
     if fail_outcome_update:
+        pending = publish()
         with pytest.raises(
             ValueError, match="Combined metadata operation is not active"
         ):
-            asyncio.run(publish())
+            asyncio.run(pending)
         transaction.__aexit__.assert_awaited_once()
         assert transaction.__aexit__.await_args.args[0] is ValueError
     else:

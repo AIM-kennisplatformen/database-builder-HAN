@@ -49,10 +49,9 @@ def test_stream_lifecycle_limits_progress_and_rejects_second_terminal() -> None:
         "complete",
     ]
     assert limiter.calls == 2
+    late_event = StreamEvent("error", {"detail": "late"}, StreamEventKind.ERROR)
     with pytest.raises(RuntimeError, match="after its terminal event"):
-        lifecycle.encode(
-            StreamEvent("error", {"detail": "late"}, StreamEventKind.ERROR)
-        )
+        lifecycle.encode(late_event)
     assert lifecycle.finish() is None
 
 

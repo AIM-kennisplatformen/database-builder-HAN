@@ -57,8 +57,9 @@ def test_candidate_stage_failure_keeps_published_drive_outcome(
         ):
             seen_events.append(event)
 
+    pending = collect()
     with pytest.raises(expected_error):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert store.operation_status == "failed"
     assert store.operation_failure_code == "document_ingest.selection_failed"
@@ -164,8 +165,9 @@ def test_publish_failure_discards_prepared_drive_and_preserves_prior_publication
         ):
             pass
 
+    pending = collect()
     with pytest.raises(RuntimeError, match="publication failed"):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert store.published_drive_ids == ["first"]
     assert [value.id.id[0] for value in store.published] == ["first"]
@@ -186,8 +188,9 @@ def test_commit_then_raise_keeps_published_outcome_in_failed_parent_summary() ->
         ):
             pass
 
+    pending = collect()
     with pytest.raises(RuntimeError, match="acknowledgement lost"):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert store.published_drive_ids == ["first"]
     assert [value.id.id[0] for value in store.published] == ["first"]

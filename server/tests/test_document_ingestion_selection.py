@@ -122,15 +122,14 @@ def test_discarded_first_attempt_can_be_new_and_outdated_and_conflicts() -> None
         ProcessingStatus.NEW,
         ProcessingStatus.OUTDATED,
     }
+    include = (IngestionDriveSelector(drive_id="drive"),)
+    exclude = (
+        IngestionDriveSelector(
+            drive_id="drive", statuses=(ProcessingStatus.OUTDATED,)
+        ),
+    )
     with pytest.raises(InvalidMetadataSelection):
-        _request(
-            include=(IngestionDriveSelector(drive_id="drive"),),
-            exclude=(
-                IngestionDriveSelector(
-                    drive_id="drive", statuses=(ProcessingStatus.OUTDATED,)
-                ),
-            ),
-        )
+        _request(include=include, exclude=exclude)
 
 
 def test_empty_default_include_allows_root_failed_exclusion() -> None:
@@ -177,15 +176,14 @@ def test_root_extension_rule_matches_candidate_without_relative_path() -> None:
 
 
 def test_explicit_root_include_and_equal_path_failed_exclude_conflict() -> None:
+    include = (IngestionDriveSelector(drive_id="drive"),)
+    exclude = (
+        IngestionDriveSelector(
+            drive_id="drive", statuses=(ProcessingStatus.FAILED,)
+        ),
+    )
     with pytest.raises(InvalidMetadataSelection):
-        _request(
-            include=(IngestionDriveSelector(drive_id="drive"),),
-            exclude=(
-                IngestionDriveSelector(
-                    drive_id="drive", statuses=(ProcessingStatus.FAILED,)
-                ),
-            ),
-        )
+        _request(include=include, exclude=exclude)
 
 
 def test_equal_path_impossible_status_overlap_is_accepted() -> None:
@@ -276,15 +274,14 @@ def test_empty_status_selector_matches_no_statuses() -> None:
 
 
 def test_invalid_status_value_is_rejected() -> None:
+    include = (
+        IngestionDriveSelector(
+            drive_id="drive",
+            statuses=cast(tuple[ProcessingStatus, ...], ("not-a-status",)),
+        ),
+    )
     with pytest.raises(InvalidMetadataSelection):
-        _request(
-            include=(
-                IngestionDriveSelector(
-                    drive_id="drive",
-                    statuses=cast(tuple[ProcessingStatus, ...], ("not-a-status",)),
-                ),
-            ),
-        )
+        _request(include=include)
 
 
 def test_child_path_without_statuses_inherits_matching_parent_status_rule() -> None:
