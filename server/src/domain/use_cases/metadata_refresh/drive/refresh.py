@@ -130,7 +130,9 @@ async def _scan_metadata_source(
     except MetadataSourceError:
         raise
     except Exception as exc:
-        raise MetadataSourceUnavailable("Document metadata source is unavailable") from exc
+        raise MetadataSourceUnavailable(
+            "Document metadata source is unavailable"
+        ) from exc
 
 
 async def _stage_document(

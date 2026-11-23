@@ -56,7 +56,9 @@ class _CombinedRefreshState:
     prepared_publication: MetadataDriveRunPublication | None = None
     drive_event_stream: (
         AsyncGenerator[
-            MetadataGroupIngestProgress | MetadataGroupIngestSkipped | MetadataDriveIngestPrepared
+            MetadataGroupIngestProgress
+            | MetadataGroupIngestSkipped
+            | MetadataDriveIngestPrepared
         ]
         | None
     ) = None
@@ -124,17 +126,23 @@ async def _select_independent_refresh_drives(
 
 async def _forward_drive_refresh_events(
     drive_event_stream: AsyncGenerator[
-        MetadataGroupIngestProgress | MetadataGroupIngestSkipped | MetadataDriveIngestPrepared
+        MetadataGroupIngestProgress
+        | MetadataGroupIngestSkipped
+        | MetadataDriveIngestPrepared
     ],
     state: _CombinedRefreshState,
 ) -> AsyncGenerator[
-    MetadataGroupIngestProgress | MetadataGroupIngestSkipped | MetadataDriveIngestPrepared
+    MetadataGroupIngestProgress
+    | MetadataGroupIngestSkipped
+    | MetadataDriveIngestPrepared
 ]:
     async for event in drive_event_stream:
         match event:
             case MetadataDriveIngestPrepared() | MetadataGroupIngestSkipped():
                 yield event
-            case MetadataGroupIngestProgress(drive_id=drive_id, progress=drive_progress):
+            case MetadataGroupIngestProgress(
+                drive_id=drive_id, progress=drive_progress
+            ):
                 state.processed_document_count += 1
                 state.drive_processed_document_count += 1
                 yield MetadataGroupIngestProgress(
@@ -266,7 +274,9 @@ async def _refresh_drive_metadata_independently(
                     case MetadataGroupIngestProgress():
                         yield event
         except MetadataDriveIngestFailure as exc:
-            yield await _record_drive_refresh_failure(store, operation_id, drive_id, exc, state)
+            yield await _record_drive_refresh_failure(
+                store, operation_id, drive_id, exc, state
+            )
             return
     finally:
         with anyio.CancelScope(shield=True):

@@ -129,7 +129,9 @@ def _build_event(
                 },
                 StreamEventKind.NON_TERMINAL,
             )
-        case MetadataGroupIngestResult(processed_count=processed_count, skipped_drive_ids=skipped):
+        case MetadataGroupIngestResult(
+            processed_count=processed_count, skipped_drive_ids=skipped
+        ):
             api_event = MetadataIngestEvent(
                 status=MetadataIngestEventStatus.COMPLETE,
                 group_id=group_id,
@@ -142,7 +144,9 @@ def _build_event(
                 api_event.model_dump(exclude_none=True),
                 StreamEventKind.COMPLETE,
             )
-        case MetadataGroupIngestSkipped(processed_count=processed_count, drive_id=drive_id):
+        case MetadataGroupIngestSkipped(
+            processed_count=processed_count, drive_id=drive_id
+        ):
             api_event = MetadataIngestEvent(
                 status=MetadataIngestEventStatus.SKIPPED,
                 group_id=group_id,
@@ -182,7 +186,9 @@ def _build_failure_event(
     public_error: PublicError,
     exc: Exception | MetadataDriveIngestFailure,
     group_id: str,
-    last_progress_event: MetadataGroupIngestProgress | MetadataGroupIngestSkipped | None,
+    last_progress_event: MetadataGroupIngestProgress
+    | MetadataGroupIngestSkipped
+    | None,
     operation_id: str | None,
 ) -> StreamEvent:
     drive_id = exc.drive_id if isinstance(exc, MetadataDriveIngestFailure) else None
@@ -214,7 +220,9 @@ def _build_refresh_event_context(
     | MetadataGroupIngestSkipped
     | MetadataGroupIngestResult,
     operation_id: str | None,
-    last_progress_event: MetadataGroupIngestProgress | MetadataGroupIngestSkipped | None,
+    last_progress_event: MetadataGroupIngestProgress
+    | MetadataGroupIngestSkipped
+    | None,
 ) -> tuple[str | None, MetadataGroupIngestProgress | MetadataGroupIngestSkipped | None]:
     match event:
         case MetadataGroupIngestStarted(operation_id=started_operation_id):
@@ -238,7 +246,9 @@ async def ingest_group_metadata_endpoint(
     source: Annotated[DocumentRefreshSource, Depends(get_document_metadata_source)],
     store: Annotated[DocumentRefreshStore, Depends(get_document_store)],
 ) -> AsyncGenerator[ServerSentEvent]:
-    last_progress_event: MetadataGroupIngestProgress | MetadataGroupIngestSkipped | None = None
+    last_progress_event: (
+        MetadataGroupIngestProgress | MetadataGroupIngestSkipped | None
+    ) = None
     operation_id: str | None = None
     missing_outcome = _build_failure_event(
         build_internal_error(),
@@ -304,7 +314,10 @@ async def ingest_group_metadata_endpoint(
         if response is not None:
             log_missing_outcome(
                 "metadata",
-                identifiers={"operation": METADATA_INGEST_OPERATION, "group_id": group_id},
+                identifiers={
+                    "operation": METADATA_INGEST_OPERATION,
+                    "group_id": group_id,
+                },
             )
             yield response
     finally:

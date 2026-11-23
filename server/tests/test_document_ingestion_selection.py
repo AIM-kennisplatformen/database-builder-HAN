@@ -124,9 +124,7 @@ def test_discarded_first_attempt_can_be_new_and_outdated_and_conflicts() -> None
     }
     include = (IngestionDriveSelector(drive_id="drive"),)
     exclude = (
-        IngestionDriveSelector(
-            drive_id="drive", statuses=(ProcessingStatus.OUTDATED,)
-        ),
+        IngestionDriveSelector(drive_id="drive", statuses=(ProcessingStatus.OUTDATED,)),
     )
     with pytest.raises(InvalidMetadataSelection):
         _request(include=include, exclude=exclude)
@@ -178,9 +176,7 @@ def test_root_extension_rule_matches_candidate_without_relative_path() -> None:
 def test_explicit_root_include_and_equal_path_failed_exclude_conflict() -> None:
     include = (IngestionDriveSelector(drive_id="drive"),)
     exclude = (
-        IngestionDriveSelector(
-            drive_id="drive", statuses=(ProcessingStatus.FAILED,)
-        ),
+        IngestionDriveSelector(drive_id="drive", statuses=(ProcessingStatus.FAILED,)),
     )
     with pytest.raises(InvalidMetadataSelection):
         _request(include=include, exclude=exclude)

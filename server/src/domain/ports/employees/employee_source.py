@@ -17,9 +17,7 @@ class EmployeeStreamItem:
 class EmployeeSource(Protocol):
     """Stream employee records and source counts for a synchronization."""
 
-    def stream_employees(
-        self, limit: int | None
-    ) -> AsyncIterator[EmployeeStreamItem]:
+    def stream_employees(self, limit: int | None) -> AsyncIterator[EmployeeStreamItem]:
         """Stream employee records with source counts.
 
         Args:

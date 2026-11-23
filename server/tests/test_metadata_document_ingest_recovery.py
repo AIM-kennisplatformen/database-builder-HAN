@@ -84,7 +84,10 @@ def test_cancellation_keeps_published_drive_and_marks_active_drive_interrupted()
         assert isinstance(await anext(updates), MetadataGroupIngestStarted)
         while True:
             event = await anext(updates)
-            if isinstance(event, MetadataGroupIngestProgress) and event.drive_id == "second":
+            if (
+                isinstance(event, MetadataGroupIngestProgress)
+                and event.drive_id == "second"
+            ):
                 await updates.aclose()
                 break
 
@@ -232,7 +235,10 @@ def test_cancel_during_publication_discards_prepared_drive() -> None:
         assert isinstance(await anext(updates), MetadataGroupIngestStarted)
         while True:
             event = await anext(updates)
-            if isinstance(event, MetadataGroupIngestProgress) and event.drive_id == "second":
+            if (
+                isinstance(event, MetadataGroupIngestProgress)
+                and event.drive_id == "second"
+            ):
                 pending = asyncio.create_task(anext(updates))
                 await asyncio.wait_for(store.publish_started.wait(), timeout=1)
                 pending.cancel()

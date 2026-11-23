@@ -307,7 +307,11 @@ def test_channel_folder_root_is_passed_to_metadata_scan() -> None:
         return [
             update.drive_id
             async for update in refresh_group_metadata_atomically(
-                "user", MetadataGroupIngestRequest("group"), ChannelGroup(), metadata, store
+                "user",
+                MetadataGroupIngestRequest("group"),
+                ChannelGroup(),
+                metadata,
+                store,
             )
             if isinstance(update, MetadataGroupIngestProgress)
         ]

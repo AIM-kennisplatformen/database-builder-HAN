@@ -91,7 +91,9 @@ async def _discard_snapshot[T: UbwfrisRow](
     try:
         await writer.discard_snapshot(snapshot_id)
     except Exception as exc:
-        raise UbwfrisStoreUnavailable("Failed to remove the incomplete snapshot") from exc
+        raise UbwfrisStoreUnavailable(
+            "Failed to remove the incomplete snapshot"
+        ) from exc
 
 
 async def _publish_snapshot[T: UbwfrisRow](
@@ -103,7 +105,9 @@ async def _publish_snapshot[T: UbwfrisRow](
     try:
         await writer.publish_snapshot(snapshot_id, operation_id, summary)
     except Exception as exc:
-        raise UbwfrisStoreUnavailable("Failed to complete the workbook snapshot") from exc
+        raise UbwfrisStoreUnavailable(
+            "Failed to complete the workbook snapshot"
+        ) from exc
 
 
 def _validate_ubwfris_row(row: UbwfrisRow) -> tuple[UbwfrisRow, bool]:

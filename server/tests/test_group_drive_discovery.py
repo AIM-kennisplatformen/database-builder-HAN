@@ -78,10 +78,12 @@ def test_use_cases_deduplicate_groups_and_list_only_requested_group_drives() -> 
 def test_graph_source_rejects_a_repeated_next_link() -> None:
     client = MagicMock()
     first_url = "https://graph.microsoft.com/v1.0/users/user/memberOf"
-    client.users.by_user_id.return_value.member_of.with_url.return_value.get = AsyncMock(
-        return_value=Response(
-            200,
-            json={"value": [], "@odata.nextLink": first_url},
+    client.users.by_user_id.return_value.member_of.with_url.return_value.get = (
+        AsyncMock(
+            return_value=Response(
+                200,
+                json={"value": [], "@odata.nextLink": first_url},
+            )
         )
     )
     source = GroupDriveSourceMsGraph(cast(GraphServiceClient, client))

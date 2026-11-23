@@ -11,11 +11,11 @@ from config import config
 def run_migrations_online() -> None:
     url = URL.create(
         drivername="postgresql+psycopg",
-        username=config.postgres_user,
-        password=config.postgres_password,
-        host=config.postgres_host,
-        port=config.postgres_port,
-        database=config.postgres_db,
+        username=config.postgres.user,
+        password=config.postgres.password,
+        host=config.postgres.host,
+        port=config.postgres.port,
+        database=config.postgres.db,
     )
     engine = create_engine(url, poolclass=NullPool)
     try:

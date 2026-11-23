@@ -240,7 +240,9 @@ def test_unavailable_explicit_include_fails_before_any_write() -> None:
     async def collect() -> None:
         async for _ in refresh_group_metadata_atomically(
             "user",
-            MetadataGroupIngestRequest("group", include=[MetadataDriveSelector("unknown")]),
+            MetadataGroupIngestRequest(
+                "group", include=[MetadataDriveSelector("unknown")]
+            ),
             Groups(),
             metadata,
             store,
@@ -292,7 +294,11 @@ def test_inaccessible_drive_is_skipped_and_later_drive_continues() -> None:
         return [
             update
             async for update in refresh_group_metadata_atomically(
-                "user", MetadataGroupIngestRequest("group"), ThreeDrives(), metadata, store
+                "user",
+                MetadataGroupIngestRequest("group"),
+                ThreeDrives(),
+                metadata,
+                store,
             )
         ]
 
@@ -437,7 +443,9 @@ def test_later_drive_failure_discards_all_staged_drives() -> None:
         ):
             if isinstance(update, MetadataGroupIngestStarted):
                 operation_ids.append(update.operation_id)
-            elif isinstance(update, MetadataGroupIngestProgress | MetadataGroupIngestSkipped):
+            elif isinstance(
+                update, MetadataGroupIngestProgress | MetadataGroupIngestSkipped
+            ):
                 seen.append(update.drive_id)
 
     pending = collect()

@@ -73,7 +73,9 @@ async def _stage_and_publish_group_metadata(
             try:
                 async for event in drive_events:
                     match event:
-                        case MetadataGroupIngestSkipped(drive_id=drive_id, reason=reason):
+                        case MetadataGroupIngestSkipped(
+                            drive_id=drive_id, reason=reason
+                        ):
                             skipped_drive_ids.append(drive_id)
                             yield MetadataGroupIngestSkipped(
                                 drive_id, reason, processed_document_count

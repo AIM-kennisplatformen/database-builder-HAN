@@ -29,7 +29,9 @@ async def stage_drive_metadata_refresh(
     allow_skip: bool,
     capture_relative_paths: bool = False,
 ) -> AsyncGenerator[
-    MetadataGroupIngestProgress | MetadataGroupIngestSkipped | MetadataDriveIngestPrepared
+    MetadataGroupIngestProgress
+    | MetadataGroupIngestSkipped
+    | MetadataDriveIngestPrepared
 ]:
     """Adapt one drive's staging events for group refresh consumers.
 

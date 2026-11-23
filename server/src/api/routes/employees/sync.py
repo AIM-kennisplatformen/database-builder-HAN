@@ -48,9 +48,7 @@ EMPLOYEE_SYNC_OPERATION = "employee.sync"
     "/sync",
     summary="Delete all synced employee data",
     responses={
-        409: {
-            "description": "Conflict: employee sync is active or overrides exist"
-        }
+        409: {"description": "Conflict: employee sync is active or overrides exist"}
     },
     include_in_schema=config.delete_endpoints.employee,
 )
@@ -152,7 +150,10 @@ def _build_failure_event(
             "status": EmployeesSyncProgressStatus.ERROR.value,
             "operation_id": operation_id,
             "error": public_error.as_dict(),
-            "context": {"operation": EMPLOYEE_SYNC_OPERATION, "operation_id": operation_id},
+            "context": {
+                "operation": EMPLOYEE_SYNC_OPERATION,
+                "operation_id": operation_id,
+            },
             "progress": {
                 "processed_count": progress.processed_count if progress else 0,
                 "total_count": progress.total_count if progress else None,
@@ -189,7 +190,10 @@ async def sync_employees_endpoint(
         missing_outcome,
     )
     updates = sync_employees(
-        EmployeeSyncRequest(limit_count=request.limit_count), source, store, principal_id
+        EmployeeSyncRequest(limit_count=request.limit_count),
+        source,
+        store,
+        principal_id,
     )
     last_progress: EmployeeSyncProgress | None = None
     operation_id: str | None = None
@@ -219,7 +223,9 @@ async def sync_employees_endpoint(
     else:
         response = lifecycle.finish()
         if response is not None:
-            log_missing_outcome("employee", identifiers={"operation": EMPLOYEE_SYNC_OPERATION})
+            log_missing_outcome(
+                "employee", identifiers={"operation": EMPLOYEE_SYNC_OPERATION}
+            )
             yield response
     finally:
         with anyio.CancelScope(shield=True):
