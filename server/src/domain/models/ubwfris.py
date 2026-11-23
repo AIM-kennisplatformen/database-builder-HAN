@@ -16,14 +16,6 @@ class UbwfrisIngestRequest[T: UbwfrisRow]:
     workbook: UbwfrisWorkbook[T]
 
 
-@dataclass(frozen=True)
-class UbwfrisIngestProgress:
-    total_rows: int
-    processed_rows: int
-    created_rows: int
-    invalid_row_count: int
-
-
 class UbwfrisIngestStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
@@ -38,9 +30,6 @@ class UbwfrisIngestResult:
     invalid_row_count: int
     invalid_row_numbers: tuple[int, ...]
     error: str | None = None
-
-
-type UbwfrisIngestEvent = UbwfrisIngestProgress | UbwfrisIngestResult
 
 
 type UbwfrisRow = IbRow | RhaRow

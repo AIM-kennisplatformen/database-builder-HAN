@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
@@ -77,15 +76,9 @@ def test_ib_parser_finds_headers_on_later_sheet_and_reports_bad_rows() -> None:
 
     parser = UbwfrisIbExcelParser()
 
-    async def collect():
-        return [
-            row
-            async for row in parser.stream_ubwfris_rows(
-                UbwfrisWorkbook[IbRow](_workbook_bytes(populate))
-            )
-        ]
-
-    parsed = asyncio.run(collect())
+    parsed = parser.parse_ubwfris_rows(
+        UbwfrisWorkbook[IbRow](_workbook_bytes(populate))
+    )
 
     assert [(row.row_number, row.total_rows) for row in parsed] == [(3, 2), (4, 2)]
     assert parsed[0].row is not None
@@ -151,15 +144,9 @@ def test_rha_parser_uses_second_duplicate_employment_cost_center_and_excel_date(
 
     parser = UbwfrisRhaExcelParser()
 
-    async def collect():
-        return [
-            item
-            async for item in parser.stream_ubwfris_rows(
-                UbwfrisWorkbook[RhaRow](_workbook_bytes(populate))
-            )
-        ]
-
-    parsed = asyncio.run(collect())
+    parsed = parser.parse_ubwfris_rows(
+        UbwfrisWorkbook[RhaRow](_workbook_bytes(populate))
+    )
 
     assert [(item.row_number, item.total_rows) for item in parsed] == [(2, 2), (3, 2)]
     assert parsed[0].row is not None
@@ -205,15 +192,9 @@ def test_rha_parser_finds_later_sheet_and_skips_blank_rows() -> None:
         sheet.append([None] * len(row))
         sheet.append([*row[:1], "Second row", *row[2:]])
 
-    async def collect():
-        return [
-            item
-            async for item in UbwfrisRhaExcelParser().stream_ubwfris_rows(
-                UbwfrisWorkbook[RhaRow](_workbook_bytes(populate))
-            )
-        ]
-
-    parsed = asyncio.run(collect())
+    parsed = UbwfrisRhaExcelParser().parse_ubwfris_rows(
+        UbwfrisWorkbook[RhaRow](_workbook_bytes(populate))
+    )
 
     assert [(item.row_number, item.total_rows) for item in parsed] == [(3, 2), (5, 2)]
     assert parsed[0].row is not None
@@ -224,25 +205,15 @@ def test_rha_parser_finds_later_sheet_and_skips_blank_rows() -> None:
 
 @pytest.mark.parametrize("data", [b"not an excel file", _workbook_with_wrong_header()])
 def test_ib_parser_rejects_unreadable_or_unrecognized_workbooks(data: bytes) -> None:
-    async def collect() -> None:
-        async for _row in UbwfrisIbExcelParser().stream_ubwfris_rows(
-            UbwfrisWorkbook[IbRow](data)
-        ):
-            pass
-
-    pending = collect()
+    workbook = UbwfrisWorkbook[IbRow](data)
+    parser = UbwfrisIbExcelParser()
     with pytest.raises(InvalidWorkbook):
-        asyncio.run(pending)
+        parser.parse_ubwfris_rows(workbook)
 
 
 @pytest.mark.parametrize("data", [b"not an excel file", _workbook_with_wrong_header()])
 def test_rha_parser_rejects_unreadable_or_unrecognized_workbooks(data: bytes) -> None:
-    async def collect() -> None:
-        async for _row in UbwfrisRhaExcelParser().stream_ubwfris_rows(
-            UbwfrisWorkbook[RhaRow](data)
-        ):
-            pass
-
-    pending = collect()
+    workbook = UbwfrisWorkbook[RhaRow](data)
+    parser = UbwfrisRhaExcelParser()
     with pytest.raises(InvalidWorkbook):
-        asyncio.run(pending)
+        parser.parse_ubwfris_rows(workbook)

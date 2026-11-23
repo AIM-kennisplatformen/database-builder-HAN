@@ -1,5 +1,5 @@
-from collections.abc import AsyncGenerator, AsyncIterator
-from dataclasses import dataclass, field, replace
+from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import assert_never, cast
 from uuid import UUID
@@ -16,8 +16,6 @@ from domain.exceptions.ubwfris_ingest_errors import (
 from domain.models.ubwfris import (
     IbRow,
     RhaRow,
-    UbwfrisIngestEvent,
-    UbwfrisIngestProgress,
     UbwfrisIngestRequest,
     UbwfrisIngestResult,
     UbwfrisIngestStatus,
@@ -28,18 +26,17 @@ from domain.ports.ubwfris.ubwfris_parser import ParsedUbwfrisRow, UbwfrisParser
 from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
 
 
-async def _stream_ubwfris_parser[T: UbwfrisRow](
+def _parse_ubwfris_parser[T: UbwfrisRow](
     parser: UbwfrisParser[T],
     workbook: UbwfrisWorkbook[T],
-) -> AsyncIterator[ParsedUbwfrisRow[T]]:
-    """Forward parsed workbook rows while preserving validation errors.
+) -> Sequence[ParsedUbwfrisRow[T]]:
+    """Parse workbook rows while preserving validation errors.
 
     Parser implementation errors are translated to ``ParserFailure`` so callers
     can distinguish malformed workbooks from parser infrastructure failures.
     """
     try:
-        async for item in parser.stream_ubwfris_rows(workbook):
-            yield item
+        return parser.parse_ubwfris_rows(workbook)
     except InvalidWorkbook:
         raise
     except Exception as exc:
@@ -49,7 +46,7 @@ async def _stream_ubwfris_parser[T: UbwfrisRow](
 async def _stage_ubwfris_rows[T: UbwfrisRow](
     writer: UbwfrisWriter[T], snapshot_id: str, rows: list[T]
 ) -> int:
-    """Stage a batch, preserving duplicate and workbook validation errors."""
+    """Stage validated workbook rows, preserving domain errors."""
     try:
         return await writer.stage_ubwfris_rows(snapshot_id, rows)
     except DuplicateUpload, InvalidWorkbook:
@@ -204,89 +201,6 @@ def _validate_rha_row(row: RhaRow) -> tuple[RhaRow, bool]:
     return normalized, valid
 
 
-@dataclass
-class _WorkbookProgress[T: UbwfrisRow]:
-    """Accumulate row counts, duplicate tracking, and the current staging batch."""
-
-    total_rows: int = 0
-    processed_rows: int = 0
-    created_rows: int = 0
-    invalid_row_numbers: list[int] = field(default_factory=list)
-    seen_row_numbers: set[int] = field(default_factory=set)
-    batch: list[T] = field(default_factory=list)
-
-
-async def _flush_workbook_row_batch[T: UbwfrisRow](
-    writer: UbwfrisWriter[T], snapshot_id: str, progress: _WorkbookProgress[T]
-) -> None:
-    if not progress.batch:
-        return
-    progress.created_rows += await _stage_ubwfris_rows(
-        writer, snapshot_id, progress.batch
-    )
-    progress.batch.clear()
-
-
-async def _accept_workbook_row[T: UbwfrisRow](
-    item: ParsedUbwfrisRow[T],
-    writer: UbwfrisWriter[T],
-    snapshot_id: str,
-    progress: _WorkbookProgress[T],
-) -> None:
-    row_number = item.row_number
-    if row_number in progress.seen_row_numbers:
-        progress.invalid_row_numbers.append(row_number)
-        return
-    progress.seen_row_numbers.add(row_number)
-    if item.row is None:
-        progress.invalid_row_numbers.append(row_number)
-        return
-    normalized_row, is_valid = _validate_ubwfris_row(item.row)
-    if not is_valid:
-        progress.invalid_row_numbers.append(row_number)
-        return
-    progress.batch.append(cast(T, normalized_row))
-    if len(progress.batch) >= 1000:
-        await _flush_workbook_row_batch(writer, snapshot_id, progress)
-
-
-async def _consume_workbook_rows[T: UbwfrisRow](
-    parser: UbwfrisParser[T],
-    writer: UbwfrisWriter[T],
-    workbook: UbwfrisWorkbook[T],
-    snapshot_id: str,
-    progress: _WorkbookProgress[T],
-) -> AsyncIterator[UbwfrisIngestProgress]:
-    """Consume, validate, and stage rows, yielding progress as rows are parsed.
-
-    The workbook is rejected if it has no rows, any invalid or duplicate row, or
-    no valid rows to stage; callers therefore publish only wholly valid imports.
-    """
-    async for item in _stream_ubwfris_parser(parser, workbook):
-        progress.total_rows = item.total_rows
-        await _accept_workbook_row(item, writer, snapshot_id, progress)
-        progress.processed_rows += 1
-        yield UbwfrisIngestProgress(
-            total_rows=progress.total_rows,
-            processed_rows=progress.processed_rows,
-            created_rows=progress.created_rows,
-            invalid_row_count=len(progress.invalid_row_numbers),
-        )
-    await _flush_workbook_row_batch(writer, snapshot_id, progress)
-    if progress.processed_rows == 0:
-        raise InvalidWorkbook("The uploaded workbook is empty")
-    if progress.invalid_row_numbers:
-        raise InvalidWorkbook(
-            "Workbook contains invalid rows",
-            invalid_row_numbers=tuple(progress.invalid_row_numbers),
-        )
-    if progress.created_rows == 0:
-        raise InvalidWorkbook(
-            "The uploaded workbook has no valid rows",
-            invalid_row_numbers=tuple(progress.invalid_row_numbers),
-        )
-
-
 async def _handle_ingest_failure[T: UbwfrisRow](
     exc: BaseException,
     writer: UbwfrisWriter[T],
@@ -294,22 +208,26 @@ async def _handle_ingest_failure[T: UbwfrisRow](
     operation_id: UUID,
     snapshot_started: bool,
     operation_started: bool,
-    progress: _WorkbookProgress[T],
+    total_rows: int,
+    processed_rows: int,
+    staged_rows: int,
+    validated_rows: int,
+    invalid_row_numbers: list[int],
 ) -> None:
-    interrupted = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
+    interrupted = isinstance(exc, anyio.get_cancelled_exc_class())
     if isinstance(exc, InvalidWorkbook):
-        progress.invalid_row_numbers = list(
-            dict.fromkeys((*progress.invalid_row_numbers, *exc.invalid_row_numbers))
+        invalid_row_numbers[:] = dict.fromkeys(
+            (*invalid_row_numbers, *exc.invalid_row_numbers)
         )
     failure_code, reason = _ubwfris_failure(exc, interrupted)
     failure_summary: dict[str, object] = {
-        "total_rows": progress.total_rows,
-        "processed_rows": progress.processed_rows,
-        "staged_rows": progress.created_rows,
-        "validated_rows": progress.created_rows + len(progress.batch),
+        "total_rows": total_rows,
+        "processed_rows": processed_rows,
+        "staged_rows": staged_rows,
+        "validated_rows": validated_rows,
         "published_rows": 0,
-        "invalid_rows": len(progress.invalid_row_numbers),
-        "invalid_row_numbers": progress.invalid_row_numbers,
+        "invalid_rows": len(invalid_row_numbers),
+        "invalid_row_numbers": invalid_row_numbers,
         "reason": reason,
     }
     if isinstance(exc, DomainError):
@@ -341,23 +259,23 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
     snapshot_id: str,
     operation_id: UUID,
     principal_id: str,
-) -> AsyncGenerator[UbwfrisIngestEvent]:
+) -> UbwfrisIngestResult:
     """Validate a workbook and publish its staged rows as one snapshot.
 
-    Rows are staged in batches, but the snapshot is visible only after every row
-    passes validation. Any failure discards the incomplete snapshot and records
-    the failed or interrupted operation.
+    All rows are validated before staging. The snapshot is visible only after
+    every row passes validation. Any failure discards the incomplete snapshot
+    and records the failed or interrupted operation.
 
     Args:
         req: Workbook and workbook-specific row model.
-        parser: Parser that streams rows from the workbook.
+        parser: Parser that reads rows from the workbook.
         writer: Store that stages and publishes the snapshot.
         snapshot_id: Stable identifier used for duplicate-upload detection.
         operation_id: Identifier for the upload operation record.
         principal_id: Principal associated with the operation.
 
-    Yields:
-        Row progress events followed by the completed ingest result.
+    Returns:
+        The completed ingest result.
 
     Raises:
         InvalidWorkbook: If the workbook is empty or contains invalid rows.
@@ -365,7 +283,11 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
         ParserFailure: If parsing fails for an infrastructure reason.
         UbwfrisStoreUnavailable: If persistence fails.
     """
-    progress = _WorkbookProgress[T]()
+    total_rows = 0
+    processed_rows = 0
+    staged_rows = 0
+    validated_rows = 0
+    invalid_row_numbers: list[int] = []
     completed = False
     operation_started = False
     snapshot_started = False
@@ -377,28 +299,53 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
 
         await _begin_snapshot(writer, snapshot_id)
         snapshot_started = True
-        async for progress_event in _consume_workbook_rows(
-            parser, writer, req.workbook, snapshot_id, progress
-        ):
-            yield progress_event
+        parsed_rows = _parse_ubwfris_parser(parser, req.workbook)
+        total_rows = parsed_rows[-1].total_rows if parsed_rows else 0
+        processed_rows = len(parsed_rows)
+        seen_row_numbers: set[int] = set()
+        valid_rows: list[T] = []
+        for item in parsed_rows:
+            if item.row_number in seen_row_numbers:
+                invalid_row_numbers.append(item.row_number)
+                continue
+            seen_row_numbers.add(item.row_number)
+            if item.row is None:
+                invalid_row_numbers.append(item.row_number)
+                continue
+            normalized_row, is_valid = _validate_ubwfris_row(item.row)
+            if not is_valid:
+                invalid_row_numbers.append(item.row_number)
+                continue
+            valid_rows.append(cast(T, normalized_row))
+        validated_rows = len(valid_rows)
+        if processed_rows == 0:
+            raise InvalidWorkbook("The uploaded workbook is empty")
+        if invalid_row_numbers:
+            raise InvalidWorkbook(
+                "Workbook contains invalid rows",
+                invalid_row_numbers=tuple(invalid_row_numbers),
+            )
+        if not valid_rows:
+            raise InvalidWorkbook("The uploaded workbook has no valid rows")
+        staged_rows = await _stage_ubwfris_rows(writer, snapshot_id, valid_rows)
 
         await anyio.lowlevel.checkpoint()
         summary: dict[str, object] = {
-            "total_rows": progress.total_rows,
-            "processed_rows": progress.processed_rows,
-            "created_rows": progress.created_rows,
+            "total_rows": total_rows,
+            "processed_rows": processed_rows,
+            "created_rows": staged_rows,
             "invalid_rows": 0,
             "invalid_row_numbers": [],
         }
         await _publish_snapshot(writer, snapshot_id, operation_id, summary)
         completed = True
-        yield UbwfrisIngestResult(
+        return UbwfrisIngestResult(
             status=UbwfrisIngestStatus.COMPLETED,
-            total_rows=progress.total_rows,
-            processed_rows=progress.processed_rows,
-            created_rows=progress.created_rows,
-            invalid_row_count=len(progress.invalid_row_numbers),
-            invalid_row_numbers=tuple(progress.invalid_row_numbers),
+            total_rows=total_rows,
+            processed_rows=processed_rows,
+            created_rows=staged_rows,
+            invalid_row_count=len(invalid_row_numbers),
+            invalid_row_numbers=tuple(invalid_row_numbers),
         )
     except BaseException as exc:
         if completed:
@@ -410,7 +357,11 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
             operation_id,
             snapshot_started,
             operation_started,
-            progress,
+            total_rows,
+            processed_rows,
+            staged_rows,
+            validated_rows,
+            invalid_row_numbers,
         )
         raise
 

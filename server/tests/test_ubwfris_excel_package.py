@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date
 from io import BytesIO
 
@@ -79,19 +78,11 @@ def _rha_workbook_bytes(registration_date: object, *, use_1904_epoch: bool) -> b
 def test_rha_parser_reads_date_objects_and_excel_serials(
     registration_date: object, use_1904_epoch: bool, expected_date: date
 ) -> None:
-    async def collect():
-        return [
-            item
-            async for item in UbwfrisRhaExcelParser().stream_ubwfris_rows(
-                UbwfrisWorkbook[RhaRow](
-                    _rha_workbook_bytes(
-                        registration_date, use_1904_epoch=use_1904_epoch
-                    )
-                )
-            )
-        ]
-
-    parsed = asyncio.run(collect())
+    parsed = UbwfrisRhaExcelParser().parse_ubwfris_rows(
+        UbwfrisWorkbook[RhaRow](
+            _rha_workbook_bytes(registration_date, use_1904_epoch=use_1904_epoch)
+        )
+    )
 
     assert len(parsed) == 1
     assert parsed[0].row is not None

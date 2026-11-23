@@ -30,7 +30,6 @@ from domain.exceptions.ubwfris_ingest_errors import (
 from domain.models.ubwfris import (
     IbRow,
     RhaRow,
-    UbwfrisIngestProgress,
     UbwfrisIngestRequest,
     UbwfrisIngestResult,
     UbwfrisRow,
@@ -118,25 +117,15 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
     workbook = UbwfrisWorkbook[T](await file.read())
     snapshot_id = sha256(workbook.file).hexdigest()
     operation_id = uuid4()
-    last_progress: UbwfrisIngestProgress | None = None
-    updates = ingest_ubwfris_workbook(
-        UbwfrisIngestRequest(workbook),
-        parser,
-        writer,
-        snapshot_id,
-        operation_id,
-        principal_id,
-    )
-
     try:
-        result: UbwfrisIngestResult | None = None
-        async for update in updates:
-            if isinstance(update, UbwfrisIngestProgress):
-                last_progress = update
-            else:
-                result = update
-        if result is None:
-            raise RuntimeError("UBWFRIS ingest ended without a result")
+        result: UbwfrisIngestResult = await ingest_ubwfris_workbook(
+            UbwfrisIngestRequest(workbook),
+            parser,
+            writer,
+            snapshot_id,
+            operation_id,
+            principal_id,
+        )
     except Exception as exc:  # noqa: BLE001 - map ingest failures to safe HTTP errors
         public_error = UbwfrisErrorMapper.describe(exc)
         log_api_failure(
@@ -152,14 +141,9 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
         if isinstance(exc, DomainError) and exc.failure_summary is not None:
             failure_summary: dict[str, object] = dict(exc.failure_summary)
         else:
-            processed_rows = 0
-            staged_rows = 0
-            if last_progress is not None:
-                processed_rows = last_progress.processed_rows
-                staged_rows = last_progress.created_rows
             failure_summary = {
-                "processed_rows": processed_rows,
-                "staged_rows": staged_rows,
+                "processed_rows": 0,
+                "staged_rows": 0,
                 "published_rows": 0,
                 "invalid_rows": 0,
                 "invalid_row_numbers": [],
@@ -174,9 +158,6 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
                 "summary": failure_summary,
             },
         )
-    finally:
-        await updates.aclose()
-
     return UbwfrisIngestResponse(
         operation_id=operation_id,
         snapshot_id=snapshot_id,

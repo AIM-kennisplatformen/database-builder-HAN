@@ -1,9 +1,9 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, cast, override
+from typing import Any, cast, final, override
 from uuid import UUID
 
 import pytest
@@ -67,14 +67,16 @@ class FakeParser[T: UbwfrisRow]:
         self.rows: list[T] = list(rows)
         self.broken: bool = broken
 
-    async def stream_ubwfris_rows(
+    def parse_ubwfris_rows(
         self, workbook: UbwfrisWorkbook[T]
-    ) -> AsyncIterator[ParsedUbwfrisRow[T]]:
+    ) -> list[ParsedUbwfrisRow[T]]:
         assert workbook.file == b"same-workbook"
-        for index, row in enumerate(self.rows, start=1):
-            yield ParsedUbwfrisRow(row, row_number=index, total_rows=len(self.rows))
         if self.broken:
             raise RuntimeError("private parser exception")
+        return [
+            ParsedUbwfrisRow(row, row_number=index, total_rows=len(self.rows))
+            for index, row in enumerate(self.rows, start=1)
+        ]
 
 
 class FakeWriter[T: UbwfrisRow]:
@@ -85,6 +87,7 @@ class FakeWriter[T: UbwfrisRow]:
         self.operations: dict[UUID, OperationRun] = {}
         self.owners: dict[UUID, str] = {}
         self.staged: dict[str, list[T]] = {}
+        self.staging_calls: list[tuple[str, list[T]]] = []
         self.published: set[str] = set()
         self.published_rows: list[T] = []
 
@@ -114,6 +117,7 @@ class FakeWriter[T: UbwfrisRow]:
         self.staged[snapshot_id] = []
 
     async def stage_ubwfris_rows(self, snapshot_id: str, rows: Sequence[T]) -> int:
+        self.staging_calls.append((snapshot_id, list(rows)))
         self.staged[snapshot_id].extend(rows)
         return len(rows)
 
@@ -318,28 +322,31 @@ def test_mixed_valid_invalid_rows_fail_atomically_with_safe_row_summary_and_retr
         failed = await upload_ib_workbook(
             _file(), "owner", FakeParser([_ib_row(1), _ib_row(2, valid=False)]), writer
         )
+        failed_staging_calls = list(writer.staging_calls)
         retried = await upload_ib_workbook(
             _file(), "owner", FakeParser([_ib_row()]), writer
         )
         status = await get_operation_run(
             UUID(cast(str, _json_body(failed)["operation_id"])), "owner", writer
         )
-        return failed, retried, status
+        return failed, failed_staging_calls, retried, status
 
-    failed, retried, status = asyncio.run(exercise())
+    failed, failed_staging_calls, retried, status = asyncio.run(exercise())
     assert isinstance(failed, JSONResponse)
     assert isinstance(retried, UbwfrisIngestResponse)
     assert failed.status_code == 422
     failed_body = _json_body(failed)
     assert failed_body["summary"]["invalid_row_numbers"] == [2]
-    assert failed_body["summary"]["staged_rows"] == 1
+    assert failed_body["summary"]["staged_rows"] == 0
     assert failed_body["summary"]["published_rows"] == 0
     assert "private" not in str(failed_body)
     assert retried.created_rows == 1
     assert status.status == "failed"
     assert status.summary["invalid_row_numbers"] == [2]
-    assert status.summary["staged_rows"] == 1
+    assert status.summary["staged_rows"] == 0
     assert status.summary["published_rows"] == 0
+    assert failed_staging_calls == []
+    assert len(writer.staging_calls) == 1
     assert len(writer.published_rows) == 1
 
 
@@ -398,34 +405,49 @@ def test_writer_failure_is_safe_and_discards_unpublished_snapshot(
 def test_cancelled_ingest_persists_interrupted_operation() -> None:
     import anyio
 
-    writer = FakeWriter[IbRow]()
     operation_id = UUID("00000000-0000-0000-0000-000000000123")
 
-    class BlockingParser(FakeParser[IbRow]):
+    @final
+    class BlockingWriter(FakeWriter[IbRow]):
+        def __init__(self) -> None:
+            super().__init__()
+            self.staging_started = anyio.Event()
+
         @override
-        async def stream_ubwfris_rows(
-            self, workbook: UbwfrisWorkbook[IbRow]
-        ) -> AsyncIterator[ParsedUbwfrisRow[IbRow]]:
-            yield ParsedUbwfrisRow(_ib_row(), row_number=1, total_rows=1)
+        async def stage_ubwfris_rows(
+            self, snapshot_id: str, rows: Sequence[IbRow]
+        ) -> int:
+            self.staged[snapshot_id] = list(rows)
+            self.staging_started.set()
             await anyio.sleep_forever()
+            return len(rows)
 
     from domain.models.ubwfris import UbwfrisIngestRequest
     from domain.use_cases.ubwfris_ingest import ingest_ubwfris_workbook
 
+    writer = BlockingWriter()
+
     async def exercise() -> None:
-        updates = ingest_ubwfris_workbook(
-            UbwfrisIngestRequest(UbwfrisWorkbook[IbRow](b"same-workbook")),
-            BlockingParser([_ib_row()]),
-            writer,
-            "snapshot",
-            operation_id,
-            "owner",
-        )
-        await anext(updates)
-        await updates.aclose()
+        with anyio.CancelScope() as scope:
+            async with anyio.create_task_group() as task_group:
+
+                async def ingest() -> None:
+                    await ingest_ubwfris_workbook(
+                        UbwfrisIngestRequest(UbwfrisWorkbook[IbRow](b"same-workbook")),
+                        FakeParser([_ib_row()]),
+                        writer,
+                        "snapshot",
+                        operation_id,
+                        "owner",
+                    )
+
+                task_group.start_soon(ingest)
+                await writer.staging_started.wait()
+                scope.cancel()
 
     asyncio.run(exercise())
     run = writer.operations[operation_id]
     assert run.status == "interrupted"
     assert run.failure_code == "request_interrupted"
     assert run.summary["processed_rows"] == 1
+    assert writer.staged == {}

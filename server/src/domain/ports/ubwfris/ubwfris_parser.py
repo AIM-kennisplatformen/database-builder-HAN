@@ -1,6 +1,6 @@
 """Parse UBWFRIS workbook rows for ingestion."""
 
-from collections.abc import AsyncIterator
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -15,6 +15,6 @@ class ParsedUbwfrisRow[T: UbwfrisRow]:
 
 
 class UbwfrisParser[T: UbwfrisRow](Protocol):
-    def stream_ubwfris_rows(
+    def parse_ubwfris_rows(
         self, workbook: UbwfrisWorkbook[T]
-    ) -> AsyncIterator[ParsedUbwfrisRow[T]]: ...
+    ) -> Sequence[ParsedUbwfrisRow[T]]: ...

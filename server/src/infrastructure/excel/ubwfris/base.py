@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, fields, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -124,14 +124,14 @@ class ExcelSchema:
 
 
 class UbwfrisExcelParser[T: UbwfrisRow, S: ExcelSchema](UbwfrisParser[T], ABC):
-    """Share workbook streaming behavior between IB and RHA parsers."""
+    """Share workbook parsing behavior between IB and RHA parsers."""
 
     _missing_headers_error: ClassVar[str]
 
     @override
-    async def stream_ubwfris_rows(
+    def parse_ubwfris_rows(
         self, workbook: UbwfrisWorkbook[T]
-    ) -> AsyncIterator[ParsedUbwfrisRow[T]]:
+    ) -> list[ParsedUbwfrisRow[T]]:
         source = self._open_workbook(workbook)
         try:
             sheet, header_row, columns = self._find_sheet(source)
@@ -140,6 +140,7 @@ class UbwfrisExcelParser[T: UbwfrisRow, S: ExcelSchema](UbwfrisParser[T], ABC):
             total_rows = sum(
                 self._has_populated_values(values, indices) for values in data_rows
             )
+            parsed_rows: list[ParsedUbwfrisRow[T]] = []
             for row_number, values in enumerate(
                 sheet.iter_rows(min_row=header_row + 1, values_only=True),
                 start=header_row + 1,
@@ -149,9 +150,10 @@ class UbwfrisExcelParser[T: UbwfrisRow, S: ExcelSchema](UbwfrisParser[T], ABC):
                 try:
                     row = self._parse_row(values, columns, row_number, source.epoch)
                 except IndexError, InvalidOperation, TypeError, ValueError:
-                    yield ParsedUbwfrisRow(None, row_number, total_rows)
+                    parsed_rows.append(ParsedUbwfrisRow(None, row_number, total_rows))
                     continue
-                yield ParsedUbwfrisRow(row, row_number, total_rows)
+                parsed_rows.append(ParsedUbwfrisRow(row, row_number, total_rows))
+            return parsed_rows
         finally:
             source.close()
 
@@ -196,7 +198,7 @@ class UbwfrisExcelParser[T: UbwfrisRow, S: ExcelSchema](UbwfrisParser[T], ABC):
         try:
             return load_workbook(
                 BytesIO(workbook.file),
-                read_only=True,
+                read_only=False,
                 data_only=True,
                 keep_links=False,
             )
