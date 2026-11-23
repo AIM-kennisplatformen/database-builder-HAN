@@ -50,6 +50,7 @@ dev = [
     "poethepoet>=0.37,<1",
     "pysonar>=1.11.0.6012",
     "pytest>=9.2.0",
+    "pytest-cov>=7,<8",
     "ruff>=0.17.3",
 ]
 
@@ -64,10 +65,11 @@ lint = "ruff check --fix"
 fmt = "ruff format"
 typecheck = "basedpyright"
 check = ["lint", "fmt", "typecheck"]
+coverage = "pytest --cov=src --cov-report=term-missing --cov-report=xml:coverage.xml"
 
 [tool.poe.tasks.sonar]
 help = "Run SonarQube analysis"
-cmd = "pysonar --sonar-project-key=han"
+cmd = "pysonar --sonar-project-key=han --sonar-python-coverage-report-paths=coverage.xml"
 
 [tool.poe.tasks.server]
 help = "Run the ingestion server"
