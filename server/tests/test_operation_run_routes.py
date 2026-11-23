@@ -68,8 +68,9 @@ def test_get_operation_run_hides_runs_owned_by_another_principal() -> None:
         domain_ids={},
     )
     reader = OperationRunReader(run)
+    pending = get_operation_run(operation_id, "someone-else", reader)
     with pytest.raises(HTTPException) as error:
-        asyncio.run(get_operation_run(operation_id, "someone-else", reader))
+        asyncio.run(pending)
 
     assert error.value.status_code == 404
     assert reader.lookups == [(operation_id, "someone-else")]
@@ -116,5 +117,6 @@ def test_operation_run_route_is_registered_as_get_by_uuid() -> None:
         if isinstance(route, APIRoute)
         and route.path == "/api/v1/operations/{operation_id}"
     )
-    assert route.methods is not None and "GET" in route.methods
+    assert route.methods is not None
+    assert "GET" in route.methods
     assert reader.lookups == []

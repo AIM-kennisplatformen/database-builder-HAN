@@ -14,6 +14,9 @@ class EmployeeSourceUnavailable(DomainError):
 class EmployeeStoreUnavailable(DomainError):
     """The employee store could not save the fetched employees."""
 
+    def __init__(self, message: str = "Employee store is unavailable") -> None:
+        super().__init__(message)
+
 
 class NoEmployeesFound(DomainError):
     """The employee source returned no employees to sync."""

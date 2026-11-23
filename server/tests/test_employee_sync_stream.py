@@ -9,7 +9,10 @@ import pytest
 from api.routes.employees import sync as employee_sync_route
 from api.routes.employees.sync import EmployeesSyncRequestBody, sync_employees_endpoint
 from api.routes.operations import get_operation_run
-from domain.exceptions.employee_sync_errors import EmployeeSourceUnavailable
+from domain.exceptions.employee_sync_errors import (
+    EmployeeSourceUnavailable,
+    EmployeeStoreUnavailable,
+)
 from domain.models.employee import Employee
 from domain.ports.employees.employee_source import EmployeeStreamItem
 from domain.ports.employees.employee_store import (
@@ -115,6 +118,38 @@ class EmployeeStore:
         )
 
 
+def test_employee_store_unavailable_has_default_message() -> None:
+    assert str(EmployeeStoreUnavailable()) == "Employee store is unavailable"
+
+
+def test_employee_store_failure_preserves_default_message() -> None:
+    class FailingEmployeeStore(EmployeeStore):
+        @override
+        async def stage_employee(
+            self, run_id: UUID, employee: Employee
+        ) -> EmployeeWriteOutcome:
+            _ = (run_id, employee)
+            raise RuntimeError("database unavailable")
+
+    store = FailingEmployeeStore()
+
+    async def collect() -> None:
+        async for _update in sync_employees(
+            EmployeeSyncRequest(), EmployeeSource(), store, "operator"
+        ):
+            pass
+
+    pending = collect()
+    with pytest.raises(
+        EmployeeStoreUnavailable, match="^Employee store is unavailable$"
+    ):
+        asyncio.run(pending)
+
+    assert next(iter(store.summaries.values()))["reason"] == (
+        "Employee store is unavailable"
+    )
+
+
 def test_employee_sync_yields_success_result_after_progress() -> None:
     store = EmployeeStore()
 
@@ -146,8 +181,9 @@ def test_employee_sync_failure_discards_all_staged_employees() -> None:
         ):
             pass
 
+    pending = collect()
     with pytest.raises(EmployeeSourceUnavailable):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
     assert store.committed == []
     assert store.staged == {}
@@ -229,12 +265,12 @@ def test_employee_sync_emits_rate_limited_progress_then_one_complete() -> None:
     assert events[0].data["operation_id"]
     assert events[-1].data == {
         "status": "complete",
-        "processed": 3,
-        "total": 3,
-        "available": 3,
-        "created": 3,
-        "updated": 0,
-        "unchanged": 0,
+        "processed_count": 3,
+        "total_count": 3,
+        "available_count": 3,
+        "created_count": 3,
+        "updated_count": 0,
+        "unchanged_count": 0,
         "operation_id": events[0].data["operation_id"],
     }
 
@@ -270,12 +306,12 @@ def test_employee_sync_emits_one_error_terminal_after_source_failure() -> None:
             "operation_id": events[0].data["operation_id"],
         },
         "progress": {
-            "processed": 1,
-            "total": 3,
-            "available": 3,
-            "created": 1,
-            "updated": 0,
-            "unchanged": 0,
+            "processed_count": 1,
+            "total_count": 3,
+            "available_count": 3,
+            "created_count": 1,
+            "updated_count": 0,
+            "unchanged_count": 0,
         },
     }
     assert "traceback" not in events[-1].data
@@ -343,12 +379,12 @@ def test_employee_sync_emits_generic_unexpected_error_payload(
         },
         "context": {"operation": "employee.sync", "operation_id": None},
         "progress": {
-            "processed": 1,
-            "total": 3,
-            "available": 5,
-            "created": 1,
-            "updated": 0,
-            "unchanged": 0,
+            "processed_count": 1,
+            "total_count": 3,
+            "available_count": 5,
+            "created_count": 1,
+            "updated_count": 0,
+            "unchanged_count": 0,
         },
     }
     assert "traceback" not in events[-1].data

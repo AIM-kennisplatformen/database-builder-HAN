@@ -44,10 +44,15 @@ from domain.use_cases.metadata_refresh.refresh import refresh_group_metadata_ato
 
 router = APIRouter()
 
+METADATA_INGEST_OPERATION = "metadata.ingest"
+
 
 @router.delete(
     path="/metadata",
     summary="Delete all stored document metadata",
+    responses={
+        409: {"description": "Conflict: document metadata ingestion is in progress"}
+    },
     include_in_schema=config.delete_endpoints.metadata,
 )
 async def delete_document_metadata(
@@ -188,7 +193,7 @@ def _build_failure_event(
             "operation_id": operation_id,
             "error": public_error.as_dict(),
             "context": {
-                "operation": "metadata.ingest",
+                "operation": METADATA_INGEST_OPERATION,
                 "group_id": group_id,
                 "drive_id": drive_id,
                 "operation_id": operation_id,
@@ -280,7 +285,7 @@ async def ingest_group_metadata_endpoint(
             exc,
             public_error,
             identifiers={
-                "operation": "metadata.ingest",
+                "operation": METADATA_INGEST_OPERATION,
                 "group_id": group_id,
                 "drive_id": exc.drive_id
                 if isinstance(exc, MetadataDriveIngestFailure)
@@ -299,7 +304,7 @@ async def ingest_group_metadata_endpoint(
         if response is not None:
             log_missing_outcome(
                 "metadata",
-                identifiers={"operation": "metadata.ingest", "group_id": group_id},
+                identifiers={"operation": METADATA_INGEST_OPERATION, "group_id": group_id},
             )
             yield response
     finally:

@@ -46,6 +46,7 @@ router = APIRouter()
 @router.delete(
     "/ib",
     summary="Delete all IB snapshots",
+    responses={409: {"description": "Conflict: an import is in progress"}},
     include_in_schema=config.delete_endpoints.ubwfris,
 )
 async def delete_ib_snapshots(
@@ -63,6 +64,7 @@ async def delete_ib_snapshots(
 @router.delete(
     "/rha",
     summary="Delete all RHA snapshots",
+    responses={409: {"description": "Conflict: an import is in progress"}},
     include_in_schema=config.delete_endpoints.ubwfris,
 )
 async def delete_rha_snapshots(
@@ -147,17 +149,21 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
                 "snapshot_id": snapshot_id,
             },
         )
-        failure_summary: dict[str, object] = (
-            dict(exc.failure_summary)
-            if isinstance(exc, DomainError) and exc.failure_summary is not None
-            else {
-                "processed_rows": last_progress.processed_rows if last_progress else 0,
-                "staged_rows": last_progress.created_rows if last_progress else 0,
+        if isinstance(exc, DomainError) and exc.failure_summary is not None:
+            failure_summary: dict[str, object] = dict(exc.failure_summary)
+        else:
+            processed_rows = 0
+            staged_rows = 0
+            if last_progress is not None:
+                processed_rows = last_progress.processed_rows
+                staged_rows = last_progress.created_rows
+            failure_summary = {
+                "processed_rows": processed_rows,
+                "staged_rows": staged_rows,
                 "published_rows": 0,
                 "invalid_rows": 0,
                 "invalid_row_numbers": [],
             }
-        )
         failure_summary["published_rows"] = 0
         return JSONResponse(
             status_code=public_error.http_status,

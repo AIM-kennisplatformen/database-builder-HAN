@@ -89,7 +89,7 @@ async def _write_employee(
     try:
         return await store.stage_employee(run_id, employee)
     except Exception as exc:
-        raise EmployeeStoreUnavailable("Employee store is unavailable") from exc
+        raise EmployeeStoreUnavailable() from exc
 
 
 async def _begin_sync(store: EmployeeWriter, principal_id: str) -> UUID:
@@ -98,7 +98,7 @@ async def _begin_sync(store: EmployeeWriter, principal_id: str) -> UUID:
         try:
             run_id = await store.begin_sync(principal_id)
         except Exception as exc:
-            raise EmployeeStoreUnavailable("Employee store is unavailable") from exc
+            raise EmployeeStoreUnavailable() from exc
     if run_id is None:
         raise RuntimeError("Employee sync run was not created")
     return run_id
@@ -108,7 +108,7 @@ async def _publish_sync(store: EmployeeWriter, run_id: UUID) -> EmployeeSyncCoun
     try:
         return await store.publish_sync(run_id)
     except Exception as exc:
-        raise EmployeeStoreUnavailable("Employee store is unavailable") from exc
+        raise EmployeeStoreUnavailable() from exc
 
 
 async def _discard_sync(
@@ -127,7 +127,7 @@ async def _discard_sync(
             summary=summary,
         )
     except Exception as exc:
-        raise EmployeeStoreUnavailable("Employee store is unavailable") from exc
+        raise EmployeeStoreUnavailable() from exc
 
 
 async def sync_employees(
@@ -216,7 +216,7 @@ async def sync_employees(
             failure_reason = "Employee source is unavailable"
         elif isinstance(exc, EmployeeStoreUnavailable):
             failure_code = "employee.store_unavailable"
-            failure_reason = "Employee store is unavailable"
+            failure_reason = str(exc)
         raise
     finally:
         with anyio.CancelScope(shield=True):

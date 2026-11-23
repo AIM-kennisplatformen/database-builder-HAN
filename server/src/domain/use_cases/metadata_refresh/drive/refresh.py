@@ -93,7 +93,7 @@ async def _begin_metadata_run(
     except MetadataRunAlreadyActive:
         raise
     except Exception as exc:
-        raise MetadataStoreUnavailable("Document metadata store is unavailable") from exc
+        raise MetadataStoreUnavailable() from exc
 
 
 async def _scan_metadata_source(
@@ -139,7 +139,7 @@ async def _stage_document(
     try:
         await store.stage_document(run_id, document)
     except Exception as exc:
-        raise MetadataStoreUnavailable("Document metadata store is unavailable") from exc
+        raise MetadataStoreUnavailable() from exc
 
 
 async def _stage_deleted_item(
@@ -148,7 +148,7 @@ async def _stage_deleted_item(
     try:
         await store.stage_deleted_item(run_id, item_id)
     except Exception as exc:
-        raise MetadataStoreUnavailable("Document metadata store is unavailable") from exc
+        raise MetadataStoreUnavailable() from exc
 
 
 async def publish_metadata_runs(
@@ -167,7 +167,7 @@ async def publish_metadata_runs(
     try:
         await store.publish_metadata_runs(publications)
     except Exception as exc:
-        raise MetadataStoreUnavailable("Document metadata store is unavailable") from exc
+        raise MetadataStoreUnavailable() from exc
 
 
 async def _publish_metadata_run(
@@ -182,7 +182,7 @@ async def _publish_metadata_run(
             publication.reconcile,
         )
     except Exception as exc:
-        raise MetadataStoreUnavailable("Document metadata store is unavailable") from exc
+        raise MetadataStoreUnavailable() from exc
 
 
 async def _stage_metadata(

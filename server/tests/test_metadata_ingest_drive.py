@@ -26,6 +26,10 @@ from domain.use_cases.metadata_refresh.drive.refresh import (
 )
 
 
+def test_metadata_store_unavailable_has_default_message() -> None:
+    assert str(MetadataStoreUnavailable()) == "Document metadata store is unavailable"
+
+
 def test_inventory_saves_each_document_before_reporting_progress() -> None:
     document = Document(
         _id=DocumentId("drive", "item"),
@@ -223,8 +227,12 @@ def test_inventory_does_not_report_progress_when_save_fails() -> None:
             )
         ]
 
-    with pytest.raises(MetadataStoreUnavailable, match="store is unavailable"):
-        asyncio.run(collect())
+    pending = collect()
+    with pytest.raises(
+        MetadataStoreUnavailable,
+        match="^Document metadata store is unavailable$",
+    ):
+        asyncio.run(pending)
 
 
 def test_inventory_request_normalizes_optional_filters() -> None:
@@ -242,13 +250,13 @@ def test_inventory_request_normalizes_optional_filters() -> None:
 
 @pytest.mark.parametrize("path", ["Reports//2026", "Reports/../2026", " ", "/", "///"])
 def test_inventory_request_rejects_invalid_folder_paths(path: str) -> None:
+    rule = MetadataPathRule(path, ())
     with pytest.raises(ValueError, match="folder paths relative"):
-        MetadataDriveIngestRequest("drive", include_rules=(MetadataPathRule(path, ()),))
+        MetadataDriveIngestRequest("drive", include_rules=(rule,))
 
 
 @pytest.mark.parametrize("extension", ["pdf/docx", "pdf*", "  "])
 def test_inventory_request_rejects_invalid_rule_extensions(extension: str) -> None:
+    rule = MetadataPathRule("Reports", (extension,))
     with pytest.raises(ValueError, match="extensions must be alphanumeric"):
-        MetadataDriveIngestRequest(
-            "drive", include_rules=(MetadataPathRule("Reports", (extension,)),)
-        )
+        MetadataDriveIngestRequest("drive", include_rules=(rule,))

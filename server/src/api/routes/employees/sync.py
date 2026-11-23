@@ -41,10 +41,17 @@ from domain.use_cases.employee_sync import (
 
 router = APIRouter()
 
+EMPLOYEE_SYNC_OPERATION = "employee.sync"
+
 
 @router.delete(
     "/sync",
     summary="Delete all synced employee data",
+    responses={
+        409: {
+            "description": "Conflict: employee sync is active or overrides exist"
+        }
+    },
     include_in_schema=config.delete_endpoints.employee,
 )
 async def delete_employee_data(
@@ -71,27 +78,15 @@ class EmployeesSyncProgressStatus(StrEnum):
 
 
 class EmployeesSyncProgressEvent(BaseModel):
+    """Counts are provisional in progress events and committed in complete events."""
+
     status: EmployeesSyncProgressStatus
-    processed: int = Field(
-        description="Employees staged so far; progress does not mean they are committed."
-    )
-    total: int | None = None
-    available: int
-    created: int = Field(
-        description=(
-            "Provisional count so far. Counts become committed only in the complete event."
-        )
-    )
-    updated: int = Field(
-        description=(
-            "Provisional count so far. Counts become committed only in the complete event."
-        )
-    )
-    unchanged: int = Field(
-        description=(
-            "Provisional count so far. Counts become committed only in the complete event."
-        )
-    )
+    processed_count: int = Field(description="Number of employees staged so far.")
+    total_count: int | None = None
+    available_count: int
+    created_count: int
+    updated_count: int
+    unchanged_count: int
     operation_id: str | None = None
 
 
@@ -131,12 +126,12 @@ def _build_event(
 
     event = EmployeesSyncProgressEvent(
         status=status,
-        processed=update.processed,
-        total=update.total,
-        available=update.available,
-        created=update.created,
-        updated=update.updated,
-        unchanged=update.unchanged,
+        processed_count=update.processed,
+        total_count=update.total,
+        available_count=update.available,
+        created_count=update.created,
+        updated_count=update.updated,
+        unchanged_count=update.unchanged,
         operation_id=str(update.operation_id),
     )
     return StreamEvent(
@@ -157,14 +152,14 @@ def _build_failure_event(
             "status": EmployeesSyncProgressStatus.ERROR.value,
             "operation_id": operation_id,
             "error": public_error.as_dict(),
-            "context": {"operation": "employee.sync", "operation_id": operation_id},
+            "context": {"operation": EMPLOYEE_SYNC_OPERATION, "operation_id": operation_id},
             "progress": {
-                "processed": progress.processed if progress else 0,
-                "total": progress.total if progress else None,
-                "available": progress.available if progress else 0,
-                "created": progress.created if progress else 0,
-                "updated": progress.updated if progress else 0,
-                "unchanged": progress.unchanged if progress else 0,
+                "processed_count": progress.processed if progress else 0,
+                "total_count": progress.total if progress else None,
+                "available_count": progress.available if progress else 0,
+                "created_count": progress.created if progress else 0,
+                "updated_count": progress.updated if progress else 0,
+                "unchanged_count": progress.unchanged if progress else 0,
             },
         },
         StreamEventKind.ERROR,
@@ -214,7 +209,7 @@ async def sync_employees_endpoint(
             "employee",
             exc,
             public_error,
-            identifiers={"operation": "employee.sync"},
+            identifiers={"operation": EMPLOYEE_SYNC_OPERATION},
         )
         response = lifecycle.encode(
             _build_failure_event(public_error, last_progress, operation_id)
@@ -224,7 +219,7 @@ async def sync_employees_endpoint(
     else:
         response = lifecycle.finish()
         if response is not None:
-            log_missing_outcome("employee", identifiers={"operation": "employee.sync"})
+            log_missing_outcome("employee", identifiers={"operation": EMPLOYEE_SYNC_OPERATION})
             yield response
     finally:
         with anyio.CancelScope(shield=True):

@@ -21,7 +21,10 @@ class OperationRunResponse(BaseModel):
     domain_ids: dict[str, object]
 
 
-@router.get("/{operation_id}", response_model=OperationRunResponse)
+@router.get(
+    "/{operation_id}",
+    responses={404: {"description": "Operation run not found"}},
+)
 async def get_operation_run(
     operation_id: UUID,
     principal_id: Annotated[str, Depends(get_current_graph_user_id)],

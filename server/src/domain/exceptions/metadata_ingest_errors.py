@@ -4,7 +4,9 @@ from domain.exceptions.error import DomainError
 class MetadataSourceUnavailable(DomainError): ...
 
 
-class MetadataStoreUnavailable(DomainError): ...
+class MetadataStoreUnavailable(DomainError):
+    def __init__(self, message: str = "Document metadata store is unavailable") -> None:
+        super().__init__(message)
 
 
 class MetadataRunAlreadyActive(DomainError): ...
