@@ -30,7 +30,7 @@ class MetadataGroupIngestProgress:
 
     drive_id: str
     progress: MetadataDriveIngestProgress
-    processed: int = 0
+    processed_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -39,14 +39,14 @@ class MetadataGroupIngestSkipped:
 
     drive_id: str
     reason: str
-    processed: int = 0
+    processed_count: int = 0
 
 
 @dataclass(frozen=True)
 class MetadataGroupIngestResult:
     """Summarize the atomic group refresh and drives skipped as inaccessible."""
 
-    processed: int
+    processed_count: int
     skipped_drive_ids: tuple[str, ...]
 
 
@@ -63,7 +63,7 @@ class MetadataDrivePublished:
 
     drive_id: str
     metadata_run_id: UUID
-    processed: int
+    processed_count: int
 
 
 @dataclass(frozen=True)
@@ -83,14 +83,14 @@ class MetadataDriveRefreshFailure:
     outcome_status: str
     failure_code: str
     detail: str
-    processed: int
+    processed_count: int
 
 
 @dataclass(frozen=True)
 class MetadataRefreshRunResult:
     """Summarize an independent refresh with its failed and skipped drives."""
 
-    processed: int
+    processed_count: int
     failed_drive_ids: tuple[str, ...]
     skipped_drive_ids: tuple[str, ...]
 

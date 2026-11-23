@@ -355,7 +355,11 @@ def test_single_drive_publication_and_run_outcome_share_one_transaction(
             operation_id,
             "drive",
             publication,
-            {"status": "published", "metadata_run_id": str(publication.run_id)},
+            {
+                "status": "published",
+                "metadata_run_id": str(publication.run_id),
+                "processed_count": 1,
+            },
         )
 
     if fail_outcome_update:
@@ -401,7 +405,7 @@ def test_failing_parent_run_merges_summary_and_preserves_drive_outcomes() -> Non
             operation_id,
             "request_interrupted",
             interrupted=True,
-            summary={"processed": 1},
+            summary={"processed_count": 1},
         )
     )
 
@@ -409,7 +413,7 @@ def test_failing_parent_run_merges_summary_and_preserves_drive_outcomes() -> Non
     assert "summary = summary || COALESCE(%s::jsonb, '{}'::jsonb)" in sql
     assert parameters[0] == "interrupted"
     assert parameters[1] == "request_interrupted"
-    assert parameters[2] == '{"processed": 1}'
+    assert parameters[2] == '{"processed_count": 1}'
     assert parameters[3] == operation_id
 
 
@@ -435,7 +439,11 @@ def test_drive_outcome_fallback_does_not_replace_terminal_outcome() -> None:
         ).record_metadata_drive_outcome(
             operation_id,
             "drive",
-            {"status": "failed", "failure_code": "metadata.publish_failed"},
+            {
+                "status": "failed",
+                "failure_code": "metadata.publish_failed",
+                "processed_count": 1,
+            },
         )
     )
 
@@ -446,6 +454,6 @@ def test_drive_outcome_fallback_does_not_replace_terminal_outcome() -> None:
     assert parameters[0:3] == ("drive", "drive", "drive")
     assert (
         parameters[3]
-        == '{"status": "failed", "failure_code": "metadata.publish_failed"}'
+        == '{"status": "failed", "failure_code": "metadata.publish_failed", "processed_count": 1}'
     )
     assert parameters[4] == operation_id

@@ -161,7 +161,7 @@ async def _record_drive_refresh_failure(
                 "status": "failed",
                 "failure_code": failure_code,
                 "detail": detail,
-                "processed": state.drive_processed_document_count,
+                "processed_count": state.drive_processed_document_count,
             },
         )
         state.failed_drive_ids.append(drive_id)
@@ -186,7 +186,7 @@ async def _record_skipped_drive(
                 "status": "skipped",
                 "failure_code": "metadata.drive_not_accessible",
                 "detail": detail,
-                "processed": state.drive_processed_document_count,
+                "processed_count": state.drive_processed_document_count,
             },
         )
         state.skipped_drive_ids.append(drive_id)
@@ -215,7 +215,7 @@ async def _publish_refreshed_drive(
             {
                 "status": "published",
                 "metadata_run_id": str(publication.run_id),
-                "processed": state.drive_processed_document_count,
+                "processed_count": state.drive_processed_document_count,
             },
         )
         state.active_drive_id = None
@@ -243,7 +243,7 @@ async def _refresh_drive_metadata_independently(
     state.prepared_publication = None
     state.drive_processed_document_count = 0
     await store.record_metadata_drive_outcome(
-        operation_id, drive_id, {"status": "refreshing", "processed": 0}
+        operation_id, drive_id, {"status": "refreshing", "processed_count": 0}
     )
     drive_event_stream = stage_drive_metadata_refresh(
         user_id,
@@ -324,7 +324,7 @@ async def _fail_combined_refresh(
     cancelled = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
     failure_code = "request_interrupted"
     summary: dict[str, object] = {
-        "processed": state.processed_document_count,
+        "processed_count": state.processed_document_count,
         "failed_drive_ids": state.failed_drive_ids,
         "skipped_drive_ids": state.skipped_drive_ids,
     }
@@ -368,7 +368,7 @@ async def _record_active_drive_failure(
             {
                 "status": "interrupted" if cancelled else "failed",
                 "failure_code": failure_code,
-                "processed": state.processed_document_count,
+                "processed_count": state.processed_document_count,
             },
         )
     except Exception:
@@ -451,7 +451,7 @@ async def refresh_group_metadata_per_drive(
         await store.complete_group_operation(
             operation_id,
             {
-                "processed": state.processed_document_count,
+                "processed_count": state.processed_document_count,
                 "failed_drive_ids": state.failed_drive_ids,
                 "skipped_drive_ids": state.skipped_drive_ids,
             },

@@ -98,10 +98,10 @@ class MetadataIngestEventStatus(StrEnum):
 class MetadataIngestEvent(BaseModel):
     status: MetadataIngestEventStatus
     group_id: str
-    processed: int
+    processed_count: int
     drive_id: str | None = None
-    total: int | None = None
-    available: int | None = None
+    total_count: int | None = None
+    available_count: int | None = None
     item_id: str | None = None
     name: str | None = None
     error_status: int | None = None
@@ -129,11 +129,11 @@ def _build_event(
                 },
                 StreamEventKind.NON_TERMINAL,
             )
-        case MetadataGroupIngestResult(processed=processed_count, skipped_drive_ids=skipped):
+        case MetadataGroupIngestResult(processed_count=processed_count, skipped_drive_ids=skipped):
             api_event = MetadataIngestEvent(
                 status=MetadataIngestEventStatus.COMPLETE,
                 group_id=group_id,
-                processed=processed_count,
+                processed_count=processed_count,
                 skipped_drive_ids=list(skipped),
                 operation_id=operation_id,
             )
@@ -142,11 +142,11 @@ def _build_event(
                 api_event.model_dump(exclude_none=True),
                 StreamEventKind.COMPLETE,
             )
-        case MetadataGroupIngestSkipped(processed=processed_count, drive_id=drive_id):
+        case MetadataGroupIngestSkipped(processed_count=processed_count, drive_id=drive_id):
             api_event = MetadataIngestEvent(
                 status=MetadataIngestEventStatus.SKIPPED,
                 group_id=group_id,
-                processed=processed_count,
+                processed_count=processed_count,
                 drive_id=drive_id,
                 error_status=403,
                 detail="Drive is not accessible",
@@ -158,15 +158,15 @@ def _build_event(
                 StreamEventKind.NON_TERMINAL,
             )
         case MetadataGroupIngestProgress(
-            processed=processed_count, drive_id=drive_id, progress=progress
+            processed_count=processed_count, drive_id=drive_id, progress=progress
         ):
             api_event = MetadataIngestEvent(
                 status=MetadataIngestEventStatus.PROGRESS,
                 group_id=group_id,
-                processed=processed_count,
+                processed_count=processed_count,
                 drive_id=drive_id,
-                total=progress.total,
-                available=progress.available,
+                total_count=progress.total_count,
+                available_count=progress.available_count,
                 item_id=progress.document.id.id[1],
                 name=progress.document.file_metadata.name,
                 operation_id=operation_id,
@@ -199,8 +199,8 @@ def _build_failure_event(
                 "operation_id": operation_id,
             },
             "progress": {
-                "processed": (
-                    last_progress_event.processed if last_progress_event else 0
+                "processed_count": (
+                    last_progress_event.processed_count if last_progress_event else 0
                 )
             },
         },

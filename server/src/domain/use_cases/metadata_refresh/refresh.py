@@ -97,7 +97,7 @@ async def _stage_and_publish_group_metadata(
             tuple(drive_publications),
             operation_id,
             {
-                "processed": processed_document_count,
+                "processed_count": processed_document_count,
                 "skipped_drive_ids": skipped_drive_ids,
             },
             {"group_id": request.group_id},
@@ -215,12 +215,12 @@ async def refresh_group_metadata_atomically(
         yield MetadataGroupIngestStarted(operation_id)
         async for event in refresh_events:
             match event:
-                case MetadataGroupIngestProgress(processed=processed_count):
+                case MetadataGroupIngestProgress(processed_count=processed_count):
                     processed_document_count = processed_count
                 case MetadataGroupIngestSkipped(drive_id=drive_id):
                     skipped_drive_ids.append(drive_id)
                 case MetadataGroupIngestResult(
-                    processed=final_processed_count,
+                    processed_count=final_processed_count,
                     skipped_drive_ids=final_skipped_drive_ids,
                 ):
                     processed_document_count = final_processed_count
@@ -230,7 +230,7 @@ async def refresh_group_metadata_atomically(
         cancelled = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
         failure_code = "request_interrupted"
         summary: dict[str, object] = {
-            "processed": processed_document_count,
+            "processed_count": processed_document_count,
             "skipped_drive_ids": skipped_drive_ids,
         }
         if not cancelled and isinstance(exc, Exception):

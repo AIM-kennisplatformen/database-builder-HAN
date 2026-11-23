@@ -74,10 +74,9 @@ class EmployeeStore:
         self.committed.extend(employees)
         self.statuses[run_id] = "complete"
         self.summaries[run_id] = {
-            "processed": len(employees),
-            "created": len(employees),
-            "updated": 0,
-            "unchanged": 0,
+            "created_count": len(employees),
+            "updated_count": 0,
+            "unchanged_count": 0,
             "published": True,
         }
         self.failure_codes[run_id] = None
@@ -165,11 +164,18 @@ def test_employee_sync_yields_success_result_after_progress() -> None:
     assert isinstance(updates[0], EmployeeSyncStarted)
     assert isinstance(updates[1], EmployeeSyncProgress)
     assert isinstance(updates[-1], EmployeeSyncResult)
-    assert updates[-1].processed == 3
-    assert updates[-1].total == 3
+    assert updates[-1].processed_count == 3
+    assert updates[-1].total_count == 3
     assert len(store.committed) == 3
     assert store.staged == {}
     assert store.statuses[updates[0].operation_id] == "complete"
+    status = asyncio.run(get_operation_run(updates[0].operation_id, "operator", store))
+    assert status.summary == {
+        "created_count": 3,
+        "updated_count": 0,
+        "unchanged_count": 0,
+        "published": True,
+    }
 
 
 def test_employee_sync_failure_discards_all_staged_employees() -> None:
@@ -320,12 +326,12 @@ def test_employee_sync_emits_one_error_terminal_after_source_failure() -> None:
     assert status.status == "failed"
     assert status.failure_code == "employee.source_unavailable"
     assert status.summary == {
-        "processed": 1,
-        "total": 3,
-        "available": 3,
-        "created": 1,
-        "updated": 0,
-        "unchanged": 0,
+        "processed_count": 1,
+        "total_count": 3,
+        "available_count": 3,
+        "created_count": 1,
+        "updated_count": 0,
+        "unchanged_count": 0,
         "published": False,
         "reason": "Employee source is unavailable",
     }
@@ -344,11 +350,11 @@ def test_employee_sync_emits_generic_unexpected_error_payload(
     ) -> AsyncIterator[EmployeeSyncProgress | EmployeeSyncResult]:
         _ = (request, source, store, principal_id)
         yield EmployeeSyncProgress(
-            total=3,
-            available=5,
-            created=1,
-            updated=0,
-            unchanged=0,
+            total_count=3,
+            available_count=5,
+            created_count=1,
+            updated_count=0,
+            unchanged_count=0,
             operation_id=uuid4(),
         )
         raise RuntimeError("unexpected backend failure")
@@ -411,11 +417,11 @@ def test_employee_sync_subclass_inherits_known_error_status(
     ) -> AsyncIterator[EmployeeSyncProgress | EmployeeSyncResult]:
         _ = (request, source, store, principal_id)
         yield EmployeeSyncProgress(
-            total=3,
-            available=5,
-            created=1,
-            updated=0,
-            unchanged=0,
+            total_count=3,
+            available_count=5,
+            created_count=1,
+            updated_count=0,
+            unchanged_count=0,
             operation_id=uuid4(),
         )
         raise SpecializedSourceUnavailable("employee source unavailable")

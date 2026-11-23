@@ -68,7 +68,7 @@ async def delete_employee_data(
 
 
 class EmployeesSyncRequestBody(BaseModel):
-    limit: int | None = Field(default=None, gt=0)
+    limit_count: int | None = Field(default=None, gt=0)
 
 
 class EmployeesSyncProgressStatus(StrEnum):
@@ -126,12 +126,12 @@ def _build_event(
 
     event = EmployeesSyncProgressEvent(
         status=status,
-        processed_count=update.processed,
-        total_count=update.total,
-        available_count=update.available,
-        created_count=update.created,
-        updated_count=update.updated,
-        unchanged_count=update.unchanged,
+        processed_count=update.processed_count,
+        total_count=update.total_count,
+        available_count=update.available_count,
+        created_count=update.created_count,
+        updated_count=update.updated_count,
+        unchanged_count=update.unchanged_count,
         operation_id=str(update.operation_id),
     )
     return StreamEvent(
@@ -154,12 +154,12 @@ def _build_failure_event(
             "error": public_error.as_dict(),
             "context": {"operation": EMPLOYEE_SYNC_OPERATION, "operation_id": operation_id},
             "progress": {
-                "processed_count": progress.processed if progress else 0,
-                "total_count": progress.total if progress else None,
-                "available_count": progress.available if progress else 0,
-                "created_count": progress.created if progress else 0,
-                "updated_count": progress.updated if progress else 0,
-                "unchanged_count": progress.unchanged if progress else 0,
+                "processed_count": progress.processed_count if progress else 0,
+                "total_count": progress.total_count if progress else None,
+                "available_count": progress.available_count if progress else 0,
+                "created_count": progress.created_count if progress else 0,
+                "updated_count": progress.updated_count if progress else 0,
+                "unchanged_count": progress.unchanged_count if progress else 0,
             },
         },
         StreamEventKind.ERROR,
@@ -189,7 +189,7 @@ async def sync_employees_endpoint(
         missing_outcome,
     )
     updates = sync_employees(
-        EmployeeSyncRequest(request.limit), source, store, principal_id
+        EmployeeSyncRequest(limit_count=request.limit_count), source, store, principal_id
     )
     last_progress: EmployeeSyncProgress | None = None
     operation_id: str | None = None

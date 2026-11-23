@@ -166,7 +166,7 @@ def test_metadata_known_error_subclass_inherits_status_and_hides_traceback(
             "drive_id": "bad-drive",
             "operation_id": operation_id,
         },
-        "progress": {"processed": 0},
+        "progress": {"processed_count": 0},
     }
 
 
@@ -239,7 +239,7 @@ def test_metadata_endpoint_skips_inaccessible_drive_and_completes() -> None:
         "operation_id": operation_id,
         "group_id": "group",
         "drive_id": "bad-drive",
-        "processed": 0,
+        "processed_count": 0,
         "error_status": 403,
         "detail": "Drive is not accessible",
     }
@@ -248,9 +248,9 @@ def test_metadata_endpoint_skips_inaccessible_drive_and_completes() -> None:
         "operation_id": operation_id,
         "group_id": "group",
         "drive_id": "drive",
-        "processed": 1,
-        "total": 1,
-        "available": 1,
+        "processed_count": 1,
+        "total_count": 1,
+        "available_count": 1,
         "item_id": "item",
         "name": "Report.pdf",
     }
@@ -258,7 +258,7 @@ def test_metadata_endpoint_skips_inaccessible_drive_and_completes() -> None:
         "status": "complete",
         "operation_id": operation_id,
         "group_id": "group",
-        "processed": 1,
+        "processed_count": 1,
         "skipped_drive_ids": ["bad-drive"],
     }
 
@@ -337,7 +337,7 @@ def test_metadata_endpoint_reports_explicit_drive_filtered_by_discovery() -> Non
         "http_status": 403,
         "detail": "Metadata source request failed",
     }
-    assert events[1].data["progress"]["processed"] == 0
+    assert events[1].data["progress"]["processed_count"] == 0
 
 
 def test_metadata_repeated_same_drive_selectors_are_accepted() -> None:
@@ -382,7 +382,7 @@ def test_metadata_repeated_same_drive_selectors_are_accepted() -> None:
 
     events = asyncio.run(collect())
     assert [event.event for event in events] == ["started", "complete"]
-    assert events[1].data["processed"] == 0
+    assert events[1].data["processed_count"] == 0
 
 
 def test_metadata_endpoint_reports_and_logs_unexpected_failure(
@@ -424,7 +424,7 @@ def test_metadata_endpoint_reports_and_logs_unexpected_failure(
             "drive_id": None,
             "operation_id": operation_id,
         },
-        "progress": {"processed": 0},
+        "progress": {"processed_count": 0},
     }
     assert "discovery failed" not in str(events[1].data)
     failure_records = [record for record in caplog.records if record.exc_info]

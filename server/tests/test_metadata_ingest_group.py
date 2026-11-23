@@ -250,7 +250,7 @@ def test_include_and_exclude_apply_per_drive_filters() -> None:
     updates = asyncio.run(collect())
     assert _drive_ids(updates) == ["private-drive"]
     assert isinstance(updates[-1], MetadataGroupIngestResult)
-    assert updates[-1].processed == 1
+    assert updates[-1].processed_count == 1
     assert metadata.calls == [
         ("private-drive", ["pdf"], ["reports"], ["reports/drafts"], []),
     ]
@@ -258,7 +258,7 @@ def test_include_and_exclude_apply_per_drive_filters() -> None:
         "private-drive",
     ]
     assert store.operation_status == "complete"
-    assert store.operation_summary == {"processed": 1, "skipped_drive_ids": []}
+    assert store.operation_summary == {"processed_count": 1, "skipped_drive_ids": []}
     assert store.operation_domain_ids["group_id"] == "group"
     drive_run_ids = cast(list[str], store.operation_domain_ids["drive_run_ids"])
     assert len(drive_run_ids) == 1

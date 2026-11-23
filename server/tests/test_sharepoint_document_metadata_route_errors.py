@@ -154,7 +154,7 @@ def test_metadata_endpoint_returns_graph_client_error(
             "drive_id": "bad-drive",
             "operation_id": operation_id,
         },
-        "progress": {"processed": 0},
+        "progress": {"processed_count": 0},
     }
     expected_logs = 1 if event_status >= 500 else 0
     api_failure_records = [
@@ -237,7 +237,7 @@ def test_metadata_endpoint_failure_reports_group_progress_count(
     events = asyncio.run(collect())
     assert [event.event for event in events] == ["started", "progress", "error"]
     operation_id = events[0].data["operation_id"]
-    assert events[1].data["processed"] == 1
+    assert events[1].data["processed_count"] == 1
     assert events[2].data == {
         "status": "error",
         "operation_id": operation_id,
@@ -252,5 +252,5 @@ def test_metadata_endpoint_failure_reports_group_progress_count(
             "drive_id": "bad-drive",
             "operation_id": operation_id,
         },
-        "progress": {"processed": 1},
+        "progress": {"processed_count": 1},
     }

@@ -62,7 +62,7 @@ def test_combined_refresh_publishes_success_and_records_partial_drive_outcomes()
         ("denied", "skipped"),
     ]
     assert isinstance(events[-1], MetadataRefreshRunResult)
-    assert events[-1].processed == 1
+    assert events[-1].processed_count == 1
     assert events[-1].failed_drive_ids == ("failed",)
     assert events[-1].skipped_drive_ids == ("denied",)
     assert store.published_drive_ids == ["first"]
@@ -74,6 +74,10 @@ def test_combined_refresh_publishes_success_and_records_partial_drive_outcomes()
         drive_id: outcome["status"]
         for drive_id, outcome in store.drive_outcomes.items()
     } == {"first": "published", "failed": "failed", "denied": "skipped"}
+    assert store.drive_outcomes["first"]["processed_count"] == 1
+    assert store.drive_outcomes["failed"]["processed_count"] == 0
+    assert store.drive_outcomes["denied"]["processed_count"] == 0
+    assert store.operation_summary["processed_count"] == 1
     assert store.operation_summary["failed_drive_ids"] == ["failed"]
     assert store.operation_summary["skipped_drive_ids"] == ["denied"]
 

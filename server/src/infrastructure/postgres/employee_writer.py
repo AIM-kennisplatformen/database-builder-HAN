@@ -281,7 +281,11 @@ class EmployeeWriterPostgres(EmployeeWriter):
                    WHERE id = %s AND status = 'running'""",
                 (
                     dumps(
-                        {"created": created, "updated": updated, "unchanged": unchanged}
+                        {
+                            "created_count": created,
+                            "updated_count": updated,
+                            "unchanged_count": unchanged,
+                        }
                     ),
                     dumps({"employee_sync_run_id": str(run_id)}),
                     run_id,

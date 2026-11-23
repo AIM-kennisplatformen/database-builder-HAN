@@ -68,8 +68,8 @@ class MetadataDriveIngestProgress:
     """Report one staged document and the source counts for its scan."""
 
     document: Document
-    total: int
-    available: int
+    total_count: int
+    available_count: int
 
 
 @dataclass(frozen=True)

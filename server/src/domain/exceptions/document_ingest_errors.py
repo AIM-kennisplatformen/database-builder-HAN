@@ -1,4 +1,4 @@
-"""Private failure types for document candidate selection."""
+"""Failures raised while selecting documents for ingestion."""
 
 from domain.exceptions.error import OperationFailure
 

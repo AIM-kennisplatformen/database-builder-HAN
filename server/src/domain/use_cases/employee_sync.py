@@ -23,24 +23,24 @@ from domain.ports.employees.employee_store import (
 class EmployeeSyncRequest:
     """Configure an optional positive maximum for an employee synchronization."""
 
-    limit: int | None = None
+    limit_count: int | None = None
 
 
 @dataclass(frozen=True)
 class EmployeeSyncProgress:
     """Report accumulated write counts after staging an employee."""
 
-    total: int
-    available: int
-    created: int
-    updated: int
-    unchanged: int
+    total_count: int
+    available_count: int
+    created_count: int
+    updated_count: int
+    unchanged_count: int
     operation_id: UUID
 
     @property
-    def processed(self) -> int:
+    def processed_count(self) -> int:
         """Return the number of records staged so far."""
-        return self.created + self.updated + self.unchanged
+        return self.created_count + self.updated_count + self.unchanged_count
 
 
 @dataclass(frozen=True)
@@ -54,17 +54,17 @@ class EmployeeSyncStarted:
 class EmployeeSyncResult:
     """Report published counts after an employee sync completes."""
 
-    total: int | None
-    available: int
-    created: int
-    updated: int
-    unchanged: int
+    total_count: int | None
+    available_count: int
+    created_count: int
+    updated_count: int
+    unchanged_count: int
     operation_id: UUID
 
     @property
-    def processed(self) -> int:
+    def processed_count(self) -> int:
         """Return the total number of records in the final counts."""
-        return self.created + self.updated + self.unchanged
+        return self.created_count + self.updated_count + self.unchanged_count
 
 
 async def _stream_employee_source(
@@ -154,7 +154,7 @@ async def sync_employees(
         EmployeeSourceUnavailable: If reading the source fails.
         EmployeeStoreUnavailable: If a store operation fails.
     """
-    if req.limit is not None and req.limit <= 0:
+    if req.limit_count is not None and req.limit_count <= 0:
         raise InvalidLimit("Employee sync limit must be positive")
 
     run_id = await _begin_sync(store, principal_id)
@@ -168,7 +168,7 @@ async def sync_employees(
     interrupted = False
     failure_code = "employee.sync_failed"
     failure_reason = "Employee sync failed"
-    updates = _stream_employee_source(source, req.limit)
+    updates = _stream_employee_source(source, req.limit_count)
     try:
         yield EmployeeSyncStarted(run_id)
         async for item in updates:
@@ -182,11 +182,11 @@ async def sync_employees(
                 case EmployeeWriteOutcome.UNCHANGED:
                     unchanged += 1
             yield EmployeeSyncProgress(
-                total=item.total,
-                available=item.available,
-                created=created,
-                updated=updated,
-                unchanged=unchanged,
+                total_count=item.total,
+                available_count=item.available,
+                created_count=created,
+                updated_count=updated,
+                unchanged_count=unchanged,
                 operation_id=run_id,
             )
 
@@ -230,12 +230,12 @@ async def sync_employees(
                         interrupted=interrupted,
                         failure_code=failure_code,
                         summary={
-                            "processed": created + updated + unchanged,
-                            "total": total,
-                            "available": available,
-                            "created": created,
-                            "updated": updated,
-                            "unchanged": unchanged,
+                            "processed_count": created + updated + unchanged,
+                            "total_count": total,
+                            "available_count": available,
+                            "created_count": created,
+                            "updated_count": updated,
+                            "unchanged_count": unchanged,
                             "published": False,
                             "reason": failure_reason,
                         },

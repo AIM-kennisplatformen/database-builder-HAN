@@ -29,13 +29,20 @@ def test_get_operation_run_returns_terminal_metadata_and_domain_links() -> None:
     operation_id = uuid4()
     started_at = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
     finished_at = datetime(2026, 11, 20, 10, 1, tzinfo=UTC)
+    persisted_summary: dict[str, object] = {
+        "processed_count": 7,
+        "skipped_drive_ids": ["restricted-drive"],
+        "drive_outcomes": {
+            "drive-1": {"status": "published", "processed_count": 4},
+        },
+    }
     run = OperationRun(
         id=operation_id,
         kind="metadata.ingest",
         status="complete",
         started_at=started_at,
         finished_at=finished_at,
-        summary={"processed": 7, "skipped_drive_ids": ["restricted-drive"]},
+        summary=persisted_summary,
         failure_code=None,
         domain_ids={"group_id": "group", "drive_run_ids": ["drive-run-1"]},
     )
@@ -48,7 +55,7 @@ def test_get_operation_run_returns_terminal_metadata_and_domain_links() -> None:
         "status": "complete",
         "started_at": started_at.isoformat(),
         "finished_at": finished_at.isoformat(),
-        "summary": {"processed": 7, "skipped_drive_ids": ["restricted-drive"]},
+        "summary": persisted_summary,
         "failure_code": None,
         "domain_ids": {"group_id": "group", "drive_run_ids": ["drive-run-1"]},
     }
@@ -78,6 +85,16 @@ def test_get_operation_run_hides_runs_owned_by_another_principal() -> None:
 
 def test_get_operation_run_exposes_failure_state_and_safe_code() -> None:
     operation_id = uuid4()
+    persisted_summary: dict[str, object] = {
+        "processed_count": 2,
+        "total_count": 5,
+        "available_count": 4,
+        "created_count": 1,
+        "updated_count": 1,
+        "unchanged_count": 0,
+        "published": False,
+        "reason": "Employee source is unavailable",
+    }
     reader = OperationRunReader(
         OperationRun(
             id=operation_id,
@@ -85,7 +102,7 @@ def test_get_operation_run_exposes_failure_state_and_safe_code() -> None:
             status="failed",
             started_at=datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
             finished_at=datetime(2026, 11, 20, 10, 1, tzinfo=UTC),
-            summary={"processed": 2},
+            summary=persisted_summary,
             failure_code="employee.source_unavailable",
             domain_ids={},
         )
@@ -95,7 +112,7 @@ def test_get_operation_run_exposes_failure_state_and_safe_code() -> None:
 
     assert response.status == "failed"
     assert response.failure_code == "employee.source_unavailable"
-    assert response.summary == {"processed": 2}
+    assert response.summary == persisted_summary
 
 
 def test_operation_run_route_is_registered_as_get_by_uuid() -> None:

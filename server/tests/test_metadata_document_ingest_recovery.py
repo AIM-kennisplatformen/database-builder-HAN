@@ -200,6 +200,7 @@ def test_commit_then_raise_keeps_published_outcome_in_failed_parent_summary() ->
     outcomes = store.operation_summary["drive_outcomes"]
     assert isinstance(outcomes, dict)
     assert outcomes["first"]["status"] == "published"
+    assert outcomes["first"]["processed_count"] == 1
 
 
 def test_cancel_during_publication_discards_prepared_drive() -> None:

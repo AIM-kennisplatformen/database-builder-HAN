@@ -161,8 +161,9 @@ def test_metadata_endpoint_streams_progress_and_completion() -> None:
     operation_id = events[0].data["operation_id"]
     assert events[1].data["operation_id"] == operation_id
     assert events[1].data["item_id"] == "item"
-    assert events[1].data["total"] == 1
-    assert events[1].data["available"] == 1
+    assert events[1].data["processed_count"] == 1
+    assert events[1].data["total_count"] == 1
+    assert events[1].data["available_count"] == 1
     assert events[2].data["operation_id"] == operation_id
     assert [document.id.id for document in saved] == [("drive", "item")]
 
@@ -217,7 +218,7 @@ def test_metadata_endpoint_accepts_include_paths_without_extensions() -> None:
 
     events = asyncio.run(collect())
     assert [event.event for event in events] == ["started", "complete"]
-    assert events[1].data["processed"] == 0
+    assert events[1].data["processed_count"] == 0
 
 
 def test_metadata_endpoint_close_discards_staged_refresh() -> None:

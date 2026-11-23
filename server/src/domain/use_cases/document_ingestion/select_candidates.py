@@ -6,6 +6,7 @@ from uuid import UUID
 
 import anyio
 
+from domain.exceptions.document_ingest_errors import DocumentCandidateSelectionFailure
 from domain.models.documents.document_ingestion import (
     DocumentIngestRequest,
     select_ingest_file,
@@ -13,9 +14,6 @@ from domain.models.documents.document_ingestion import (
 from domain.ports.documents.document_metadata_source import DocumentRefreshSource
 from domain.ports.documents.document_store import CombinedDocumentRefreshStore
 from domain.ports.documents.group_drive_source import GroupDriveSource
-from domain.use_cases.document_ingestion._models import (
-    DocumentCandidateSelectionFailure,
-)
 from domain.use_cases.document_ingestion._selectors import (
     build_metadata_refresh_request,
     select_path_capture_drive_ids,

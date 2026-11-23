@@ -303,7 +303,7 @@ def test_inaccessible_drive_is_skipped_and_later_drive_continues() -> None:
         "other-drive",
     ]
     assert [
-        (update.drive_id, update.processed)
+        (update.drive_id, update.processed_count)
         for update in updates
         if isinstance(update, (MetadataGroupIngestProgress, MetadataGroupIngestSkipped))
     ] == [
@@ -312,7 +312,7 @@ def test_inaccessible_drive_is_skipped_and_later_drive_continues() -> None:
         ("other-drive", 2),
     ]
     assert isinstance(updates[-1], MetadataGroupIngestResult)
-    assert updates[-1].processed == 2
+    assert updates[-1].processed_count == 2
     assert updates[-1].skipped_drive_ids == ("private-drive",)
     assert [document.id.id[0] for document in store.saved] == [
         "team-drive",
@@ -382,7 +382,7 @@ def test_unavailable_explicit_include_is_inspectable_in_operation_status() -> No
     assert operation.status == "failed"
     assert operation.failure_code == "metadata.source_error"
     assert operation.summary == {
-        "processed": 0,
+        "processed_count": 0,
         "skipped_drive_ids": [],
         "failed_drive_id": "unlisted-drive",
         "source_status": 403,
@@ -455,7 +455,7 @@ def test_later_drive_failure_discards_all_staged_drives() -> None:
     assert operation.status == "failed"
     assert operation.failure_code == "metadata.source_error"
     assert operation.summary == {
-        "processed": 1,
+        "processed_count": 1,
         "skipped_drive_ids": [],
         "failed_drive_id": "private-drive",
         "source_status": 403,

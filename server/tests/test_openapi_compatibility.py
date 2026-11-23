@@ -1,5 +1,6 @@
 from fastapi.routing import APIRoute
 
+from api.routes.documents.metadata import MetadataIngestEvent
 from api.routes.documents.metadata import router as metadata_router
 from api.routes.employees.sync import EmployeesSyncProgressEvent
 from main import app
@@ -37,6 +38,9 @@ def test_openapi_names_remain_stable_after_internal_renames() -> None:
     assert schemas["MetadataIngestRequestBody"]["properties"]["include"]["items"][
         "$ref"
     ] == "#/components/schemas/DriveMetadataSelectorBody"
+    employee_request = schemas["EmployeesSyncRequestBody"]["properties"]
+    assert "limit_count" in employee_request
+    assert "limit" not in employee_request
 
 
 def test_employee_sync_progress_event_schema_documents_provisional_counts() -> None:
@@ -62,6 +66,14 @@ def test_employee_sync_progress_event_schema_documents_provisional_counts() -> N
         "updated",
         "unchanged",
     } & set(properties)
+
+    metadata_properties = MetadataIngestEvent.model_json_schema()["properties"]
+    assert {
+        "processed_count",
+        "total_count",
+        "available_count",
+    } <= set(metadata_properties)
+    assert not {"processed", "total", "available"} & set(metadata_properties)
 
 
 def test_openapi_documents_conflict_and_not_found_responses() -> None:

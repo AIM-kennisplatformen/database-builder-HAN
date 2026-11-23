@@ -32,7 +32,7 @@ def build_failure_details(
     caller can report actionable failure details.
     """
     summary: dict[str, object] = {
-        "processed": processed_document_count,
+        "processed_count": processed_document_count,
         "skipped_drive_ids": skipped_drive_ids,
     }
     cause = _failure_cause(exc, summary)
