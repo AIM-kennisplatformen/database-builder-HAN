@@ -1,13 +1,14 @@
 import asyncio
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 from httpx import Response
 from msgraph.graph_service_client import GraphServiceClient
 
 from domain.ports.employees.employee_source import EmployeeStreamItem
+from infrastructure.msgraph.base import RepeatedGraphNextLinkError
 from infrastructure.msgraph.employee_source import EmployeeSourceMsGraph
 
 
@@ -135,8 +136,9 @@ def test_employee_source_rejects_invalid_limit_without_graph_calls() -> None:
         async for _item in source.stream_employees(0):
             pass
 
+    pending = collect()
     with pytest.raises(ValueError, match="limit must be positive"):
-        asyncio.run(collect())
+        asyncio.run(pending)
     client.groups.by_group_id.assert_not_called()
 
 
@@ -148,5 +150,40 @@ def test_employee_source_requires_count_on_first_page() -> None:
         async for _item in source.stream_employees(None):
             pass
 
+    pending = collect()
     with pytest.raises(ValueError, match="did not return a group member count"):
-        asyncio.run(collect())
+        asyncio.run(pending)
+
+
+def test_employee_source_rejects_repeated_next_link_with_typed_graph_error() -> None:
+    client = _client([])
+    source = EmployeeSourceMsGraph(cast(GraphServiceClient, client), "group")
+    query = urlencode(
+        {
+            "$count": "true",
+            "$select": "id,accountEnabled,userType",
+            "$filter": "accountEnabled eq true and userType eq 'Member'",
+            "$top": 999,
+        }
+    )
+    first_url = (
+        "https://graph.microsoft.com/v1.0/groups/group/"
+        f"transitiveMembers/microsoft.graph.user?{query}"
+    )
+    members = client.groups.by_group_id.return_value.transitive_members.graph_user
+    members.with_url.return_value.get = AsyncMock(
+        return_value=Response(
+            200,
+            json={"@odata.count": 0, "value": [], "@odata.nextLink": first_url},
+        )
+    )
+
+    async def collect() -> list[EmployeeStreamItem]:
+        return [item async for item in source.stream_employees(None)]
+
+    pending = collect()
+    with pytest.raises(
+        RepeatedGraphNextLinkError,
+        match="^Graph repeated an @odata.nextLink$",
+    ):
+        asyncio.run(pending)

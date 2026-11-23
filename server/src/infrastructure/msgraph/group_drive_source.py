@@ -14,7 +14,11 @@ from domain.ports.documents.group_drive_source import (
     GroupDriveSource,
     UserGroup,
 )
-from infrastructure.msgraph.base import raise_for_graph_error, validate_graph_url
+from infrastructure.msgraph.base import (
+    RepeatedGraphNextLinkError,
+    raise_for_graph_error,
+    validate_graph_url,
+)
 
 
 class GraphResource(BaseModel):
@@ -104,7 +108,7 @@ class GroupDriveSourceMsGraph(GroupDriveSource):
         while next_url is not None:
             validate_graph_url(next_url)
             if next_url in seen_urls:
-                raise ValueError("Graph repeated an @odata.nextLink")
+                raise RepeatedGraphNextLinkError()
             seen_urls.add(next_url)
             response = cast(
                 Response | None,
@@ -148,7 +152,7 @@ class GroupDriveSourceMsGraph(GroupDriveSource):
         while next_url is not None:
             validate_graph_url(next_url)
             if next_url in seen_urls:
-                raise ValueError("Graph repeated an @odata.nextLink")
+                raise RepeatedGraphNextLinkError()
             seen_urls.add(next_url)
             response = cast(
                 Response | None,
@@ -197,7 +201,7 @@ class GroupDriveSourceMsGraph(GroupDriveSource):
         while next_url is not None:
             validate_graph_url(next_url)
             if next_url in seen_urls:
-                raise ValueError("Graph repeated an @odata.nextLink")
+                raise RepeatedGraphNextLinkError()
             seen_urls.add(next_url)
             response = cast(
                 Response | None,

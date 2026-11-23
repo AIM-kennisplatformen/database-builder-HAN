@@ -8,6 +8,13 @@ from pydantic import BaseModel, ValidationError
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 
 
+class RepeatedGraphNextLinkError(ValueError):
+    """Graph pagination returned a nextLink that was already followed."""
+
+    def __init__(self, message: str = "Graph repeated an @odata.nextLink") -> None:
+        super().__init__(message)
+
+
 class GraphError(BaseModel):
     code: str | None = None
     message: str | None = None

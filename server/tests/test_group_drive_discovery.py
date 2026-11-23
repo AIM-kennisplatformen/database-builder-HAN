@@ -24,6 +24,7 @@ from domain.use_cases.group_drive_discovery import (
     list_group_drives,
     list_user_groups,
 )
+from infrastructure.msgraph.base import RepeatedGraphNextLinkError
 from infrastructure.msgraph.group_drive_source import GroupDriveSourceMsGraph
 
 
@@ -69,8 +70,36 @@ def test_use_cases_deduplicate_groups_and_list_only_requested_group_drives() -> 
     ]
     group = asyncio.run(list_group_drives("user", "group-a", source))
     assert group.drive_ids == ("drive-1", "drive-2", "private-drive")
+    pending = list_group_drives("user", "unknown", source)
     with pytest.raises(GroupDriveNotAccessible):
-        asyncio.run(list_group_drives("user", "unknown", source))
+        asyncio.run(pending)
+
+
+def test_graph_source_rejects_a_repeated_next_link() -> None:
+    client = MagicMock()
+    first_url = "https://graph.microsoft.com/v1.0/users/user/memberOf"
+    client.users.by_user_id.return_value.member_of.with_url.return_value.get = AsyncMock(
+        return_value=Response(
+            200,
+            json={"value": [], "@odata.nextLink": first_url},
+        )
+    )
+    source = GroupDriveSourceMsGraph(cast(GraphServiceClient, client))
+
+    async def collect() -> list[UserGroup]:
+        return [group async for group in source.stream_user_groups("user")]
+
+    pending = collect()
+    assert issubclass(RepeatedGraphNextLinkError, ValueError)
+    with pytest.raises(
+        RepeatedGraphNextLinkError,
+        match="^Graph repeated an @odata.nextLink$",
+    ):
+        asyncio.run(pending)
+
+    client.users.by_user_id.return_value.member_of.with_url.assert_called_once_with(
+        first_url
+    )
 
 
 def test_graph_source_follows_membership_and_drive_pages() -> None:
@@ -186,8 +215,9 @@ def test_graph_source_reports_drive_probe_server_failure() -> None:
     async def collect() -> list[str]:
         return [drive_id async for drive_id in source.stream_group_drive_ids("group")]
 
+    pending = collect()
     with pytest.raises(MetadataSourceError, match="Graph unavailable"):
-        asyncio.run(collect())
+        asyncio.run(pending)
 
 
 def test_graph_source_discovers_private_channel_drive_across_pages() -> None:

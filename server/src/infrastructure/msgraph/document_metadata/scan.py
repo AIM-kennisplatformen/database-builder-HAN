@@ -21,11 +21,24 @@ from domain.models.documents.document import Document
 from domain.models.documents.metadata_selection import (
     MetadataSelection,
 )
-from infrastructure.msgraph.base import raise_for_graph_error, validate_graph_url
+from infrastructure.msgraph.base import (
+    RepeatedGraphNextLinkError,
+    raise_for_graph_error,
+    validate_graph_url,
+)
 from infrastructure.msgraph.document_metadata.models import (
     GraphDeltaPage,
     GraphDriveItem,
 )
+
+
+class IncompleteFolderAncestryError(ValueError):
+    """The Graph scan could not resolve a complete path to its selected root."""
+
+    def __init__(
+        self, message: str = "Graph returned incomplete folder ancestry"
+    ) -> None:
+        super().__init__(message)
 
 
 @dataclass
@@ -104,7 +117,7 @@ async def read_delta(state: ScanState, baseline_url: str) -> _DeltaSnapshot:
     )
     while next_url is not None:
         if next_url in seen_urls:
-            raise ValueError("Graph repeated an @odata.nextLink")
+            raise RepeatedGraphNextLinkError()
         seen_urls.add(next_url)
         validate_graph_url(next_url)
         response = cast(
@@ -167,16 +180,16 @@ def _ancestor_ids(
     seen: set[str] = set()
     while parent_id is not None:
         if parent_id in seen:
-            raise ValueError("Graph returned incomplete folder ancestry")
+            raise IncompleteFolderAncestryError()
         seen.add(parent_id)
         found.add(parent_id)
         if parent_id == state.root_id:
             break
         if parent_id not in snapshot.folder_parents:
-            raise ValueError("Graph returned incomplete folder ancestry")
+            raise IncompleteFolderAncestryError()
         parent_id = snapshot.folder_parents[parent_id]
     if parent_id is None or (state.root_id is not None and state.root_id not in found):
-        raise ValueError("Graph returned incomplete folder ancestry")
+        raise IncompleteFolderAncestryError()
     return found
 
 
@@ -240,12 +253,12 @@ async def _item_relative_path(
             raise_for_graph_error(response, "Graph rejected folder ancestry")
             folder = GraphDriveItem.model_validate_json(response.content)
             if folder.folder is None or not folder.name:
-                raise ValueError("Graph returned incomplete folder ancestry")
+                raise IncompleteFolderAncestryError()
             name = folder.name
             resolved_names[folder_id] = name
         names.append(name)
     if state.root_id is not None and state.root_id not in ancestors:
-        raise ValueError("Graph returned incomplete folder ancestry")
+        raise IncompleteFolderAncestryError()
     return "/".join(names), resolved_names
 
 

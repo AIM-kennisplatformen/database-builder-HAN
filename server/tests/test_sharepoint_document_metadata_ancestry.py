@@ -10,6 +10,7 @@ from sharepoint_document_metadata_test_support import selection
 from domain.ports.documents.document_metadata_source import (
     DocumentMetadataItem,
 )
+from infrastructure.msgraph.document_metadata.scan import IncompleteFolderAncestryError
 from infrastructure.msgraph.document_metadata.source import (
     DocumentMetadataSourceSharePoint,
 )
@@ -117,8 +118,13 @@ def test_stream_metadata_rejects_incomplete_folder_ancestry(
             )
         ]
 
-    with pytest.raises(ValueError, match="incomplete folder ancestry"):
-        asyncio.run(collect())
+    pending = collect()
+    assert issubclass(IncompleteFolderAncestryError, ValueError)
+    with pytest.raises(
+        IncompleteFolderAncestryError,
+        match="^Graph returned incomplete folder ancestry$",
+    ):
+        asyncio.run(pending)
 
 
 def test_stream_metadata_uses_latest_parent_for_repeated_folder() -> None:

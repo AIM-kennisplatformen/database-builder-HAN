@@ -20,7 +20,7 @@ from domain.models.employee import (
     EmploymentDetails,
 )
 from domain.ports.employees.employee_source import EmployeeSource, EmployeeStreamItem
-from infrastructure.msgraph.base import validate_graph_url
+from infrastructure.msgraph.base import RepeatedGraphNextLinkError, validate_graph_url
 
 
 class GraphGroupMember(BaseModel):
@@ -134,7 +134,7 @@ class EmployeeSourceMsGraph(EmployeeSource):
             page_url = next_page_url
             validate_graph_url(page_url)
             if page_url in seen_urls:
-                raise ValueError("Graph repeated an @odata.nextLink")
+                raise RepeatedGraphNextLinkError()
             seen_urls.add(page_url)
             page = await self._get_member_page(members, page_url)
             yield page
