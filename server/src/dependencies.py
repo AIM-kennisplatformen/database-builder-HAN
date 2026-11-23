@@ -141,14 +141,14 @@ async def get_current_graph_user_id(
 
 def require_employee_delete_enabled() -> None:
     if not config.delete_endpoints.employee:
-        raise HTTPException(status_code=404, detail="Not found")
+        raise HTTPException(status_code=404)
 
 
 def require_metadata_delete_enabled() -> None:
     if not config.delete_endpoints.metadata:
-        raise HTTPException(status_code=404, detail="Not found")
+        raise HTTPException(status_code=404)
 
 
 def require_ubwfris_delete_enabled() -> None:
     if not config.delete_endpoints.ubwfris:
-        raise HTTPException(status_code=404, detail="Not found")
+        raise HTTPException(status_code=404)

@@ -64,12 +64,22 @@ migrate-down = "alembic -c pyproject.toml downgrade -1"
 lint = "ruff check --fix"
 fmt = "ruff format"
 typecheck = "basedpyright"
-check = ["lint", "fmt", "typecheck"]
+
 coverage = "pytest --cov=src --cov-report=term-missing --cov-report=xml:coverage.xml"
+
+[tool.poe.tasks.check]
+help = "Run linting, formatting and typechecking"
+sequence = ["lint", "fmt", "typecheck"]
+ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.sonar]
 help = "Run SonarQube analysis"
 cmd = "pysonar --sonar-project-key=han --sonar-python-coverage-report-paths=coverage.xml"
+
+[tool.poe.tasks.analyze]
+help = "Run all linting, formatting, typechecking, coverage, and SonarQube tasks"
+sequence = ["lint", "fmt", "typecheck", "coverage", "sonar"]
+ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.server]
 help = "Run the ingestion server"

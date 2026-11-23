@@ -42,7 +42,7 @@ This behaviour is only allowed when you are asked to make changes.
 	- Missing requirements fail the review
 	- Work that wasn't needed for the requirements fail the review
 - When the SonarQube MCP server is available:
-	- Analyse the code through `uv run poe -v sonar`
+	- Analyse the code through `uv run poe analyze`
 	- View the issues through the SonarQube MCP server
 - Return to the main AGENT:
 	- Anything that caused the review to fail
