@@ -18,10 +18,8 @@ from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeW
 from domain.ports.operation_run_store import OperationRunReader
 from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
 from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
-from infrastructure.excel.ubwfris_parser import (
-    UbwfrisIbExcelParser,
-    UbwfrisRhaExcelParser,
-)
+from infrastructure.excel.ubwfris.ib_parser import UbwfrisIbExcelParser
+from infrastructure.excel.ubwfris.rha_parser import UbwfrisRhaExcelParser
 from infrastructure.postgres.document_store import DocumentStorePostgres
 from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
 from infrastructure.postgres.operation_run_store import OperationRunReaderPostgres
