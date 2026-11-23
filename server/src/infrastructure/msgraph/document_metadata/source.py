@@ -28,11 +28,13 @@ from domain.ports.documents.document_metadata_source import (
 )
 from infrastructure.msgraph.base import raise_for_graph_error, validate_graph_url
 from infrastructure.msgraph.document_metadata.models import (
+    GraphDeletedFacet,
     GraphDeltaPage,
     GraphDriveItem,
     GraphFileFacet,
     GraphFileHashes,
     GraphFolder,
+    GraphFolderFacet,
     GraphIdentity,
     GraphIdentitySet,
     GraphParentReference,
@@ -46,11 +48,13 @@ from infrastructure.msgraph.document_metadata.scan import (
 
 __all__ = [
     "DocumentMetadataSourceSharePoint",
+    "GraphDeletedFacet",
     "GraphDeltaPage",
     "GraphDriveItem",
     "GraphFileFacet",
     "GraphFileHashes",
     "GraphFolder",
+    "GraphFolderFacet",
     "GraphIdentity",
     "GraphIdentitySet",
     "GraphParentReference",

@@ -16,10 +16,15 @@ from pydantic import TypeAdapter
 
 from domain.exceptions.metadata_ingest_errors import MetadataRunAlreadyActive
 from domain.models.documents.document import Document, DocumentMetadata
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+)
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.document_store import (
     CombinedDocumentRefreshStore,
     DocumentStore,
+    DriveOutcome,
     MetadataDriveIngestRun,
     MetadataDriveRunPublication,
 )
@@ -30,6 +35,7 @@ from infrastructure.postgres.document_ingestion_store import (
     DocumentIngestionStoreMethods,
 )
 from infrastructure.postgres.document_store_constants import METADATA_RESET_LOCK
+from infrastructure.postgres.json_serialization import record_to_json
 from infrastructure.postgres.pool_store import PoolStorePostgres
 from infrastructure.postgres.transactions import staging_transaction
 
@@ -206,7 +212,7 @@ class DocumentStorePostgres(
         operation_id: UUID,
         drive_id: str,
         publication: MetadataDriveRunPublication,
-        outcome: dict[str, object],
+        outcome: DriveOutcome,
     ) -> None:
         """Publish one drive snapshot and its parent outcome atomically.
 
@@ -309,8 +315,8 @@ class DocumentStorePostgres(
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None:
         """Publish prepared drives and optionally complete their parent operation.
 
@@ -328,8 +334,10 @@ class DocumentStorePostgres(
                        summary = %s::jsonb, domain_ids = domain_ids || %s::jsonb
                        WHERE id = %s AND status = 'running'""",
                     (
-                        dumps(summary or {}),
-                        dumps(domain_ids or {}),
+                        dumps(record_to_json(summary)) if summary is not None else "{}",
+                        dumps(record_to_json(domain_ids))
+                        if domain_ids is not None
+                        else "{}",
                         operation_id,
                     ),
                 )

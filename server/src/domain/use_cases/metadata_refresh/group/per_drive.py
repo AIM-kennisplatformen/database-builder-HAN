@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from uuid import UUID
 
@@ -12,6 +12,15 @@ from domain.exceptions.error import OperationFailure
 from domain.exceptions.metadata_ingest_errors import (
     InvalidMetadataSelection,
     MetadataSourceError,
+)
+from domain.models.documents.document_ingestion import DocumentIngestionFailureSummary
+from domain.models.documents.metadata_operation import (
+    FailedDriveOutcome,
+    InterruptedDriveOutcome,
+    MetadataRefreshSummary,
+    PublishedDriveOutcome,
+    RefreshingDriveOutcome,
+    SkippedDriveOutcome,
 )
 from domain.models.documents.metadata_selection import MetadataPathRule
 from domain.ports.documents.document_metadata_source import DocumentRefreshSource
@@ -160,17 +169,14 @@ async def _record_drive_refresh_failure(
     failure_code, failure_summary = build_failure_details(
         exc, state.processed_document_count, state.skipped_drive_ids
     )
-    detail = str(failure_summary.get("reason", str(exc)))
+    detail = failure_summary.reason or str(exc)
     with anyio.CancelScope(shield=True):
         await store.record_metadata_drive_outcome(
             operation_id,
             drive_id,
-            {
-                "status": "failed",
-                "failure_code": failure_code,
-                "detail": detail,
-                "processed_count": state.drive_processed_document_count,
-            },
+            FailedDriveOutcome(
+                failure_code, state.drive_processed_document_count, detail
+            ),
         )
         state.failed_drive_ids.append(drive_id)
         state.active_drive_id = None
@@ -190,12 +196,11 @@ async def _record_skipped_drive(
         await store.record_metadata_drive_outcome(
             operation_id,
             drive_id,
-            {
-                "status": "skipped",
-                "failure_code": "metadata.drive_not_accessible",
-                "detail": detail,
-                "processed_count": state.drive_processed_document_count,
-            },
+            SkippedDriveOutcome(
+                "metadata.drive_not_accessible",
+                state.drive_processed_document_count,
+                detail,
+            ),
         )
         state.skipped_drive_ids.append(drive_id)
         state.active_drive_id = None
@@ -220,11 +225,9 @@ async def _publish_refreshed_drive(
             operation_id,
             drive_id,
             publication,
-            {
-                "status": "published",
-                "metadata_run_id": str(publication.run_id),
-                "processed_count": state.drive_processed_document_count,
-            },
+            PublishedDriveOutcome(
+                str(publication.run_id), state.drive_processed_document_count
+            ),
         )
         state.active_drive_id = None
         state.prepared_publication = None
@@ -251,7 +254,7 @@ async def _refresh_drive_metadata_independently(
     state.prepared_publication = None
     state.drive_processed_document_count = 0
     await store.record_metadata_drive_outcome(
-        operation_id, drive_id, {"status": "refreshing", "processed_count": 0}
+        operation_id, drive_id, RefreshingDriveOutcome(0)
     )
     drive_event_stream = stage_drive_metadata_refresh(
         user_id,
@@ -333,19 +336,39 @@ async def _fail_combined_refresh(
 ) -> None:
     cancelled = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
     failure_code = "request_interrupted"
-    summary: dict[str, object] = {
-        "processed_count": state.processed_document_count,
-        "failed_drive_ids": state.failed_drive_ids,
-        "skipped_drive_ids": state.skipped_drive_ids,
-    }
+    summary = MetadataRefreshSummary(
+        processed_count=state.processed_document_count,
+        failed_drive_ids=tuple(state.failed_drive_ids),
+        skipped_drive_ids=tuple(state.skipped_drive_ids),
+    )
     if not cancelled and isinstance(exc, OperationFailure):
         failure_code = exc.failure_code
-        summary.update(exc.failure_summary or {})
+        failure_summary = exc.failure_summary
+        if isinstance(failure_summary, MetadataRefreshSummary):
+            summary = replace(
+                summary,
+                source_status=failure_summary.source_status,
+                reason=failure_summary.reason,
+                failed_drive_id=failure_summary.failed_drive_id,
+                failure_stage=failure_summary.failure_stage,
+            )
+        elif isinstance(failure_summary, DocumentIngestionFailureSummary):
+            summary = replace(
+                summary,
+                failure_stage=failure_summary.failure_stage,
+                reason=failure_summary.reason,
+            )
     elif not cancelled and isinstance(exc, Exception):
         failure_code, failure_summary = build_failure_details(
             exc, state.processed_document_count, state.skipped_drive_ids
         )
-        summary.update(failure_summary)
+        summary = replace(
+            summary,
+            source_status=failure_summary.source_status,
+            reason=failure_summary.reason,
+            failed_drive_id=failure_summary.failed_drive_id,
+            failure_stage=failure_summary.failure_stage,
+        )
     with anyio.CancelScope(shield=True):
         if state.prepared_publication is not None:
             await discard_metadata_runs(store, (state.prepared_publication.run_id,))
@@ -375,11 +398,9 @@ async def _record_active_drive_failure(
         await store.record_metadata_drive_outcome(
             operation_id,
             drive_id,
-            {
-                "status": "interrupted" if cancelled else "failed",
-                "failure_code": failure_code,
-                "processed_count": state.processed_document_count,
-            },
+            InterruptedDriveOutcome(failure_code, state.processed_document_count)
+            if cancelled
+            else FailedDriveOutcome(failure_code, state.processed_document_count),
         )
     except Exception:
         logger.exception(
@@ -460,11 +481,11 @@ async def refresh_group_metadata_per_drive(
 
         await store.complete_group_operation(
             operation_id,
-            {
-                "processed_count": state.processed_document_count,
-                "failed_drive_ids": state.failed_drive_ids,
-                "skipped_drive_ids": state.skipped_drive_ids,
-            },
+            MetadataRefreshSummary(
+                processed_count=state.processed_document_count,
+                failed_drive_ids=tuple(state.failed_drive_ids),
+                skipped_drive_ids=tuple(state.skipped_drive_ids),
+            ),
         )
         yield MetadataRefreshRunResult(
             state.processed_document_count,

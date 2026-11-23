@@ -1,10 +1,10 @@
 """Shared lifecycle mechanics for API server-sent event streams."""
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
 from fastapi.sse import ServerSentEvent
+from pydantic import BaseModel
 
 from api.progress import ProgressEventLimiter
 
@@ -21,8 +21,9 @@ class StreamEvent:
     """An endpoint payload plus its role in the stream lifecycle."""
 
     name: str
-    data: Mapping[str, object]
+    data: BaseModel
     kind: StreamEventKind
+    exclude_none: bool = True
 
     def __post_init__(self) -> None:
         if self.kind is StreamEventKind.NON_TERMINAL:
@@ -55,7 +56,10 @@ class StreamLifecycle:
         elif event.kind in (StreamEventKind.COMPLETE, StreamEventKind.ERROR):
             self._terminal_sent = True
 
-        return ServerSentEvent(event=event.name, data=dict(event.data))
+        return ServerSentEvent(
+            event=event.name,
+            data=event.data.model_dump(exclude_none=event.exclude_none),
+        )
 
     def finish(self) -> ServerSentEvent | None:
         """Emit the configured safe error if updates ended without an outcome."""
@@ -64,5 +68,7 @@ class StreamLifecycle:
         self._terminal_sent = True
         return ServerSentEvent(
             event=self._missing_outcome.name,
-            data=dict(self._missing_outcome.data),
+            data=self._missing_outcome.data.model_dump(
+                exclude_none=self._missing_outcome.exclude_none
+            ),
         )

@@ -4,12 +4,17 @@ from uuid import UUID, uuid4
 import pytest
 
 from domain.exceptions.metadata_ingest_errors import MetadataStoreUnavailable
+from domain.models.base import PersistedRecord
 from domain.models.documents.content_version import ContentVersion
 from domain.models.documents.document import (
     Document,
     DocumentId,
     DocumentMetadata,
     FileMetadata,
+)
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
 )
 from domain.models.documents.metadata_selection import (
     MetadataPathRule,
@@ -91,8 +96,8 @@ def test_inventory_saves_each_document_before_reporting_progress() -> None:
             self,
             publications: tuple[MetadataDriveRunPublication, ...],
             operation_id: UUID | None = None,
-            summary: dict[str, object] | None = None,
-            domain_ids: dict[str, object] | None = None,
+            summary: MetadataRefreshSummary | None = None,
+            domain_ids: MetadataGroupDomainIds | None = None,
         ) -> None:
             _ = (publications, operation_id, summary, domain_ids)
 
@@ -102,7 +107,7 @@ def test_inventory_saves_each_document_before_reporting_progress() -> None:
             failure_code: str,
             *,
             interrupted: bool = False,
-            summary: dict[str, object] | None = None,
+            summary: PersistedRecord | None = None,
         ) -> None:
             _ = (operation_id, failure_code, interrupted, summary)
 
@@ -195,8 +200,8 @@ def test_inventory_does_not_report_progress_when_save_fails() -> None:
             self,
             publications: tuple[MetadataDriveRunPublication, ...],
             operation_id: UUID | None = None,
-            summary: dict[str, object] | None = None,
-            domain_ids: dict[str, object] | None = None,
+            summary: MetadataRefreshSummary | None = None,
+            domain_ids: MetadataGroupDomainIds | None = None,
         ) -> None:
             _ = (publications, operation_id, summary, domain_ids)
 
@@ -206,7 +211,7 @@ def test_inventory_does_not_report_progress_when_save_fails() -> None:
             failure_code: str,
             *,
             interrupted: bool = False,
-            summary: dict[str, object] | None = None,
+            summary: PersistedRecord | None = None,
         ) -> None:
             _ = (operation_id, failure_code, interrupted, summary)
 

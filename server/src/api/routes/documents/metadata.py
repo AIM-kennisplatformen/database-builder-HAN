@@ -47,6 +47,10 @@ router = APIRouter()
 METADATA_INGEST_OPERATION = "metadata.ingest"
 
 
+class DeleteDocumentMetadataResponse(BaseModel):
+    deleted: bool
+
+
 @router.delete(
     path="/metadata",
     summary="Delete all stored document metadata",
@@ -59,12 +63,12 @@ async def delete_document_metadata(
     _delete_enabled: Annotated[None, Depends(require_metadata_delete_enabled)],
     _principal_id: Annotated[str, Depends(get_current_graph_user_id)],
     store: Annotated[DocumentMetadataDeleter, Depends(get_document_metadata_deleter)],
-) -> dict[str, bool]:
+) -> DeleteDocumentMetadataResponse:
     if not await store.delete_all_metadata():
         raise HTTPException(
             status_code=409, detail="Document metadata cannot be reset during ingestion"
         )
-    return {"deleted": True}
+    return DeleteDocumentMetadataResponse(deleted=True)
 
 
 class DriveMetadataSelectorBody(BaseModel):
@@ -110,6 +114,31 @@ class MetadataIngestEvent(BaseModel):
     operation_id: str | None = None
 
 
+class MetadataIngestStartedEvent(BaseModel):
+    status: str = "running"
+    group_id: str
+    operation_id: str
+
+
+class MetadataFailureContext(BaseModel):
+    operation: str
+    group_id: str
+    drive_id: str | None
+    operation_id: str | None
+
+
+class MetadataFailureProgress(BaseModel):
+    processed_count: int
+
+
+class MetadataIngestFailureEvent(BaseModel):
+    status: MetadataIngestEventStatus
+    operation_id: str | None
+    error: PublicError
+    context: MetadataFailureContext
+    progress: MetadataFailureProgress
+
+
 def _build_event(
     event: MetadataGroupIngestStarted
     | MetadataGroupIngestProgress
@@ -122,11 +151,9 @@ def _build_event(
         case MetadataGroupIngestStarted(operation_id=started_operation_id):
             return StreamEvent(
                 "started",
-                {
-                    "status": "running",
-                    "group_id": group_id,
-                    "operation_id": str(started_operation_id),
-                },
+                MetadataIngestStartedEvent(
+                    group_id=group_id, operation_id=str(started_operation_id)
+                ),
                 StreamEventKind.NON_TERMINAL,
             )
         case MetadataGroupIngestResult(
@@ -141,7 +168,7 @@ def _build_event(
             )
             return StreamEvent(
                 api_event.status.value,
-                api_event.model_dump(exclude_none=True),
+                api_event,
                 StreamEventKind.COMPLETE,
             )
         case MetadataGroupIngestSkipped(
@@ -158,7 +185,7 @@ def _build_event(
             )
             return StreamEvent(
                 api_event.status.value,
-                api_event.model_dump(exclude_none=True),
+                api_event,
                 StreamEventKind.NON_TERMINAL,
             )
         case MetadataGroupIngestProgress(
@@ -177,7 +204,7 @@ def _build_event(
             )
             return StreamEvent(
                 api_event.status.value,
-                api_event.model_dump(exclude_none=True),
+                api_event,
                 StreamEventKind.PROGRESS,
             )
 
@@ -194,23 +221,24 @@ def _build_failure_event(
     drive_id = exc.drive_id if isinstance(exc, MetadataDriveIngestFailure) else None
     return StreamEvent(
         MetadataIngestEventStatus.ERROR.value,
-        {
-            "status": MetadataIngestEventStatus.ERROR.value,
-            "operation_id": operation_id,
-            "error": public_error.as_dict(),
-            "context": {
-                "operation": METADATA_INGEST_OPERATION,
-                "group_id": group_id,
-                "drive_id": drive_id,
-                "operation_id": operation_id,
-            },
-            "progress": {
-                "processed_count": (
+        MetadataIngestFailureEvent(
+            status=MetadataIngestEventStatus.ERROR,
+            operation_id=operation_id,
+            error=public_error,
+            context=MetadataFailureContext(
+                operation=METADATA_INGEST_OPERATION,
+                group_id=group_id,
+                drive_id=drive_id,
+                operation_id=operation_id,
+            ),
+            progress=MetadataFailureProgress(
+                processed_count=(
                     last_progress_event.processed_count if last_progress_event else 0
                 )
-            },
-        },
+            ),
+        ),
         StreamEventKind.ERROR,
+        exclude_none=False,
     )
 
 

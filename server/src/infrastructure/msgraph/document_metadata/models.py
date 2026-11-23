@@ -28,12 +28,20 @@ class GraphParentReference(BaseModel):
     id: str | None = None
 
 
+class GraphDeletedFacet(BaseModel):
+    """Marker facet indicating a deleted Graph drive item."""
+
+
+class GraphFolderFacet(BaseModel):
+    """Marker facet indicating a folder Graph drive item."""
+
+
 class GraphDriveItem(BaseModel):
     id: str
     name: str | None = None
     file: GraphFileFacet | None = None
-    deleted: dict[str, object] | None = None
-    folder: dict[str, object] | None = None
+    deleted: GraphDeletedFacet | None = None
+    folder: GraphFolderFacet | None = None
     parent_reference: GraphParentReference | None = Field(
         default=None, alias="parentReference"
     )
@@ -58,4 +66,4 @@ class GraphDeltaPage(BaseModel):
 
 class GraphFolder(BaseModel):
     id: str
-    folder: dict[str, object] | None = None
+    folder: GraphFolderFacet | None = None

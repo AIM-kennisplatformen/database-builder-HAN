@@ -2,7 +2,11 @@ from collections.abc import Sequence
 from typing import Literal, Protocol
 from uuid import UUID
 
-from domain.models.ubwfris import UbwfrisRow
+from domain.models.ubwfris import (
+    UbwfrisFailureSummary,
+    UbwfrisRow,
+    UbwfrisSuccessSummary,
+)
 
 
 class UbwfrisWriter[T: UbwfrisRow](Protocol):
@@ -13,14 +17,14 @@ class UbwfrisWriter[T: UbwfrisRow](Protocol):
     async def begin_snapshot(self, snapshot_id: str) -> None: ...
 
     async def publish_snapshot(
-        self, snapshot_id: str, operation_id: UUID, summary: dict[str, object]
+        self, snapshot_id: str, operation_id: UUID, summary: UbwfrisSuccessSummary
     ) -> None: ...
 
     async def fail_operation(
         self,
         operation_id: UUID,
         failure_code: str,
-        summary: dict[str, object],
+        summary: UbwfrisFailureSummary,
         *,
         interrupted: bool = False,
     ) -> None: ...

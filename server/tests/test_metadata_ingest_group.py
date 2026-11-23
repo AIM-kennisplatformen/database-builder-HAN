@@ -7,12 +7,17 @@ from uuid import UUID, uuid4
 import pytest
 
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
+from domain.models.base import PersistedRecord
 from domain.models.documents.content_version import ContentVersion
 from domain.models.documents.document import (
     Document,
     DocumentId,
     DocumentMetadata,
     FileMetadata,
+)
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
 )
 from domain.models.documents.metadata_selection import (
     MetadataPathRule,
@@ -35,6 +40,7 @@ from domain.use_cases.metadata_refresh import (
 from domain.use_cases.metadata_refresh.refresh import (
     refresh_group_metadata_atomically,
 )
+from infrastructure.postgres.json_serialization import record_to_json
 
 
 class Groups:
@@ -171,14 +177,15 @@ class Store:
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         self.operation_status = "complete"
         self.operation_finished_at = datetime.now(UTC)
-        self.operation_summary = summary or {}
-        self.operation_domain_ids.update(domain_ids or {})
+        self.operation_summary = record_to_json(summary) if summary is not None else {}
+        if domain_ids is not None:
+            self.operation_domain_ids.update(record_to_json(domain_ids))
         run_ids = [publication.run_id for publication in publications]
         self.published_batches.append(run_ids)
         for run_id in run_ids:
@@ -190,12 +197,13 @@ class Store:
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         self.operation_status = "interrupted" if interrupted else "failed"
         self.operation_failure_code = failure_code
-        self.operation_summary.update(summary or {})
+        if summary is not None:
+            self.operation_summary.update(record_to_json(summary))
         self.operation_finished_at = datetime.now(UTC)
 
     async def get_operation_run(

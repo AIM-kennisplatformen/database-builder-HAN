@@ -1,8 +1,13 @@
 from collections.abc import AsyncIterator
 from uuid import UUID, uuid4
 
+from domain.models.base import PersistedRecord
 from domain.models.documents.document import (
     Document,
+)
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
 )
 from domain.models.documents.metadata_selection import (
     MetadataPathRule,
@@ -119,8 +124,8 @@ class MetadataRefreshStore:
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         _ = (summary, domain_ids)
@@ -136,7 +141,7 @@ class MetadataRefreshStore:
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         _ = (failure_code, summary)

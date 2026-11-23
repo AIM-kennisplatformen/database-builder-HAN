@@ -1,12 +1,12 @@
 """Upload IB and RHA workbooks as UBWFRIS snapshots."""
 
 from hashlib import sha256
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from api.errors import PublicError, build_internal_error, log_api_failure
 from config import config
@@ -42,6 +42,14 @@ from domain.use_cases.ubwfris_ingest import ingest_ubwfris_workbook
 router = APIRouter()
 
 
+class DeleteIbSnapshotsResponse(BaseModel):
+    deleted: bool
+
+
+class DeleteRhaSnapshotsResponse(BaseModel):
+    deleted: bool
+
+
 @router.delete(
     "/ib",
     summary="Delete all IB snapshots",
@@ -52,12 +60,12 @@ async def delete_ib_snapshots(
     _delete_enabled: Annotated[None, Depends(require_ubwfris_delete_enabled)],
     _principal_id: Annotated[str, Depends(get_current_graph_user_id)],
     writer: Annotated[UbwfrisSnapshotDeleter, Depends(get_ubwfris_ib_deleter)],
-) -> dict[str, bool]:
+) -> DeleteIbSnapshotsResponse:
     if not await writer.delete_all_snapshots("ib"):
         raise HTTPException(
             status_code=409, detail="IB snapshots cannot be reset during import"
         )
-    return {"deleted": True}
+    return DeleteIbSnapshotsResponse(deleted=True)
 
 
 @router.delete(
@@ -70,12 +78,12 @@ async def delete_rha_snapshots(
     _delete_enabled: Annotated[None, Depends(require_ubwfris_delete_enabled)],
     _principal_id: Annotated[str, Depends(get_current_graph_user_id)],
     writer: Annotated[UbwfrisSnapshotDeleter, Depends(get_ubwfris_rha_deleter)],
-) -> dict[str, bool]:
+) -> DeleteRhaSnapshotsResponse:
     if not await writer.delete_all_snapshots("rha"):
         raise HTTPException(
             status_code=409, detail="RHA snapshots cannot be reset during import"
         )
-    return {"deleted": True}
+    return DeleteRhaSnapshotsResponse(deleted=True)
 
 
 class UbwfrisIngestResponse(BaseModel):
@@ -89,20 +97,53 @@ class UbwfrisIngestResponse(BaseModel):
     invalid_row_numbers: list[int]
 
 
+class UbwfrisFailureSummaryResponse(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
+
+    total_rows: int | None = None
+    processed_rows: int | None = None
+    created_rows: int | None = None
+    staged_rows: int | None = None
+    validated_rows: int | None = None
+    published_rows: int | None = None
+    invalid_rows: int | None = None
+    invalid_row_numbers: list[int] | None = None
+    reason: str | None = None
+
+
+class UbwfrisErrorResponse(BaseModel):
+    operation_id: UUID
+    snapshot_id: str
+    error: PublicError
+    summary: UbwfrisFailureSummaryResponse
+
+
 class UbwfrisErrorMapper:
     @staticmethod
     def describe(exc: Exception) -> PublicError:
         if isinstance(exc, InvalidWorkbook):
-            return PublicError("ubwfris.invalid_workbook", 422, "Workbook is invalid")
+            return PublicError(
+                code="ubwfris.invalid_workbook",
+                http_status=422,
+                detail="Workbook is invalid",
+            )
         if isinstance(exc, DuplicateUpload):
             return PublicError(
-                "ubwfris.duplicate_upload", 409, "This workbook was already imported"
+                code="ubwfris.duplicate_upload",
+                http_status=409,
+                detail="This workbook was already imported",
             )
         if isinstance(exc, ParserFailure):
-            return PublicError("ubwfris.parser_failure", 500, "Workbook parsing failed")
+            return PublicError(
+                code="ubwfris.parser_failure",
+                http_status=500,
+                detail="Workbook parsing failed",
+            )
         if isinstance(exc, UbwfrisStoreUnavailable):
             return PublicError(
-                "ubwfris.store_unavailable", 503, "UBWFRIS store is unavailable"
+                code="ubwfris.store_unavailable",
+                http_status=503,
+                detail="UBWFRIS store is unavailable",
             )
         return build_internal_error()
 
@@ -139,24 +180,27 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
             },
         )
         if isinstance(exc, DomainError) and exc.failure_summary is not None:
-            failure_summary: dict[str, object] = dict(exc.failure_summary)
+            failure_summary = UbwfrisFailureSummaryResponse.model_validate(
+                exc.failure_summary
+            )
         else:
-            failure_summary = {
-                "processed_rows": 0,
-                "staged_rows": 0,
-                "published_rows": 0,
-                "invalid_rows": 0,
-                "invalid_row_numbers": [],
-            }
-        failure_summary["published_rows"] = 0
+            failure_summary = UbwfrisFailureSummaryResponse(
+                processed_rows=0,
+                staged_rows=0,
+                published_rows=0,
+                invalid_rows=0,
+                invalid_row_numbers=[],
+            )
+        failure_summary = failure_summary.model_copy(update={"published_rows": 0})
+        error_response = UbwfrisErrorResponse(
+            operation_id=operation_id,
+            snapshot_id=snapshot_id,
+            error=public_error,
+            summary=failure_summary,
+        )
         return JSONResponse(
             status_code=public_error.http_status,
-            content={
-                "operation_id": str(operation_id),
-                "snapshot_id": snapshot_id,
-                "error": public_error.as_dict(),
-                "summary": failure_summary,
-            },
+            content=error_response.model_dump(mode="json", exclude_unset=True),
         )
     return UbwfrisIngestResponse(
         operation_id=operation_id,

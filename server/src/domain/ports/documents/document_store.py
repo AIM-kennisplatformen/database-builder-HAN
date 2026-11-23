@@ -2,13 +2,31 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from domain.models.base import PersistedRecord
 from domain.models.documents.document import Document
 from domain.models.documents.document_ingestion import (
     DocumentFileIngestSelection,
     DocumentProcessingCandidate,
     ProcessingOutcome,
 )
+from domain.models.documents.metadata_operation import (
+    FailedDriveOutcome,
+    InterruptedDriveOutcome,
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+    PublishedDriveOutcome,
+    RefreshingDriveOutcome,
+    SkippedDriveOutcome,
+)
 from domain.models.documents.metadata_selection import MetadataSelection
+
+DriveOutcome = (
+    FailedDriveOutcome
+    | InterruptedDriveOutcome
+    | PublishedDriveOutcome
+    | RefreshingDriveOutcome
+    | SkippedDriveOutcome
+)
 
 
 @dataclass(frozen=True)
@@ -53,8 +71,8 @@ class DocumentRefreshStore(Protocol):
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None: ...
 
     async def fail_group_operation(
@@ -63,7 +81,7 @@ class DocumentRefreshStore(Protocol):
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None: ...
 
     async def discard_metadata_run(self, run_id: UUID) -> None: ...
@@ -77,15 +95,15 @@ class CombinedDocumentRefreshStore(DocumentRefreshStore, Protocol):
         operation_id: UUID,
         drive_id: str,
         publication: MetadataDriveRunPublication,
-        outcome: dict[str, object],
+        outcome: DriveOutcome,
     ) -> None: ...
 
     async def record_metadata_drive_outcome(
-        self, operation_id: UUID, drive_id: str, outcome: dict[str, object]
+        self, operation_id: UUID, drive_id: str, outcome: DriveOutcome
     ) -> None: ...
 
     async def complete_group_operation(
-        self, operation_id: UUID, summary: dict[str, object]
+        self, operation_id: UUID, summary: MetadataRefreshSummary
     ) -> None: ...
 
     async def query_visible_document_candidates(

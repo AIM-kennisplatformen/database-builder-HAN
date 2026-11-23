@@ -13,7 +13,7 @@ from domain.exceptions.employee_sync_errors import (
     EmployeeSourceUnavailable,
     EmployeeStoreUnavailable,
 )
-from domain.models.employee import Employee
+from domain.models.employee import Employee, EmployeeSyncFailureSummary
 from domain.ports.employees.employee_source import EmployeeStreamItem
 from domain.ports.employees.employee_store import (
     EmployeeSyncCounts,
@@ -28,6 +28,7 @@ from domain.use_cases.employee_sync import (
     EmployeeSyncStarted,
     sync_employees,
 )
+from infrastructure.postgres.json_serialization import record_to_json
 
 
 class EmployeeSource:
@@ -88,11 +89,11 @@ class EmployeeStore:
         *,
         interrupted: bool = False,
         failure_code: str = "employee.sync_failed",
-        summary: dict[str, object] | None = None,
+        summary: EmployeeSyncFailureSummary | None = None,
     ) -> None:
         self.staged.pop(run_id, None)
         self.statuses[run_id] = "interrupted" if interrupted else "failed"
-        self.summaries[run_id] = summary or {}
+        self.summaries[run_id] = record_to_json(summary) if summary is not None else {}
         self.failure_codes[run_id] = failure_code
 
     async def get_operation_run(
@@ -170,7 +171,7 @@ def test_employee_sync_yields_success_result_after_progress() -> None:
     assert store.staged == {}
     assert store.statuses[updates[0].operation_id] == "complete"
     status = asyncio.run(get_operation_run(updates[0].operation_id, "operator", store))
-    assert status.summary == {
+    assert status.model_dump(mode="json")["summary"] == {
         "created_count": 3,
         "updated_count": 0,
         "unchanged_count": 0,
@@ -325,7 +326,7 @@ def test_employee_sync_emits_one_error_terminal_after_source_failure() -> None:
     status = asyncio.run(get_operation_run(operation_id, "operator", store))
     assert status.status == "failed"
     assert status.failure_code == "employee.source_unavailable"
-    assert status.summary == {
+    assert status.model_dump(mode="json")["summary"] == {
         "processed_count": 1,
         "total_count": 3,
         "available_count": 3,

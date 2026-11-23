@@ -15,6 +15,7 @@ from domain.models.documents.document_ingestion import (
     DocumentProcessingCandidate,
 )
 from domain.ports.documents.document_store import (
+    DriveOutcome,
     MetadataDriveRunPublication,
 )
 from domain.use_cases.document_ingestion.select_candidates import (
@@ -64,6 +65,9 @@ def test_candidate_stage_failure_keeps_published_drive_outcome(
     assert store.operation_status == "failed"
     assert store.operation_failure_code == "document_ingest.selection_failed"
     assert store.operation_summary["failure_stage"] == "document_ingest.selection"
+    assert store.operation_summary["reason"] == (
+        "Document candidate selection or persistence failed"
+    )
     assert store.drive_outcomes["first"]["status"] == "published"
     assert not any(
         isinstance(event, MetadataDriveFilesSelected) for event in seen_events
@@ -217,7 +221,7 @@ def test_cancel_during_publication_discards_prepared_drive() -> None:
         operation_id: UUID,
         drive_id: str,
         publication: MetadataDriveRunPublication,
-        outcome: dict[str, object],
+        outcome: DriveOutcome,
     ) -> None:
         assert operation_id == store.operation_id
         if drive_id != "second":

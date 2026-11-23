@@ -10,15 +10,27 @@ import pytest
 from fastapi import HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
-from api.routes.operations import OperationRunResponse, get_operation_run
+from api.routes.operations import (
+    OperationRunResponse,
+    get_operation_run,
+)
 from api.routes.ubwfris.snapshots.ingest import (
     UbwfrisIngestResponse,
     upload_ib_workbook,
     upload_rha_workbook,
 )
-from domain.models.ubwfris import IbRow, RhaRow, UbwfrisRow, UbwfrisWorkbook
+from domain.models.base import PersistedRecord
+from domain.models.ubwfris import (
+    IbRow,
+    RhaRow,
+    UbwfrisFailureSummary,
+    UbwfrisRow,
+    UbwfrisSuccessSummary,
+    UbwfrisWorkbook,
+)
 from domain.ports.operation_run_store import OperationRun
 from domain.ports.ubwfris.ubwfris_parser import ParsedUbwfrisRow
+from infrastructure.postgres.json_serialization import record_to_json
 
 
 def _ib_row(row_number: int = 1, *, valid: bool = True) -> IbRow:
@@ -122,7 +134,7 @@ class FakeWriter[T: UbwfrisRow]:
         return len(rows)
 
     async def publish_snapshot(
-        self, snapshot_id: str, operation_id: UUID, summary: dict[str, object]
+        self, snapshot_id: str, operation_id: UUID, summary: UbwfrisSuccessSummary
     ) -> None:
         self.published_rows.extend(self.staged.pop(snapshot_id))
         self.published.add(snapshot_id)
@@ -135,7 +147,7 @@ class FakeWriter[T: UbwfrisRow]:
         self,
         operation_id: UUID,
         failure_code: str,
-        summary: dict[str, object],
+        summary: UbwfrisFailureSummary,
         *,
         interrupted: bool = False,
     ) -> None:
@@ -150,7 +162,7 @@ class FakeWriter[T: UbwfrisRow]:
         self,
         operation_id: UUID,
         status: str,
-        summary: dict[str, object],
+        summary: PersistedRecord,
         failure_code: str | None,
     ) -> None:
         run = self.operations[operation_id]
@@ -160,7 +172,7 @@ class FakeWriter[T: UbwfrisRow]:
             status=status,
             started_at=run.started_at,
             finished_at=datetime.now(UTC),
-            summary=summary,
+            summary=record_to_json(summary),
             failure_code=failure_code,
             domain_ids=run.domain_ids,
         )
@@ -195,7 +207,7 @@ class FailingWriter(FakeWriter[IbRow]):
 
     @override
     async def publish_snapshot(
-        self, snapshot_id: str, operation_id: UUID, summary: dict[str, object]
+        self, snapshot_id: str, operation_id: UUID, summary: UbwfrisSuccessSummary
     ) -> None:
         if self.failure_phase == "publish":
             raise RuntimeError("private database connection detail")
@@ -239,6 +251,10 @@ def _assert_operation_owner_scoped(
     return owned
 
 
+def _stored_summary(operation: OperationRun) -> dict[str, object]:
+    return operation.summary
+
+
 def test_ib_upload_returns_json_result_and_owner_scoped_operation() -> None:
     writer = FakeWriter[IbRow]("ubwfris.ib")
 
@@ -258,7 +274,19 @@ def test_ib_upload_returns_json_result_and_owner_scoped_operation() -> None:
     assert owned.status == "complete"
     assert owned.kind == "ubwfris.ib"
     assert owned.id == response.operation_id
-    assert owned.domain_ids == {"snapshot_id": response.snapshot_id, "row_type": "ib"}
+    assert isinstance(owned.summary, dict)
+    assert isinstance(owned.domain_ids, dict)
+    assert owned.model_dump(mode="json")["summary"] == {
+        "total_rows": 1,
+        "processed_rows": 1,
+        "created_rows": 1,
+        "invalid_rows": 0,
+        "invalid_row_numbers": [],
+    }
+    assert owned.model_dump(mode="json")["domain_ids"] == {
+        "snapshot_id": response.snapshot_id,
+        "row_type": "ib",
+    }
 
 
 def test_rha_upload_returns_json_result_and_owner_scoped_operation() -> None:
@@ -280,7 +308,19 @@ def test_rha_upload_returns_json_result_and_owner_scoped_operation() -> None:
     assert owned.status == "complete"
     assert owned.kind == "ubwfris.rha"
     assert owned.id == response.operation_id
-    assert owned.domain_ids == {"snapshot_id": response.snapshot_id, "row_type": "rha"}
+    assert isinstance(owned.summary, dict)
+    assert isinstance(owned.domain_ids, dict)
+    assert owned.model_dump(mode="json")["summary"] == {
+        "total_rows": 1,
+        "processed_rows": 1,
+        "created_rows": 1,
+        "invalid_rows": 0,
+        "invalid_row_numbers": [],
+    }
+    assert owned.model_dump(mode="json")["domain_ids"] == {
+        "snapshot_id": response.snapshot_id,
+        "row_type": "rha",
+    }
 
 
 def test_duplicate_upload_returns_distinct_failed_operation_and_keeps_published_rows() -> (
@@ -342,9 +382,10 @@ def test_mixed_valid_invalid_rows_fail_atomically_with_safe_row_summary_and_retr
     assert "private" not in str(failed_body)
     assert retried.created_rows == 1
     assert status.status == "failed"
-    assert status.summary["invalid_row_numbers"] == [2]
-    assert status.summary["staged_rows"] == 0
-    assert status.summary["published_rows"] == 0
+    status_summary = status.model_dump(mode="json")["summary"]
+    assert status_summary["invalid_row_numbers"] == [2]
+    assert status_summary["staged_rows"] == 0
+    assert status_summary["published_rows"] == 0
     assert failed_staging_calls == []
     assert len(writer.staging_calls) == 1
     assert len(writer.published_rows) == 1
@@ -393,7 +434,7 @@ def test_writer_failure_is_safe_and_discards_unpublished_snapshot(
     operation = writer.operations[operation_id]
     assert operation.status == "failed"
     assert operation.failure_code == "ubwfris.store_unavailable"
-    assert operation.summary["published_rows"] == 0
+    assert _stored_summary(operation)["published_rows"] == 0
     assert writer.staged == {}
     assert writer.published_rows == []
     if failure_phase == "begin":
@@ -449,5 +490,5 @@ def test_cancelled_ingest_persists_interrupted_operation() -> None:
     run = writer.operations[operation_id]
     assert run.status == "interrupted"
     assert run.failure_code == "request_interrupted"
-    assert run.summary["processed_rows"] == 1
+    assert _stored_summary(run)["processed_rows"] == 1
     assert writer.staged == {}

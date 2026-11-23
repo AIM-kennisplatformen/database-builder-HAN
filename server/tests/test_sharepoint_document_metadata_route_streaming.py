@@ -13,12 +13,17 @@ from api.routes.documents.metadata import (
     MetadataIngestRequestBody,
     ingest_group_metadata_endpoint,
 )
+from domain.models.base import PersistedRecord
 from domain.models.documents.content_version import ContentVersion
 from domain.models.documents.document import (
     Document,
     DocumentId,
     DocumentMetadata,
     FileMetadata,
+)
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
 )
 from domain.models.documents.metadata_selection import (
     MetadataSelection,
@@ -105,8 +110,8 @@ def test_metadata_endpoint_streams_progress_and_completion() -> None:
             self,
             publications: tuple[MetadataDriveRunPublication, ...],
             operation_id: UUID | None = None,
-            summary: dict[str, object] | None = None,
-            domain_ids: dict[str, object] | None = None,
+            summary: MetadataRefreshSummary | None = None,
+            domain_ids: MetadataGroupDomainIds | None = None,
         ) -> None:
             _ = (publications, operation_id, summary, domain_ids)
 
@@ -116,7 +121,7 @@ def test_metadata_endpoint_streams_progress_and_completion() -> None:
             failure_code: str,
             *,
             interrupted: bool = False,
-            summary: dict[str, object] | None = None,
+            summary: PersistedRecord | None = None,
         ) -> None:
             _ = (operation_id, failure_code, interrupted, summary)
 
@@ -310,8 +315,8 @@ def test_metadata_endpoint_close_discards_staged_refresh() -> None:
             self,
             publications: tuple[MetadataDriveRunPublication, ...],
             operation_id: UUID | None = None,
-            summary: dict[str, object] | None = None,
-            domain_ids: dict[str, object] | None = None,
+            summary: MetadataRefreshSummary | None = None,
+            domain_ids: MetadataGroupDomainIds | None = None,
         ) -> None:
             assert operation_id == self.operation_id
             _ = (summary, domain_ids)
@@ -324,7 +329,7 @@ def test_metadata_endpoint_close_discards_staged_refresh() -> None:
             failure_code: str,
             *,
             interrupted: bool = False,
-            summary: dict[str, object] | None = None,
+            summary: PersistedRecord | None = None,
         ) -> None:
             assert operation_id == self.operation_id
             _ = (failure_code, interrupted, summary)

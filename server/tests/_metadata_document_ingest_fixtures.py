@@ -9,6 +9,7 @@ import anyio
 from domain.exceptions.metadata_ingest_errors import (
     MetadataSourceError,
 )
+from domain.models.base import PersistedRecord
 from domain.models.documents.content_version import ContentVersion
 from domain.models.documents.document import (
     Document,
@@ -21,14 +22,20 @@ from domain.models.documents.document_ingestion import (
     DocumentProcessingCandidate,
     ProcessingOutcome,
 )
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+)
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.document_metadata_source import DocumentMetadataScan
 from domain.ports.documents.document_store import (
+    DriveOutcome,
     MetadataDriveIngestRun,
     MetadataDriveRunPublication,
 )
 from domain.ports.documents.group_drive_source import GroupDriveLocation, UserGroup
 from domain.ports.operation_run_store import OperationRun
+from infrastructure.postgres.json_serialization import record_to_json
 
 
 @final
@@ -170,8 +177,8 @@ class CombinedStore:
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None:
         _ = (publications, operation_id, summary, domain_ids)
         raise AssertionError("combined refresh must not use group-atomic publication")
@@ -181,7 +188,7 @@ class CombinedStore:
         operation_id: UUID,
         drive_id: str,
         publication: MetadataDriveRunPublication,
-        outcome: dict[str, object],
+        outcome: DriveOutcome,
     ) -> None:
         assert operation_id == self.operation_id
         self.publish_started.set()
@@ -189,7 +196,7 @@ class CombinedStore:
             raise RuntimeError("publication failed")
         self.published.extend(self.staged.pop(publication.run_id, []))
         self.published_drive_ids.append(drive_id)
-        self.drive_outcomes[drive_id] = outcome
+        self.drive_outcomes[drive_id] = record_to_json(outcome)
         self.operation_summary["drive_outcomes"] = dict(self.drive_outcomes)
         if drive_id == self.commit_then_raise_drive:
             raise RuntimeError("publication acknowledgement lost")
@@ -197,7 +204,7 @@ class CombinedStore:
             self.cancel_scope_on_publish.cancel()
 
     async def record_metadata_drive_outcome(
-        self, operation_id: UUID, drive_id: str, outcome: dict[str, object]
+        self, operation_id: UUID, drive_id: str, outcome: DriveOutcome
     ) -> None:
         assert operation_id == self.operation_id
         existing = self.drive_outcomes.get(drive_id)
@@ -208,14 +215,14 @@ class CombinedStore:
             "interrupted",
         }:
             return
-        self.drive_outcomes[drive_id] = outcome
+        self.drive_outcomes[drive_id] = record_to_json(outcome)
         self.operation_summary["drive_outcomes"] = dict(self.drive_outcomes)
 
     async def complete_group_operation(
-        self, operation_id: UUID, summary: dict[str, object]
+        self, operation_id: UUID, summary: MetadataRefreshSummary
     ) -> None:
         assert operation_id == self.operation_id
-        self.operation_summary.update(summary)
+        self.operation_summary.update(record_to_json(summary))
         self.operation_status = "complete"
         self.operation_finished_at = datetime.now(UTC)
 
@@ -225,12 +232,13 @@ class CombinedStore:
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         self.operation_status = "interrupted" if interrupted else "failed"
         self.operation_failure_code = failure_code
-        self.operation_summary.update(summary or {})
+        if summary is not None:
+            self.operation_summary.update(record_to_json(summary))
         self.operation_finished_at = datetime.now(UTC)
 
     async def discard_metadata_run(self, run_id: UUID) -> None:

@@ -5,11 +5,27 @@ import httpx
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 
-from api.routes.documents.metadata import router as metadata_router
+from api.routes.documents.metadata import (
+    DeleteDocumentMetadataResponse,
+)
+from api.routes.documents.metadata import (
+    router as metadata_router,
+)
 from api.routes.documents.router import router as documents_router
 from api.routes.employees.router import router as employees_router
-from api.routes.employees.sync import router as employee_sync_router
-from api.routes.ubwfris.snapshots.ingest import router as ubwfris_ingest_router
+from api.routes.employees.sync import (
+    DeleteEmployeeDataResponse,
+)
+from api.routes.employees.sync import (
+    router as employee_sync_router,
+)
+from api.routes.ubwfris.snapshots.ingest import (
+    DeleteIbSnapshotsResponse,
+    DeleteRhaSnapshotsResponse,
+)
+from api.routes.ubwfris.snapshots.ingest import (
+    router as ubwfris_ingest_router,
+)
 from api.routes.ubwfris.snapshots.router import router as ubwfris_router
 from config import config
 from dependencies import (
@@ -141,6 +157,22 @@ def test_enabled_delete_endpoints_only_delete_their_own_data_type() -> None:
     assert all(
         "delete" in app.openapi()["paths"].get(path, {}) for path in DELETE_PATHS
     )
+
+
+def test_delete_endpoints_use_endpoint_specific_response_models() -> None:
+    route_models = (
+        (employee_sync_router, "/sync", DeleteEmployeeDataResponse),
+        (metadata_router, "/metadata", DeleteDocumentMetadataResponse),
+        (ubwfris_ingest_router, "/ib", DeleteIbSnapshotsResponse),
+        (ubwfris_ingest_router, "/rha", DeleteRhaSnapshotsResponse),
+    )
+    for router, path, model in route_models:
+        route = next(
+            route
+            for route in router.routes
+            if isinstance(route, APIRoute) and route.path == path
+        )
+        assert route.response_model is model
 
 
 def test_each_configuration_flag_controls_only_its_delete_routes() -> None:

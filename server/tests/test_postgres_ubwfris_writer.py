@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from domain.models.ubwfris import IbRow, RhaRow
+from domain.models.ubwfris import IbRow, RhaRow, UbwfrisSuccessSummary
 from infrastructure.postgres.ubwfris_writer import (
     IbWriterPostgres,
     RhaWriterPostgres,
@@ -86,7 +86,13 @@ def test_complete_snapshot_marks_running_snapshot_complete(
         writer = IbWriterPostgres(cast(AsyncConnectionPool, pool))
     else:
         writer = RhaWriterPostgres(cast(AsyncConnectionPool, pool))
-    asyncio.run(writer.publish_snapshot("snapshot", uuid4(), {"created_rows": 1}))
+    asyncio.run(
+        writer.publish_snapshot(
+            "snapshot",
+            uuid4(),
+            UbwfrisSuccessSummary(1, 1, 0, (), 1),
+        )
+    )
 
     statements = [args.args[0] for args in connection.execute.await_args_list]
     assert "SELECT status FROM ubwfris_snapshots" in statements[0]

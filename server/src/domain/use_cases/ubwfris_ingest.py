@@ -16,10 +16,12 @@ from domain.exceptions.ubwfris_ingest_errors import (
 from domain.models.ubwfris import (
     IbRow,
     RhaRow,
+    UbwfrisFailureSummary,
     UbwfrisIngestRequest,
     UbwfrisIngestResult,
     UbwfrisIngestStatus,
     UbwfrisRow,
+    UbwfrisSuccessSummary,
     UbwfrisWorkbook,
 )
 from domain.ports.ubwfris.ubwfris_parser import ParsedUbwfrisRow, UbwfrisParser
@@ -97,7 +99,7 @@ async def _publish_snapshot[T: UbwfrisRow](
     writer: UbwfrisWriter[T],
     snapshot_id: str,
     operation_id: UUID,
-    summary: dict[str, object],
+    summary: UbwfrisSuccessSummary,
 ) -> None:
     try:
         await writer.publish_snapshot(snapshot_id, operation_id, summary)
@@ -220,16 +222,16 @@ async def _handle_ingest_failure[T: UbwfrisRow](
             (*invalid_row_numbers, *exc.invalid_row_numbers)
         )
     failure_code, reason = _ubwfris_failure(exc, interrupted)
-    failure_summary: dict[str, object] = {
-        "total_rows": total_rows,
-        "processed_rows": processed_rows,
-        "staged_rows": staged_rows,
-        "validated_rows": validated_rows,
-        "published_rows": 0,
-        "invalid_rows": len(invalid_row_numbers),
-        "invalid_row_numbers": invalid_row_numbers,
-        "reason": reason,
-    }
+    failure_summary = UbwfrisFailureSummary(
+        total_rows=total_rows,
+        processed_rows=processed_rows,
+        staged_rows=staged_rows,
+        validated_rows=validated_rows,
+        published_rows=0,
+        invalid_rows=len(invalid_row_numbers),
+        invalid_row_numbers=tuple(invalid_row_numbers),
+        reason=reason,
+    )
     if isinstance(exc, DomainError):
         exc.failure_summary = failure_summary
     try:
@@ -330,13 +332,13 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
         staged_rows = await _stage_ubwfris_rows(writer, snapshot_id, valid_rows)
 
         await anyio.lowlevel.checkpoint()
-        summary: dict[str, object] = {
-            "total_rows": total_rows,
-            "processed_rows": processed_rows,
-            "created_rows": staged_rows,
-            "invalid_rows": 0,
-            "invalid_row_numbers": [],
-        }
+        summary = UbwfrisSuccessSummary(
+            total_rows=total_rows,
+            processed_rows=processed_rows,
+            created_rows=staged_rows,
+            invalid_rows=0,
+            invalid_row_numbers=(),
+        )
         await _publish_snapshot(writer, snapshot_id, operation_id, summary)
         completed = True
         return UbwfrisIngestResult(

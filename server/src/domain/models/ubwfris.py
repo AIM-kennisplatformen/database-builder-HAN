@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
+
+from domain.models.base import PersistedRecord
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,33 @@ class UbwfrisIngestResult:
     invalid_row_count: int
     invalid_row_numbers: tuple[int, ...]
     error: str | None = None
+
+
+@dataclass(frozen=True)
+class UbwfrisImportSummary(PersistedRecord):
+    total_rows: int
+    processed_rows: int
+    invalid_rows: int
+    invalid_row_numbers: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class UbwfrisSuccessSummary(UbwfrisImportSummary):
+    created_rows: int
+
+
+@dataclass(frozen=True)
+class UbwfrisFailureSummary(UbwfrisImportSummary):
+    staged_rows: int
+    validated_rows: int
+    published_rows: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class UbwfrisDomainIds(PersistedRecord):
+    snapshot_id: str
+    row_type: Literal["ib", "rha"]
 
 
 type UbwfrisRow = IbRow | RhaRow

@@ -49,6 +49,8 @@ def test_get_operation_run_returns_terminal_metadata_and_domain_links() -> None:
     reader = OperationRunReader(run)
     response = asyncio.run(get_operation_run(operation_id, "operator", reader))
 
+    assert isinstance(response.summary, dict)
+    assert isinstance(response.domain_ids, dict)
     assert response.model_dump() == {
         "id": operation_id,
         "kind": "metadata.ingest",
@@ -110,9 +112,38 @@ def test_get_operation_run_exposes_failure_state_and_safe_code() -> None:
 
     response = asyncio.run(get_operation_run(operation_id, "operator", reader))
 
+    assert isinstance(response.summary, dict)
     assert response.status == "failed"
     assert response.failure_code == "employee.source_unavailable"
-    assert response.summary == persisted_summary
+    assert response.model_dump(mode="json")["summary"] == persisted_summary
+
+
+def test_get_operation_run_preserves_unknown_legacy_payload_fields() -> None:
+    operation_id = uuid4()
+    run = OperationRun(
+        id=operation_id,
+        kind="legacy.custom",
+        status="complete",
+        started_at=datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
+        finished_at=datetime(2026, 11, 20, 10, 1, tzinfo=UTC),
+        summary={"custom_count": 3, "optional_extension": "kept"},
+        failure_code=None,
+        domain_ids={"custom_id": "legacy-1", "nested": {"key": "value"}},
+    )
+    response = asyncio.run(
+        get_operation_run(operation_id, "operator", OperationRunReader(run))
+    )
+
+    assert isinstance(response.summary, dict)
+    assert isinstance(response.domain_ids, dict)
+    assert response.model_dump(mode="json")["summary"] == {
+        "custom_count": 3,
+        "optional_extension": "kept",
+    }
+    assert response.model_dump(mode="json")["domain_ids"] == {
+        "custom_id": "legacy-1",
+        "nested": {"key": "value"},
+    }
 
 
 def test_operation_run_route_is_registered_as_get_by_uuid() -> None:

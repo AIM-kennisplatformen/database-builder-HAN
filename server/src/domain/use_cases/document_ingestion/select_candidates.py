@@ -8,6 +8,7 @@ import anyio
 
 from domain.exceptions.document_ingest_errors import DocumentCandidateSelectionFailure
 from domain.models.documents.document_ingestion import (
+    DocumentIngestionFailureSummary,
     DocumentIngestRequest,
     select_ingest_file,
 )
@@ -71,7 +72,7 @@ async def _record_selection_failure(
                 operation_id,
                 "request_interrupted",
                 interrupted=True,
-                summary={"failure_stage": "document_ingest.selection"},
+                summary=DocumentIngestionFailureSummary("document_ingest.selection"),
             )
         return
     try:

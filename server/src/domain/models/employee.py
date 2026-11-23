@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from domain.models.base import PersistedRecord
+
 
 @dataclass(frozen=True)
 class Employee:
@@ -32,3 +34,27 @@ class EmployeeSelfReportedDetails:
     skills: list[str] | None = None
     responsibilities: list[str] | None = None
     interests: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class EmployeeSyncFailureSummary(PersistedRecord):
+    processed_count: int
+    total_count: int | None
+    available_count: int | None
+    created_count: int
+    updated_count: int
+    unchanged_count: int
+    published: bool
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class EmployeeSyncSuccessSummary(PersistedRecord):
+    created_count: int
+    updated_count: int
+    unchanged_count: int
+
+
+@dataclass(frozen=True)
+class EmployeeSyncDomainIds(PersistedRecord):
+    employee_sync_run_id: str

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -22,6 +23,11 @@ from domain.models.documents.document import (
 from domain.models.documents.document_ingestion import (
     DocumentFileIngestSelection,
     ProcessingStatus,
+)
+from domain.models.documents.metadata_operation import (
+    FailedDriveOutcome,
+    MetadataRefreshSummary,
+    PublishedDriveOutcome,
 )
 from domain.models.documents.metadata_selection import (
     MetadataPathRule,
@@ -355,11 +361,7 @@ def test_single_drive_publication_and_run_outcome_share_one_transaction(
             operation_id,
             "drive",
             publication,
-            {
-                "status": "published",
-                "metadata_run_id": str(publication.run_id),
-                "processed_count": 1,
-            },
+            PublishedDriveOutcome(str(publication.run_id), processed_count=1),
         )
 
     if fail_outcome_update:
@@ -405,7 +407,7 @@ def test_failing_parent_run_merges_summary_and_preserves_drive_outcomes() -> Non
             operation_id,
             "request_interrupted",
             interrupted=True,
-            summary={"processed_count": 1},
+            summary=MetadataRefreshSummary(processed_count=1),
         )
     )
 
@@ -439,11 +441,9 @@ def test_drive_outcome_fallback_does_not_replace_terminal_outcome() -> None:
         ).record_metadata_drive_outcome(
             operation_id,
             "drive",
-            {
-                "status": "failed",
-                "failure_code": "metadata.publish_failed",
-                "processed_count": 1,
-            },
+            FailedDriveOutcome(
+                failure_code="metadata.publish_failed", processed_count=1
+            ),
         )
     )
 
@@ -452,8 +452,9 @@ def test_drive_outcome_fallback_does_not_replace_terminal_outcome() -> None:
     assert "('published', 'failed', 'skipped', 'interrupted')" in sql
     assert "THEN summary->'drive_outcomes'->%s" in sql
     assert parameters[0:3] == ("drive", "drive", "drive")
-    assert (
-        parameters[3]
-        == '{"status": "failed", "failure_code": "metadata.publish_failed", "processed_count": 1}'
-    )
+    assert json.loads(parameters[3]) == {
+        "failure_code": "metadata.publish_failed",
+        "processed_count": 1,
+        "status": "failed",
+    }
     assert parameters[4] == operation_id

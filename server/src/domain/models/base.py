@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, override
+from typing import Any, ClassVar, override
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,13 @@ class ID[T](ABC):
 @dataclass(frozen=True)
 class ValueObject(ABC):
     """Mark types that model domain values."""
+
+
+@dataclass(frozen=True)
+class PersistedRecord:
+    """Base marker for records that are written to operation JSON columns."""
+
+    omit_none_fields: ClassVar[frozenset[str]] = frozenset()
 
 
 @dataclass(eq=False)

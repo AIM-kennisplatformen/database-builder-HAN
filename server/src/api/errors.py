@@ -2,28 +2,23 @@
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class PublicError:
+class PublicError(BaseModel):
     code: str
     http_status: int
     detail: str
 
-    def as_dict(self) -> dict[str, object]:
-        return {
-            "code": self.code,
-            "http_status": self.http_status,
-            "detail": self.detail,
-        }
-
 
 def build_internal_error() -> PublicError:
     """Return the generic safe description for an unexpected failure."""
-    return PublicError("internal_error", 500, "The operation failed")
+    return PublicError(
+        code="internal_error", http_status=500, detail="The operation failed"
+    )
 
 
 def log_api_failure(

@@ -25,24 +25,36 @@ class MetadataErrorMapper:
             else:
                 status = 502
             return PublicError(
-                "metadata.source_error", status, "Metadata source request failed"
+                code="metadata.source_error",
+                http_status=status,
+                detail="Metadata source request failed",
             )
         if isinstance(exc, MetadataRunAlreadyActive):
             return PublicError(
-                "metadata.run_already_active", 409, "A metadata run is already active"
+                code="metadata.run_already_active",
+                http_status=409,
+                detail="A metadata run is already active",
             )
         if isinstance(exc, GroupDriveNotAccessible):
             return PublicError(
-                "metadata.group_not_accessible", 404, "Group is not accessible"
+                code="metadata.group_not_accessible",
+                http_status=404,
+                detail="Group is not accessible",
             )
         if isinstance(exc, InvalidMetadataSelection):
-            return PublicError("metadata.invalid_selection", 422, str(exc))
+            return PublicError(
+                code="metadata.invalid_selection", http_status=422, detail=str(exc)
+            )
         if isinstance(exc, MetadataSourceUnavailable):
             return PublicError(
-                "metadata.source_unavailable", 503, "Metadata source is unavailable"
+                code="metadata.source_unavailable",
+                http_status=503,
+                detail="Metadata source is unavailable",
             )
         if isinstance(exc, MetadataStoreUnavailable):
             return PublicError(
-                "metadata.store_unavailable", 503, "Metadata store is unavailable"
+                code="metadata.store_unavailable",
+                http_status=503,
+                detail="Metadata store is unavailable",
             )
         return build_internal_error()

@@ -13,8 +13,15 @@ from psycopg.errors import UniqueViolation
 from psycopg_pool import AsyncConnectionPool
 
 from domain.exceptions.ubwfris_ingest_errors import DuplicateUpload, InvalidWorkbook
-from domain.models.ubwfris import IbRow, RhaRow
+from domain.models.ubwfris import (
+    IbRow,
+    RhaRow,
+    UbwfrisDomainIds,
+    UbwfrisFailureSummary,
+    UbwfrisSuccessSummary,
+)
 from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
+from infrastructure.postgres.json_serialization import record_to_json
 
 _PUBLISH_IB_SNAPSHOT: LiteralString = """
     INSERT INTO ubwfris_ib_rows (
@@ -221,7 +228,9 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                     operation_id,
                     principal_id,
                     f"ubwfris.{self._row_type}",
-                    dumps({"snapshot_id": snapshot_id, "row_type": self._row_type}),
+                    dumps(
+                        record_to_json(UbwfrisDomainIds(snapshot_id, self._row_type))
+                    ),
                 ),
             )
 
@@ -229,7 +238,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
         self,
         operation_id: UUID,
         failure_code: str,
-        summary: dict[str, object],
+        summary: UbwfrisFailureSummary,
         *,
         interrupted: bool = False,
     ) -> None:
@@ -249,7 +258,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 (
                     "interrupted" if interrupted else "failed",
                     failure_code,
-                    dumps(summary),
+                    dumps(record_to_json(summary)),
                     operation_id,
                 ),
             )
@@ -295,7 +304,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 )
 
     async def publish_snapshot(
-        self, snapshot_id: str, operation_id: UUID, summary: dict[str, object]
+        self, snapshot_id: str, operation_id: UUID, summary: UbwfrisSuccessSummary
     ) -> None:
         """Atomically publish staged rows and complete the snapshot and operation.
 
@@ -332,7 +341,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 """UPDATE operation_runs SET status = 'complete', finished_at = now(),
                    summary = %s::jsonb WHERE id = %s AND status = 'running'
                    RETURNING id""",
-                (dumps(summary), operation_id),
+                (dumps(record_to_json(summary)), operation_id),
             )
             if await cursor.fetchone() is None:
                 raise RuntimeError("UBWFRIS operation is not running")

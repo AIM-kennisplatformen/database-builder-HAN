@@ -44,6 +44,10 @@ router = APIRouter()
 EMPLOYEE_SYNC_OPERATION = "employee.sync"
 
 
+class DeleteEmployeeDataResponse(BaseModel):
+    deleted: bool
+
+
 @router.delete(
     "/sync",
     summary="Delete all synced employee data",
@@ -56,13 +60,13 @@ async def delete_employee_data(
     _delete_enabled: Annotated[None, Depends(require_employee_delete_enabled)],
     _principal_id: Annotated[str, Depends(get_current_graph_user_id)],
     store: Annotated[EmployeeDataDeleter, Depends(get_employee_data_deleter)],
-) -> dict[str, bool]:
+) -> DeleteEmployeeDataResponse:
     if not await store.delete_all_employee_data():
         raise HTTPException(
             status_code=409,
             detail="Employee data cannot be reset while a sync is active or overrides exist",
         )
-    return {"deleted": True}
+    return DeleteEmployeeDataResponse(deleted=True)
 
 
 class EmployeesSyncRequestBody(BaseModel):
@@ -88,20 +92,57 @@ class EmployeesSyncProgressEvent(BaseModel):
     operation_id: str | None = None
 
 
+class EmployeesSyncStartedEvent(BaseModel):
+    status: str = "running"
+    operation_id: str
+
+
+class EmployeeFailureContext(BaseModel):
+    operation: str
+    operation_id: str | None
+
+
+class EmployeeFailureProgress(BaseModel):
+    processed_count: int
+    total_count: int | None
+    available_count: int
+    created_count: int
+    updated_count: int
+    unchanged_count: int
+
+
+class EmployeesSyncFailureEvent(BaseModel):
+    status: EmployeesSyncProgressStatus
+    operation_id: str | None
+    error: PublicError
+    context: EmployeeFailureContext
+    progress: EmployeeFailureProgress
+
+
 class EmployeeErrorMapper:
     @staticmethod
     def describe(exc: Exception) -> PublicError:
         if isinstance(exc, InvalidLimit):
-            return PublicError("employee.invalid_limit", 422, str(exc))
+            return PublicError(
+                code="employee.invalid_limit", http_status=422, detail=str(exc)
+            )
         if isinstance(exc, NoEmployeesFound):
-            return PublicError("employee.no_employees", 404, "No employees were found")
+            return PublicError(
+                code="employee.no_employees",
+                http_status=404,
+                detail="No employees were found",
+            )
         if isinstance(exc, EmployeeSourceUnavailable):
             return PublicError(
-                "employee.source_unavailable", 501, "Employee source is unavailable"
+                code="employee.source_unavailable",
+                http_status=501,
+                detail="Employee source is unavailable",
             )
         if isinstance(exc, EmployeeStoreUnavailable):
             return PublicError(
-                "employee.store_unavailable", 503, "Employee store is unavailable"
+                code="employee.store_unavailable",
+                http_status=503,
+                detail="Employee store is unavailable",
             )
         return build_internal_error()
 
@@ -112,7 +153,7 @@ def _build_event(
     if isinstance(update, EmployeeSyncStarted):
         return StreamEvent(
             "started",
-            {"status": "running", "operation_id": str(update.operation_id)},
+            EmployeesSyncStartedEvent(operation_id=str(update.operation_id)),
             StreamEventKind.NON_TERMINAL,
         )
     if isinstance(update, EmployeeSyncResult):
@@ -134,7 +175,7 @@ def _build_event(
     )
     return StreamEvent(
         event.status.value,
-        event.model_dump(exclude_none=True),
+        event,
         kind,
     )
 
@@ -146,24 +187,25 @@ def _build_failure_event(
 ) -> StreamEvent:
     return StreamEvent(
         EmployeesSyncProgressStatus.ERROR.value,
-        {
-            "status": EmployeesSyncProgressStatus.ERROR.value,
-            "operation_id": operation_id,
-            "error": public_error.as_dict(),
-            "context": {
-                "operation": EMPLOYEE_SYNC_OPERATION,
-                "operation_id": operation_id,
-            },
-            "progress": {
-                "processed_count": progress.processed_count if progress else 0,
-                "total_count": progress.total_count if progress else None,
-                "available_count": progress.available_count if progress else 0,
-                "created_count": progress.created_count if progress else 0,
-                "updated_count": progress.updated_count if progress else 0,
-                "unchanged_count": progress.unchanged_count if progress else 0,
-            },
-        },
+        EmployeesSyncFailureEvent(
+            status=EmployeesSyncProgressStatus.ERROR,
+            operation_id=operation_id,
+            error=public_error,
+            context=EmployeeFailureContext(
+                operation=EMPLOYEE_SYNC_OPERATION,
+                operation_id=operation_id,
+            ),
+            progress=EmployeeFailureProgress(
+                processed_count=progress.processed_count if progress else 0,
+                total_count=progress.total_count if progress else None,
+                available_count=progress.available_count if progress else 0,
+                created_count=progress.created_count if progress else 0,
+                updated_count=progress.updated_count if progress else 0,
+                unchanged_count=progress.unchanged_count if progress else 0,
+            ),
+        ),
         StreamEventKind.ERROR,
+        exclude_none=False,
     )
 
 

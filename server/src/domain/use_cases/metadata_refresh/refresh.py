@@ -9,6 +9,10 @@ from domain.exceptions.metadata_ingest_errors import (
     InvalidMetadataSelection,
     MetadataSourceError,
 )
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+)
 from domain.ports.documents.document_metadata_source import DocumentRefreshSource
 from domain.ports.documents.document_store import (
     DocumentRefreshStore,
@@ -98,11 +102,14 @@ async def _stage_and_publish_group_metadata(
         await store.publish_metadata_runs(
             tuple(drive_publications),
             operation_id,
-            {
-                "processed_count": processed_document_count,
-                "skipped_drive_ids": skipped_drive_ids,
-            },
-            {"group_id": request.group_id},
+            MetadataRefreshSummary(
+                processed_count=processed_document_count,
+                skipped_drive_ids=tuple(skipped_drive_ids),
+            ),
+            MetadataGroupDomainIds(
+                request.group_id,
+                tuple(str(publication.run_id) for publication in drive_publications),
+            ),
         )
     except BaseException:
         await discard_metadata_runs(
@@ -231,10 +238,10 @@ async def refresh_group_metadata_atomically(
     except BaseException as exc:
         cancelled = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
         failure_code = "request_interrupted"
-        summary: dict[str, object] = {
-            "processed_count": processed_document_count,
-            "skipped_drive_ids": skipped_drive_ids,
-        }
+        summary = MetadataRefreshSummary(
+            processed_count=processed_document_count,
+            skipped_drive_ids=tuple(skipped_drive_ids),
+        )
         if not cancelled and isinstance(exc, Exception):
             failure_code, summary = build_failure_details(
                 exc, processed_document_count, skipped_drive_ids

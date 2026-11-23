@@ -27,7 +27,7 @@ class GroupDrivesResponse(BaseModel):
 def _discovery_error_response(public_error: PublicError) -> JSONResponse:
     return JSONResponse(
         status_code=public_error.http_status,
-        content={"error": public_error.as_dict()},
+        content={"error": public_error.model_dump(mode="json")},
     )
 
 

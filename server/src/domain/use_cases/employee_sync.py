@@ -10,7 +10,7 @@ from domain.exceptions.employee_sync_errors import (
     InvalidLimit,
     NoEmployeesFound,
 )
-from domain.models.employee import Employee
+from domain.models.employee import Employee, EmployeeSyncFailureSummary
 from domain.ports.employees.employee_source import EmployeeSource, EmployeeStreamItem
 from domain.ports.employees.employee_store import (
     EmployeeSyncCounts,
@@ -117,7 +117,7 @@ async def _discard_sync(
     *,
     interrupted: bool = False,
     failure_code: str = "employee.sync_failed",
-    summary: dict[str, object] | None = None,
+    summary: EmployeeSyncFailureSummary | None = None,
 ) -> None:
     try:
         await store.discard_sync(
@@ -229,14 +229,14 @@ async def sync_employees(
                         run_id,
                         interrupted=interrupted,
                         failure_code=failure_code,
-                        summary={
-                            "processed_count": created + updated + unchanged,
-                            "total_count": total,
-                            "available_count": available,
-                            "created_count": created,
-                            "updated_count": updated,
-                            "unchanged_count": unchanged,
-                            "published": False,
-                            "reason": failure_reason,
-                        },
+                        summary=EmployeeSyncFailureSummary(
+                            processed_count=created + updated + unchanged,
+                            total_count=total,
+                            available_count=available,
+                            created_count=created,
+                            updated_count=updated,
+                            unchanged_count=unchanged,
+                            published=False,
+                            reason=failure_reason,
+                        ),
                     )

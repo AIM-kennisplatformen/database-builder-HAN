@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from domain.exceptions.metadata_ingest_errors import InvalidMetadataSelection
+from domain.models.base import PersistedRecord
 from domain.models.documents.metadata_selection import (
     MetadataPathRule,
     normalize_metadata_rules,
@@ -23,6 +24,12 @@ class ProcessingOutcome(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     NO_USABLE_CHUNKS = "no_usable_chunks"
+
+
+@dataclass(frozen=True)
+class DocumentIngestionFailureSummary(PersistedRecord):
+    failure_stage: str
+    reason: str = "Document candidate selection or persistence failed"
 
 
 DEFAULT_INCLUDE_STATUSES = frozenset(

@@ -9,6 +9,7 @@ from api.routes.documents.metadata import (
     ingest_group_metadata_endpoint,
 )
 from api.routes.employees.sync import EmployeesSyncRequestBody, sync_employees_endpoint
+from domain.models.base import PersistedRecord
 from domain.models.documents.content_version import ContentVersion
 from domain.models.documents.document import (
     Document,
@@ -16,8 +17,12 @@ from domain.models.documents.document import (
     DocumentMetadata,
     FileMetadata,
 )
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+)
 from domain.models.documents.metadata_selection import MetadataSelection
-from domain.models.employee import Employee
+from domain.models.employee import Employee, EmployeeSyncFailureSummary
 from domain.ports.documents.document_metadata_source import DocumentMetadataScan
 from domain.ports.documents.document_store import (
     MetadataDriveIngestRun,
@@ -73,7 +78,7 @@ class EmployeeStore:
         *,
         interrupted: bool = False,
         failure_code: str = "employee.sync_failed",
-        summary: dict[str, object] | None = None,
+        summary: EmployeeSyncFailureSummary | None = None,
     ) -> None:
         _ = run_id
         _ = (failure_code, summary)
@@ -196,8 +201,8 @@ class BlockingMetadataStore:
         self,
         publications: tuple[MetadataDriveRunPublication, ...],
         operation_id: UUID | None = None,
-        summary: dict[str, object] | None = None,
-        domain_ids: dict[str, object] | None = None,
+        summary: MetadataRefreshSummary | None = None,
+        domain_ids: MetadataGroupDomainIds | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         _ = (publications, summary, domain_ids)
@@ -211,7 +216,7 @@ class BlockingMetadataStore:
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None:
         assert operation_id == self.operation_id
         _ = (failure_code, summary)

@@ -5,7 +5,14 @@ from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
 
+from domain.models.base import PersistedRecord
+from domain.models.documents.metadata_operation import (
+    MetadataGroupDomainIds,
+    MetadataRefreshSummary,
+)
+from domain.ports.documents.document_store import DriveOutcome
 from infrastructure.postgres.document_store_constants import METADATA_RESET_LOCK
+from infrastructure.postgres.json_serialization import record_to_json
 from infrastructure.postgres.pool_store import PoolStorePostgres
 from infrastructure.postgres.transactions import staging_transaction
 
@@ -24,12 +31,7 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
                 (
                     operation_id,
                     principal_id,
-                    dumps(
-                        {
-                            "group_id": group_id,
-                            "drive_run_ids": [],
-                        }
-                    ),
+                    dumps(record_to_json(MetadataGroupDomainIds(group_id))),
                 ),
             )
         return operation_id
@@ -39,7 +41,7 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
         connection: AsyncConnection[tuple[object, ...]],
         operation_id: UUID,
         drive_id: str,
-        outcome: dict[str, object],
+        outcome: DriveOutcome,
     ) -> None:
         cursor = await connection.execute(
             """UPDATE operation_runs
@@ -54,19 +56,25 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
                  TRUE)
                WHERE id = %s AND status = 'running'
                RETURNING id""",
-            (drive_id, drive_id, drive_id, dumps(outcome), operation_id),
+            (
+                drive_id,
+                drive_id,
+                drive_id,
+                dumps(record_to_json(outcome)),
+                operation_id,
+            ),
         )
         if await cursor.fetchone() is None:
             raise ValueError("Combined metadata operation is not active")
 
     async def record_metadata_drive_outcome(
-        self, operation_id: UUID, drive_id: str, outcome: dict[str, object]
+        self, operation_id: UUID, drive_id: str, outcome: DriveOutcome
     ) -> None:
         async with staging_transaction(self._pool) as connection:
             await self._set_drive_outcome(connection, operation_id, drive_id, outcome)
 
     async def complete_group_operation(
-        self, operation_id: UUID, summary: dict[str, object]
+        self, operation_id: UUID, summary: MetadataRefreshSummary
     ) -> None:
         async with staging_transaction(self._pool) as connection:
             cursor = await connection.execute(
@@ -74,7 +82,7 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
                    summary = summary || %s::jsonb
                    WHERE id = %s AND status = 'running'
                    RETURNING id""",
-                (dumps(summary), operation_id),
+                (dumps(record_to_json(summary)), operation_id),
             )
             if await cursor.fetchone() is None:
                 raise ValueError("Combined metadata operation is not active")
@@ -85,7 +93,7 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
         failure_code: str,
         *,
         interrupted: bool = False,
-        summary: dict[str, object] | None = None,
+        summary: PersistedRecord | None = None,
     ) -> None:
         async with self._pool.connection() as connection:
             _ = await connection.execute(
@@ -96,7 +104,7 @@ class CombinedOperationStoreMethods(PoolStorePostgres):
                 (
                     "interrupted" if interrupted else "failed",
                     failure_code,
-                    dumps(summary) if summary is not None else None,
+                    dumps(record_to_json(summary)) if summary is not None else None,
                     operation_id,
                 ),
             )

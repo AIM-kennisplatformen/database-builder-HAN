@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
-from domain.models.employee import Employee
+from domain.models.employee import Employee, EmployeeSyncFailureSummary
 
 
 class EmployeeWriteOutcome(StrEnum):
@@ -68,7 +68,7 @@ class EmployeeWriter(Protocol):
         *,
         interrupted: bool = False,
         failure_code: str = "employee.sync_failed",
-        summary: dict[str, object] | None = None,
+        summary: EmployeeSyncFailureSummary | None = None,
     ) -> None:
         """Discard staged data and record why the sync did not publish.
 

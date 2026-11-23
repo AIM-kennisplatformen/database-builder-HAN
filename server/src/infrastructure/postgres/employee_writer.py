@@ -11,12 +11,18 @@ import anyio
 from psycopg import AsyncConnection, AsyncCursor
 from psycopg_pool import AsyncConnectionPool
 
-from domain.models.employee import Employee
+from domain.models.employee import (
+    Employee,
+    EmployeeSyncDomainIds,
+    EmployeeSyncFailureSummary,
+    EmployeeSyncSuccessSummary,
+)
 from domain.ports.employees.employee_store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
     EmployeeWriter,
 )
+from infrastructure.postgres.json_serialization import record_to_json
 
 _EMPLOYEE_FIELDS = (
     "display_name",
@@ -180,7 +186,11 @@ class EmployeeWriterPostgres(EmployeeWriter):
                 """INSERT INTO operation_runs
                    (id, principal_id, kind, status, domain_ids)
                    VALUES (%s, %s, 'employee.sync', 'running', %s::jsonb)""",
-                (run_id, principal_id, dumps({"employee_sync_run_id": str(run_id)})),
+                (
+                    run_id,
+                    principal_id,
+                    dumps(record_to_json(EmployeeSyncDomainIds(str(run_id)))),
+                ),
             )
             _ = await connection.execute(
                 "INSERT INTO employee_sync_runs (id, status) VALUES (%s, 'running')",
@@ -281,13 +291,11 @@ class EmployeeWriterPostgres(EmployeeWriter):
                    WHERE id = %s AND status = 'running'""",
                 (
                     dumps(
-                        {
-                            "created_count": created,
-                            "updated_count": updated,
-                            "unchanged_count": unchanged,
-                        }
+                        record_to_json(
+                            EmployeeSyncSuccessSummary(created, updated, unchanged)
+                        )
                     ),
-                    dumps({"employee_sync_run_id": str(run_id)}),
+                    dumps(record_to_json(EmployeeSyncDomainIds(str(run_id)))),
                     run_id,
                 ),
             )
@@ -300,7 +308,7 @@ class EmployeeWriterPostgres(EmployeeWriter):
         *,
         interrupted: bool = False,
         failure_code: str = "employee.sync_failed",
-        summary: dict[str, object] | None = None,
+        summary: EmployeeSyncFailureSummary | None = None,
     ) -> None:
         status = "interrupted" if interrupted else "failed"
         code = "request_interrupted" if interrupted else failure_code
@@ -317,7 +325,7 @@ class EmployeeWriterPostgres(EmployeeWriter):
                     (
                         status,
                         code,
-                        dumps(summary) if summary is not None else None,
+                        dumps(record_to_json(summary)) if summary is not None else None,
                         run_id,
                     ),
                 )
