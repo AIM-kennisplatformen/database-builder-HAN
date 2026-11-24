@@ -91,6 +91,17 @@ class FakeParser[T: UbwfrisRow]:
         ]
 
 
+class ParsedRowsParser[T: UbwfrisRow]:
+    def __init__(self, rows: Sequence[ParsedUbwfrisRow[T]]) -> None:
+        self.rows: Sequence[ParsedUbwfrisRow[T]] = rows
+
+    def parse_ubwfris_rows(
+        self, workbook: UbwfrisWorkbook[T]
+    ) -> Sequence[ParsedUbwfrisRow[T]]:
+        assert workbook.file == b"same-workbook"
+        return self.rows
+
+
 class FakeWriter[T: UbwfrisRow]:
     kind: str
 
@@ -280,8 +291,8 @@ def test_ib_upload_returns_json_result_and_owner_scoped_operation() -> None:
         "total_rows": 1,
         "processed_rows": 1,
         "created_rows": 1,
-        "invalid_rows": 0,
-        "invalid_row_numbers": [],
+        "skipped_rows": 0,
+        "skipped_row_numbers": [],
     }
     assert owned.model_dump(mode="json")["domain_ids"] == {
         "snapshot_id": response.snapshot_id,
@@ -314,8 +325,8 @@ def test_rha_upload_returns_json_result_and_owner_scoped_operation() -> None:
         "total_rows": 1,
         "processed_rows": 1,
         "created_rows": 1,
-        "invalid_rows": 0,
-        "invalid_row_numbers": [],
+        "skipped_rows": 0,
+        "skipped_row_numbers": [],
     }
     assert owned.model_dump(mode="json")["domain_ids"] == {
         "snapshot_id": response.snapshot_id,
@@ -353,42 +364,91 @@ def test_duplicate_upload_returns_distinct_failed_operation_and_keeps_published_
     assert len(writer.published_rows) == 1
 
 
-def test_mixed_valid_invalid_rows_fail_atomically_with_safe_row_summary_and_retry() -> (
-    None
-):
+def test_mixed_valid_and_unusable_rows_publish_valid_rows_and_report_skips() -> None:
     writer = FakeWriter[IbRow]()
 
     async def exercise():
-        failed = await upload_ib_workbook(
+        imported = await upload_ib_workbook(
             _file(), "owner", FakeParser([_ib_row(1), _ib_row(2, valid=False)]), writer
         )
-        failed_staging_calls = list(writer.staging_calls)
-        retried = await upload_ib_workbook(
+        assert isinstance(imported, UbwfrisIngestResponse)
+        duplicate = await upload_ib_workbook(
             _file(), "owner", FakeParser([_ib_row()]), writer
         )
-        status = await get_operation_run(
-            UUID(cast(str, _json_body(failed)["operation_id"])), "owner", writer
-        )
-        return failed, failed_staging_calls, retried, status
+        status = await get_operation_run(imported.operation_id, "owner", writer)
+        return imported, duplicate, status
 
-    failed, failed_staging_calls, retried, status = asyncio.run(exercise())
-    assert isinstance(failed, JSONResponse)
-    assert isinstance(retried, UbwfrisIngestResponse)
-    assert failed.status_code == 422
-    failed_body = _json_body(failed)
-    assert failed_body["summary"]["invalid_row_numbers"] == [2]
-    assert failed_body["summary"]["staged_rows"] == 0
-    assert failed_body["summary"]["published_rows"] == 0
-    assert "private" not in str(failed_body)
-    assert retried.created_rows == 1
-    assert status.status == "failed"
-    status_summary = status.model_dump(mode="json")["summary"]
-    assert status_summary["invalid_row_numbers"] == [2]
-    assert status_summary["staged_rows"] == 0
-    assert status_summary["published_rows"] == 0
-    assert failed_staging_calls == []
-    assert len(writer.staging_calls) == 1
+    imported, duplicate, status = asyncio.run(exercise())
+    assert isinstance(imported, UbwfrisIngestResponse)
+    assert isinstance(duplicate, JSONResponse)
+    assert duplicate.status_code == 409
+    assert imported.created_rows == 1
+    assert imported.skipped_rows == 1
+    assert imported.skipped_row_numbers == [2]
     assert len(writer.published_rows) == 1
+    assert status.status == "complete"
+    status_summary = status.model_dump(mode="json")["summary"]
+    assert status_summary["skipped_rows"] == 1
+    assert status_summary["skipped_row_numbers"] == [2]
+    assert len(writer.staging_calls) == 1
+
+
+def test_unparseable_rows_are_skipped_and_valid_rows_are_published() -> None:
+    writer = FakeWriter[IbRow]()
+    parser = ParsedRowsParser(
+        [
+            ParsedUbwfrisRow(_ib_row(), row_number=1, total_rows=2),
+            ParsedUbwfrisRow(None, row_number=2, total_rows=2),
+        ]
+    )
+
+    async def upload():
+        return await upload_ib_workbook(_file(), "owner", parser, writer)
+
+    response = asyncio.run(upload())
+    assert isinstance(response, UbwfrisIngestResponse)
+    assert response.created_rows == 1
+    assert response.skipped_rows == 1
+    assert response.skipped_row_numbers == [2]
+    assert len(writer.published_rows) == 1
+
+
+def test_duplicate_parsed_row_number_is_skipped_and_valid_row_is_published() -> None:
+    writer = FakeWriter[IbRow]()
+    parser = ParsedRowsParser(
+        [
+            ParsedUbwfrisRow(_ib_row(), row_number=1, total_rows=2),
+            ParsedUbwfrisRow(_ib_row(2), row_number=1, total_rows=2),
+        ]
+    )
+
+    async def upload():
+        return await upload_ib_workbook(_file(), "owner", parser, writer)
+
+    response = asyncio.run(upload())
+    assert isinstance(response, UbwfrisIngestResponse)
+    assert response.created_rows == 1
+    assert response.skipped_rows == 1
+    assert response.skipped_row_numbers == [1]
+    assert len(writer.published_rows) == 1
+
+
+def test_all_unusable_rows_still_fail_without_publishing() -> None:
+    writer = FakeWriter[IbRow]()
+
+    async def upload():
+        return await upload_ib_workbook(
+            _file(), "owner", FakeParser([_ib_row(1, valid=False)]), writer
+        )
+
+    response = asyncio.run(upload())
+    assert isinstance(response, JSONResponse)
+    assert response.status_code == 422
+    body = _json_body(response)
+    assert body["summary"]["skipped_rows"] == 1
+    assert body["summary"]["skipped_row_numbers"] == [1]
+    assert writer.published_rows == []
+    assert writer.staging_calls == []
 
 
 def test_parser_failure_is_safe_and_same_bytes_can_be_retried() -> None:

@@ -214,13 +214,9 @@ async def _handle_ingest_failure[T: UbwfrisRow](
     processed_rows: int,
     staged_rows: int,
     validated_rows: int,
-    invalid_row_numbers: list[int],
+    skipped_row_numbers: list[int],
 ) -> None:
     interrupted = isinstance(exc, anyio.get_cancelled_exc_class())
-    if isinstance(exc, InvalidWorkbook):
-        invalid_row_numbers[:] = dict.fromkeys(
-            (*invalid_row_numbers, *exc.invalid_row_numbers)
-        )
     failure_code, reason = _ubwfris_failure(exc, interrupted)
     failure_summary = UbwfrisFailureSummary(
         total_rows=total_rows,
@@ -228,8 +224,8 @@ async def _handle_ingest_failure[T: UbwfrisRow](
         staged_rows=staged_rows,
         validated_rows=validated_rows,
         published_rows=0,
-        invalid_rows=len(invalid_row_numbers),
-        invalid_row_numbers=tuple(invalid_row_numbers),
+        skipped_rows=len(skipped_row_numbers),
+        skipped_row_numbers=tuple(skipped_row_numbers),
         reason=reason,
     )
     if isinstance(exc, DomainError):
@@ -264,9 +260,10 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
 ) -> UbwfrisIngestResult:
     """Validate a workbook and publish its staged rows as one snapshot.
 
-    All rows are validated before staging. The snapshot is visible only after
-    every row passes validation. Any failure discards the incomplete snapshot
-    and records the failed or interrupted operation.
+    Rows that cannot be parsed or fail validation are skipped and reported.
+    Usable rows are staged together, and the snapshot is visible only after
+    the complete usable batch has been published. Any ingest failure discards
+    the incomplete snapshot and records the failed or interrupted operation.
 
     Args:
         req: Workbook and workbook-specific row model.
@@ -280,7 +277,7 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
         The completed ingest result.
 
     Raises:
-        InvalidWorkbook: If the workbook is empty or contains invalid rows.
+        InvalidWorkbook: If the workbook is empty or contains no usable rows.
         DuplicateUpload: If this snapshot has already been imported.
         ParserFailure: If parsing fails for an infrastructure reason.
         UbwfrisStoreUnavailable: If persistence fails.
@@ -289,7 +286,7 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
     processed_rows = 0
     staged_rows = 0
     validated_rows = 0
-    invalid_row_numbers: list[int] = []
+    skipped_row_numbers: list[int] = []
     completed = False
     operation_started = False
     snapshot_started = False
@@ -308,25 +305,20 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
         valid_rows: list[T] = []
         for item in parsed_rows:
             if item.row_number in seen_row_numbers:
-                invalid_row_numbers.append(item.row_number)
+                skipped_row_numbers.append(item.row_number)
                 continue
             seen_row_numbers.add(item.row_number)
             if item.row is None:
-                invalid_row_numbers.append(item.row_number)
+                skipped_row_numbers.append(item.row_number)
                 continue
             normalized_row, is_valid = _validate_ubwfris_row(item.row)
             if not is_valid:
-                invalid_row_numbers.append(item.row_number)
+                skipped_row_numbers.append(item.row_number)
                 continue
             valid_rows.append(cast(T, normalized_row))
         validated_rows = len(valid_rows)
         if processed_rows == 0:
             raise InvalidWorkbook("The uploaded workbook is empty")
-        if invalid_row_numbers:
-            raise InvalidWorkbook(
-                "Workbook contains invalid rows",
-                invalid_row_numbers=tuple(invalid_row_numbers),
-            )
         if not valid_rows:
             raise InvalidWorkbook("The uploaded workbook has no valid rows")
         staged_rows = await _stage_ubwfris_rows(writer, snapshot_id, valid_rows)
@@ -336,8 +328,8 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
             total_rows=total_rows,
             processed_rows=processed_rows,
             created_rows=staged_rows,
-            invalid_rows=0,
-            invalid_row_numbers=(),
+            skipped_rows=len(skipped_row_numbers),
+            skipped_row_numbers=tuple(skipped_row_numbers),
         )
         await _publish_snapshot(writer, snapshot_id, operation_id, summary)
         completed = True
@@ -346,8 +338,8 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
             total_rows=total_rows,
             processed_rows=processed_rows,
             created_rows=staged_rows,
-            invalid_row_count=len(invalid_row_numbers),
-            invalid_row_numbers=tuple(invalid_row_numbers),
+            skipped_row_count=len(skipped_row_numbers),
+            skipped_row_numbers=tuple(skipped_row_numbers),
         )
     except BaseException as exc:
         if completed:
@@ -363,7 +355,7 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
             processed_rows,
             staged_rows,
             validated_rows,
-            invalid_row_numbers,
+            skipped_row_numbers,
         )
         raise
 

@@ -30,8 +30,8 @@ class UbwfrisIngestResult:
     total_rows: int
     processed_rows: int
     created_rows: int
-    invalid_row_count: int
-    invalid_row_numbers: tuple[int, ...]
+    skipped_row_count: int
+    skipped_row_numbers: tuple[int, ...]
     error: str | None = None
 
 
@@ -39,8 +39,8 @@ class UbwfrisIngestResult:
 class UbwfrisImportSummary(PersistedRecord):
     total_rows: int
     processed_rows: int
-    invalid_rows: int
-    invalid_row_numbers: tuple[int, ...]
+    skipped_rows: int
+    skipped_row_numbers: tuple[int, ...]
 
 
 @dataclass(frozen=True)

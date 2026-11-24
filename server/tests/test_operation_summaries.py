@@ -20,8 +20,8 @@ def test_ubwfris_summary_keeps_success_json_shape() -> None:
     summary = UbwfrisSuccessSummary(
         total_rows=8,
         processed_rows=8,
-        invalid_rows=0,
-        invalid_row_numbers=(),
+        skipped_rows=0,
+        skipped_row_numbers=(),
         created_rows=8,
     )
 
@@ -29,8 +29,8 @@ def test_ubwfris_summary_keeps_success_json_shape() -> None:
         "total_rows": 8,
         "processed_rows": 8,
         "created_rows": 8,
-        "invalid_rows": 0,
-        "invalid_row_numbers": [],
+        "skipped_rows": 0,
+        "skipped_row_numbers": [],
     }
 
 
@@ -38,12 +38,12 @@ def test_ubwfris_summary_keeps_failure_json_shape() -> None:
     summary = UbwfrisFailureSummary(
         total_rows=4,
         processed_rows=4,
-        invalid_rows=1,
-        invalid_row_numbers=(4,),
+        skipped_rows=1,
+        skipped_row_numbers=(4,),
         staged_rows=2,
         validated_rows=3,
         published_rows=0,
-        reason="Workbook contains invalid rows",
+        reason="UBWFRIS store is unavailable",
     )
 
     assert record_to_json(summary) == {
@@ -52,9 +52,9 @@ def test_ubwfris_summary_keeps_failure_json_shape() -> None:
         "staged_rows": 2,
         "validated_rows": 3,
         "published_rows": 0,
-        "invalid_rows": 1,
-        "invalid_row_numbers": [4],
-        "reason": "Workbook contains invalid rows",
+        "skipped_rows": 1,
+        "skipped_row_numbers": [4],
+        "reason": "UBWFRIS store is unavailable",
     }
 
 

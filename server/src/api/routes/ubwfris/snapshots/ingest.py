@@ -93,8 +93,8 @@ class UbwfrisIngestResponse(BaseModel):
     total_rows: int
     processed_rows: int
     created_rows: int
-    invalid_rows: int
-    invalid_row_numbers: list[int]
+    skipped_rows: int
+    skipped_row_numbers: list[int]
 
 
 class UbwfrisFailureSummaryResponse(BaseModel):
@@ -106,8 +106,8 @@ class UbwfrisFailureSummaryResponse(BaseModel):
     staged_rows: int | None = None
     validated_rows: int | None = None
     published_rows: int | None = None
-    invalid_rows: int | None = None
-    invalid_row_numbers: list[int] | None = None
+    skipped_rows: int | None = None
+    skipped_row_numbers: list[int] | None = None
     reason: str | None = None
 
 
@@ -188,8 +188,8 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
                 processed_rows=0,
                 staged_rows=0,
                 published_rows=0,
-                invalid_rows=0,
-                invalid_row_numbers=[],
+                skipped_rows=0,
+                skipped_row_numbers=[],
             )
         failure_summary = failure_summary.model_copy(update={"published_rows": 0})
         error_response = UbwfrisErrorResponse(
@@ -209,8 +209,8 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
         total_rows=result.total_rows,
         processed_rows=result.processed_rows,
         created_rows=result.created_rows,
-        invalid_rows=result.invalid_row_count,
-        invalid_row_numbers=list(result.invalid_row_numbers),
+        skipped_rows=result.skipped_row_count,
+        skipped_row_numbers=list(result.skipped_row_numbers),
     )
 
 

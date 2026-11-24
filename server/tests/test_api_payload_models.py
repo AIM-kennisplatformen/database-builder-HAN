@@ -57,12 +57,12 @@ def test_ubwfris_error_response_dumps_existing_json_shape() -> None:
     failure_summary = UbwfrisFailureSummary(
         total_rows=4,
         processed_rows=4,
-        invalid_rows=1,
-        invalid_row_numbers=(4,),
+        skipped_rows=1,
+        skipped_row_numbers=(4,),
         staged_rows=2,
         validated_rows=3,
         published_rows=0,
-        reason="Workbook contains invalid rows",
+        reason="UBWFRIS store is unavailable",
     )
     summary_response = UbwfrisFailureSummaryResponse.model_validate(failure_summary)
     response = UbwfrisErrorResponse(
@@ -90,9 +90,9 @@ def test_ubwfris_error_response_dumps_existing_json_shape() -> None:
             "staged_rows": 2,
             "validated_rows": 3,
             "published_rows": 0,
-            "invalid_rows": 1,
-            "invalid_row_numbers": [4],
-            "reason": "Workbook contains invalid rows",
+            "skipped_rows": 1,
+            "skipped_row_numbers": [4],
+            "reason": "UBWFRIS store is unavailable",
         },
     }
 
