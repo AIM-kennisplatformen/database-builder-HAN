@@ -54,4 +54,8 @@ Use the [naming conventions](naming-conventions.md) for classes, functions, vari
 
 ## Current Microsoft Graph integration
 
-The current prototype has not yet been rearranged into this target structure. In [application setup](../../api/src/main.py), Azure Identity's `InteractiveBrowserCredential` is passed to the `msgraph-sdk` `GraphServiceClient`. The [Graph user service](../../api/src/services/user_service.py) currently makes requests and handles pagination. Moving that interaction into an infrastructure adapter is part of the planned restructure.
+In the current [server application setup](../../server/src/main.py), Azure Identity's `InteractiveBrowserCredential` is passed to the `msgraph-sdk` `GraphServiceClient` with an empty scopes list. The [Microsoft Graph adapters](../../server/src/infrastructure/msgraph/) handle source requests and pagination.
+
+## Testing
+
+The [testing strategy](testing-strategy.md) defines the expected API, domain, and outbound adapter tests, along with the test layout and recording rules.

@@ -65,7 +65,13 @@ lint = "ruff check --fix"
 fmt = "ruff format"
 typecheck = "basedpyright"
 
-coverage = "pytest --cov=src --cov-report=term-missing --cov-report=xml:coverage.xml"
+[tool.poe.tasks.coverage]
+help = "Run pytest with coverage, optionally scoped to specific files"
+cmd = "pytest --cov=${cov} --cov-report=term-missing --cov-report=xml:coverage.xml ${tests}"
+args = [
+    { name = "cov", options = ["-c", "--cov"], default = "src" },
+    { name = "tests", positional = true, multiple = true, default = "" },
+]
 
 [tool.poe.tasks.check]
 help = "Run linting, formatting and typechecking"
@@ -78,7 +84,7 @@ cmd = "pysonar --sonar-project-key=han --sonar-python-coverage-report-paths=cove
 
 [tool.poe.tasks.analyze]
 help = "Run all linting, formatting, typechecking, coverage, and SonarQube tasks"
-sequence = ["lint", "fmt", "typecheck", "coverage", "sonar"]
+sequence = ["coverage", "sonar"]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.server]
