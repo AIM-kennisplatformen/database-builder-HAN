@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -17,7 +17,7 @@ class EmployeeStreamItem:
 class EmployeeSource(Protocol):
     """Stream employee records and source counts for a synchronization."""
 
-    def stream_employees(self, limit: int | None) -> AsyncIterator[EmployeeStreamItem]:
+    def stream_employees(self, limit: int | None) -> AsyncGenerator[EmployeeStreamItem]:
         """Stream employee records with source counts.
 
         Args:

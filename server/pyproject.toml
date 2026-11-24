@@ -30,7 +30,7 @@ script_location = "%(here)s/migrations"
 prepend_sys_path = ["%(here)s/src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 
 [tool.basedpyright]
 include = ["src", "tests"]
@@ -39,7 +39,7 @@ venv = ".venv"
 allowedUntypedLibraries = ["msal", "msgraph"]
 
 executionEnvironments = [
-  { root = "tests", extraPaths = ["src"], reportAny = false, reportExplicitAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },
+  { root = "tests", extraPaths = ["src", "tests"], reportAny = false, reportExplicitAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },
   { root = "src" },
   { root = "migrations", extraPaths = ["src"], reportUnusedCallResult = false }
 ]
@@ -51,6 +51,7 @@ dev = [
     "pysonar>=1.11.0.6012",
     "pytest>=9.2.0",
     "pytest-cov>=7,<8",
+    "pytest-recording>=0.15,<1",
     "ruff>=0.17.3",
 ]
 

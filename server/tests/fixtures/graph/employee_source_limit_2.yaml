@@ -1,0 +1,56 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+      consistencylevel:
+      - eventual
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/groups/group-example/transitiveMembers/microsoft.graph.user?%24count=true&%24filter=accountEnabled+eq+true+and+userType+eq+%27Member%27&%24select=id%2CaccountEnabled%2CuserType&%24top=2
+  response:
+    body:
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#redacted","@odata.count":7,"@odata.nextLink":"https://graph.microsoft.com/v1.0/groups/group-example/transitiveMembers/microsoft.graph.user?%24count=true&%24select=id%2CaccountEnabled%2CuserType&%24filter=accountEnabled+eq+true+and+userType+eq+%27Member%27&%24top=2&%24skiptoken=sanitized-page-token","value":[{"id":"employee-1","accountEnabled":true,"userType":"Member"},{"id":"employee-2","accountEnabled":true,"userType":"Member"}]}'
+    headers:
+      content-type:
+      - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users/employee-1?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests
+  response:
+    body:
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#redacted","id":"employee-1","displayName":"Redacted
+        Employee 1","givenName":"Redacted Given Name 1","surname":"Redacted Surname","mail":"employee-1@example.test","companyName":"Redacted
+        Company","department":"Redacted Department","jobTitle":"Redacted Role","interests":[],"responsibilities":[],"skills":[]}'
+    headers:
+      content-type:
+      - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users/employee-2?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests
+  response:
+    body:
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#redacted","id":"employee-2","displayName":"Redacted
+        Employee 2","givenName":"Redacted Given Name 2","surname":"Redacted Surname","mail":"employee-2@example.test","companyName":"Redacted
+        Company","department":"Redacted Department","jobTitle":null,"interests":[],"responsibilities":[],"skills":[]}'
+    headers:
+      content-type:
+      - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

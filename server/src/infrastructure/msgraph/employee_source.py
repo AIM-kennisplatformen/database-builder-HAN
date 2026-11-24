@@ -1,6 +1,6 @@
 """Fetch active HAN group members and their employee profiles from Graph."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import ClassVar, cast, override
 from urllib.parse import quote, urlencode
 
@@ -168,7 +168,7 @@ class EmployeeSourceMsGraph(EmployeeSource):
     @override
     async def stream_employees(
         self, limit: int | None
-    ) -> AsyncIterator[EmployeeStreamItem]:
+    ) -> AsyncGenerator[EmployeeStreamItem]:
         if limit is not None and limit < 1:
             raise ValueError("limit must be positive")
 
