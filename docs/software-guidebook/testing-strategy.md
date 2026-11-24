@@ -18,7 +18,12 @@ Calling a route function or closing its generator alone does not count as an API
 ## Domain tests
 
 Unit test every defined domain decision, invariant, and consequential state transition for metadata ingestion, employee sync, and UBWFRIS import.
-Use small in-memory fakes for [domain ports](../../server/src/domain/ports/) and assert results or state rather than incidental call order.
+For use cases, mock [domain ports](../../server/src/domain/ports/) with `create_autospec(..., instance=True, spec_set=True)` and configure the outcomes or failures needed for each scenario.
+Use a local async generator for a streaming source, and `aclosing` when consuming a use case's async generator so it is closed reliably.
+Assert emitted events, raised domain errors, and the consequential port calls and arguments.
+Assert `mock_calls` in order when the sequence is part of the workflow, such as staging before publication or discarding after a failure; avoid pinning down call order that has no behavioral significance.
+Cover generator closure and cancellation of an active operation separately. Check cleanup after the generator has closed or the cancelled task has finished; for cancellation, verify that awaited cleanup completes.
+Use an in-memory fake when the state it models is itself the behavior being tested, rather than building one for routine use-case orchestration.
 Test a model directly only when it enforces a domain rule.
 
 ## Outbound adapter tests
@@ -42,7 +47,7 @@ Test workbook parsers with representative workbooks and meaningful parsed or rej
 
 ## Layout and review
 
-Mirror `server/src/` under `server/tests/`, with shared fakes and fixtures in separate support locations.
+Mirror `server/src/` under `server/tests/`. Put reusable fakes and fixtures in separate support locations; keep scenario-specific mocks and generators local to their tests.
 Each test should protect a real regression, use an expectation independent of the implementation under test, and survive a refactor that preserves behavior.
 Avoid duplicate scenarios across layers unless each layer protects a different failure.
 Keep targeted schema tests only where they protect a documented API compatibility promise.
