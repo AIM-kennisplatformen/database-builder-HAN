@@ -4,14 +4,11 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 from urllib.parse import urlparse
 
-from dotenv import load_dotenv
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 MSAL_RESERVED_SCOPES = frozenset({"openid", "profile", "offline_access"})
-
-_ = load_dotenv(ENV_FILE)
 
 
 class _EmployeeGroupConfig(BaseModel):

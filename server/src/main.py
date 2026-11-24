@@ -1,11 +1,14 @@
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from azure.identity import InteractiveBrowserCredential
 from fastapi.applications import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from msgraph.graph_service_client import GraphServiceClient
+from psycopg.connection_async import AsyncConnection
 from psycopg.conninfo import make_conninfo
-from psycopg_pool import AsyncConnectionPool
+from psycopg.rows import TupleRow
+from psycopg_pool.pool_async import AsyncConnectionPool
 
 from api.routes.documents.router import router as documents_router
 from api.routes.employees.router import router as employees_router
@@ -25,6 +28,23 @@ from infrastructure.postgres.ubwfris_writer import interrupt_ubwfris_snapshots
 
 
 @asynccontextmanager
+async def graph_client() -> AsyncGenerator[GraphServiceClient]:
+    credential = InteractiveBrowserCredential(
+        tenant_id=config.graph.tenant_id,
+        client_id=config.graph.client_id,
+        redirect_uri=config.graph.redirect_uri,
+    )
+
+    try:
+        yield GraphServiceClient(
+            credentials=credential,
+            scopes=[],
+        )
+    finally:
+        credential.close()
+
+
+@asynccontextmanager
 async def lifespan(app: FastAPI):
     conninfo = make_conninfo(
         dbname=config.postgres.db,
@@ -33,17 +53,8 @@ async def lifespan(app: FastAPI):
         host=config.postgres.host,
         port=config.postgres.port,
     )
-    credential = InteractiveBrowserCredential(
-        tenant_id=config.graph.tenant_id,
-        client_id=config.graph.client_id,
-        redirect_uri=config.graph.redirect_uri,
-    )
-    try:
-        client = GraphServiceClient(
-            credentials=credential,
-            scopes=[],
-        )
 
+    async with graph_client() as client:
         app.state.employee_source = EmployeeSourceMsGraph(
             client, config.graph.employee_group.id
         )
@@ -51,17 +62,19 @@ async def lifespan(app: FastAPI):
         app.state.group_drive_source = GroupDriveSourceMsGraph(client)
         app.state.graph_client = client
 
-        pool: AsyncConnectionPool = AsyncConnectionPool(conninfo=conninfo, open=False)
+        pool: AsyncConnectionPool[AsyncConnection[TupleRow]] = AsyncConnectionPool(
+            conninfo=conninfo,
+            open=False,
+        )
+
         async with pool:
             app.state.postgres_pool = pool
-            # Crash recovery clears only staging from unfinished runs.
-            # The single-instance deployment makes prior running rows orphaned.
+
             await DocumentStorePostgres(pool).interrupt_metadata_runs()
             await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
             await interrupt_ubwfris_snapshots(pool)
+
             yield
-    finally:
-        credential.close()
 
 
 app = FastAPI(title="HAN API", version="1.0.0", lifespan=lifespan)

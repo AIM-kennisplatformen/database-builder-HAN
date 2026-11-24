@@ -39,7 +39,7 @@ def vcr_config() -> dict[str, object]:
 
 @pytest.fixture(scope="module")
 def vcr_cassette_dir() -> str:
-    return str(Path(__file__).parents[2] / "fixtures" / "graph")
+    return str(Path(__file__).parents[3] / "fixtures" / "graph")
 
 
 @asynccontextmanager

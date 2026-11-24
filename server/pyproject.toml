@@ -30,7 +30,10 @@ script_location = "%(here)s/migrations"
 prepend_sys_path = ["%(here)s/src"]
 
 [tool.pytest.ini_options]
+env_files = [".env.test"]
+env_override_existing_values = 1
 pythonpath = ["src", "tests"]
+addopts = "--record-mode=none"
 
 [tool.basedpyright]
 include = ["src", "tests"]
@@ -51,6 +54,7 @@ dev = [
     "pysonar>=1.11.0.6012",
     "pytest>=9.2.0",
     "pytest-cov>=7,<8",
+    "pytest-dotenv>=0.5.2",
     "pytest-recording>=0.15,<1",
     "ruff>=0.17.3",
 ]
