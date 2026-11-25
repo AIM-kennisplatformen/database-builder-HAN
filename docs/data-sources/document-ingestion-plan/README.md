@@ -1,47 +1,46 @@
 # Document ingestion plan
 
-## Purpose
+## Purpose and delivery scope
 
-This plan describes the next document-ingestion capability for SharePoint files. One operation refreshes metadata for the selected drives, then ingests eligible documents from the refreshed catalog. Ingestion extracts document structure, produces chunks, embeds them, writes complete Qdrant generations, and stores content-derived metadata suggestions in PostgreSQL.
+This plan describes document processing for the existing group-drive metadata flow, which discovers eligible SharePoint drives, inventories file metadata, and publishes completed refreshes to PostgreSQL. Document ingestion extends that flow: refresh metadata for the selected drives, then download and process eligible files from each newly published snapshot.
 
-The plan builds on the implemented group-drive metadata flow and the storage and search decisions in [ADR-006](../../software-guidebook/adr/ADR-006-document-vector-storage.md) and [ADR-007](../../software-guidebook/adr/ADR-007-access-first-document-search.md). It records agreed behavior; it does not select specific processors, models, prompts, or numeric limits.
+The delivery supports files on discovered Microsoft Graph group drives only. It extracts searchable text from DOCX, TXT, MD, text-based PDF, and XLSX files, creates passages with source locations, embeds them, and publishes complete Qdrant generations. A scanned or image-only file receives an explicit `no_readable_text` outcome. OCR and vision are outside this delivery. Project annotations and TypeDB graph ingestion are separate capabilities; automatic extraction of project metadata is out of scope.
 
-## Agreed flow
+## Flow
 
-1. Validate the drive, path, extension, and ingestion-status selection before writing metadata.
-2. Run the existing metadata refresh for every selected drive, even when published metadata already exists.
-3. Use each drive's newly published metadata snapshot to select documents. A drive whose refresh fails has no documents ingested in this run; other successfully refreshed drives can continue.
-4. Process eligible files independently. Only publish a new file result after all required processing stages succeed. A file with no usable chunks is a reported terminal outcome, not a processing failure.
-5. Return a durable run ID, progress, per-file outcomes, source and processing versions, usage measurements, and per-drive outcome counts.
+1. Validate the group, drive, path, and extension selection before writing metadata.
+2. Refresh metadata for selected drives, even when published metadata already exists.
+3. Select eligible files from each drive's newly published metadata snapshot. A drive whose refresh fails has no document processing in this run; other successfully refreshed drives may continue.
+4. Process files independently. A file failure or unsupported format does not stop other files.
+5. Publish a file's new passage generation only after processing succeeds and the source content version is confirmed unchanged. Keep the prior complete generation available when a rebuild fails.
+6. Report a run identifier, progress, per-drive refresh outcomes, and per-file processing outcomes so the caller can see successes, skips, and failures.
 
 ## Decisions at a glance
 
-| Concern | Agreed behavior |
+| Concern | Delivery behavior |
 | --- | --- |
-| Scope | Same group, drive, path, and extension selection as metadata ingestion; every selected drive is refreshed first. |
-| Path rules | A more-specific path overrides only extension or status settings it explicitly names. Conflicting include and exclude settings at equal specificity fail validation when they overlap. |
-| Default ingestion statuses | `new`, `deferred`, and `outdated`. `failed`, `unchanged`, and `no_usable_chunks` require explicit selection. |
-| Metadata endpoint | Uses the same path and extension precedence; it has no ingestion-status filter. |
-| Processing | Format processors produce structured content and locations. Separate configured stages extract metadata suggestions, form chunks, and embed chunks. |
-| Metadata suggestions | Values are nullable and may be empty. Non-empty values need supporting source locations. Invalid individual suggestions are dropped; an uninterpretable model response is a failure. |
-| Publication | Per-file atomic publication. Failed work leaves the last successful version intact. Suggestions are versioned with source and processing versions. |
-| No usable chunks | Report `no_usable_chunks`; save valid metadata suggestions, create no new Qdrant generation, and leave any prior generation marked outdated. |
-| Disconnect | Metadata refresh cancels on disconnect. During document processing, active files finish and no additional files start. The run can be inspected after disconnect. |
-| Model change | Embedding model changes require an explicit corpus cutover. Search uses vectors from only one compatible embedding space at a time; incomplete coverage at cutover is allowed and reported. |
-| Deletion | A delegated missing or deleted observation changes that operator's visibility only. Removing shared content requires a separate operator purge after deletion is verified. |
+| Source scope | Discovered group drives and files selected by drive, path, and extension. Separately shared files are excluded. |
+| Metadata refresh | Always refresh selected drives before selecting files for processing. Process only from each newly published snapshot. |
+| Selectors | Use include and exclude drive/path/extension selectors. Apply the agreed specificity and conflict rules described in [selection and API behavior](selection-and-api.md). |
+| Supported formats | DOCX, TXT, MD, text-based PDF, and XLSX. Unsupported or unreadable files receive per-file outcomes. |
+| No readable text | Report `no_readable_text`; OCR and image-only extraction are deferred. |
+| Processing | Extract text and structure, form passages with best-available source locations, and embed passages. |
+| Publication | Publish complete per-file Qdrant generations through an active-generation reference in PostgreSQL. A failed rebuild leaves the previous complete generation active. |
+| Change detection | Reprocess when source content or relevant processing policy changes. Verify the source content version before publication. |
+| Access | Ingestion records observations; it does not grant reader access. Search checks the requesting user's current Graph access at query time. |
 
 ## Document map
 
-- [Selection and API behavior](selection-and-api.md) defines request selectors, conflict validation, state tags, and run events.
-- [Processing and storage](processing-and-storage.md) defines processor and model stages, metadata provenance, Qdrant and Postgres publication, and model cutover.
-- [Delivery plan](delivery-plan.md) sequences implementation work and gives observable acceptance scenarios.
+- [Selection and API behavior](selection-and-api.md) defines selection, refresh ordering, outcomes, and run visibility.
+- [Processing and storage](processing-and-storage.md) defines supported file processing, source locations, and atomic publication.
+- [Delivery plan](delivery-plan.md) sequences the work and lists acceptance scenarios.
 
-## Existing decisions and validation gate
+## Existing decisions and open gate
 
-PostgreSQL remains the source of truth for document identity, source metadata, processing state, content-derived metadata suggestions, and the active vector generation. Qdrant stores passage text and vectors with enough identity and generation data to join each point back to Postgres. A complete new Qdrant generation is written before Postgres switches the active reference; the previous generation remains active after a failed rebuild.
+PostgreSQL remains the source of truth for document identity, source metadata, processing state, and the active vector generation. Qdrant stores passage text and vectors with enough identity and generation data to join each point back to PostgreSQL. Write a complete new Qdrant generation before switching PostgreSQL's active reference; retain the previous generation when a rebuild fails.
 
-Search remains access-first under ADR-007. The project has not yet validated the exact Microsoft Search hit-to-`(drive_id, item_id)` mapping in the HAN tenant. The existing validator received HTTP 403 because the configured application lacks the required file-search permission. This is a release gate for document search, separate from the ingestion design.
+Search remains access-first under [ADR-007](../../software-guidebook/adr/ADR-007-access-first-document-search.md). A Microsoft Search hit identity check has not been validated in the HAN tenant: the current validator received HTTP 403 because the configured application lacks the required file-search permission. Validate whether the available delegated Graph access can support query-time checks. If broad enumeration is incomplete, use a smaller candidate set and check selected files directly before returning their passages. Record any remaining limitation. Do not use stored metadata as proof of current reader access.
 
-## Deferred implementation choices
+## Deferred beyond this delivery
 
-Choose concrete processors and supported-format tests, OCR/vision tooling, model names and prompts, chunk limits, retry counts, concurrency, file and run budgets, durable run persistence details, and API event field names during implementation. Configure service endpoints and model choices through environment configuration; do not accept arbitrary model endpoints in an ingestion request. Do not add numeric limits to this plan until they are measured and agreed.
+OCR and vision; automatic project metadata extraction; separately shared files and broader external sources; a scheduled worker; resumable durable runs and reconnect endpoints; shared concurrent rebuilds; extensive priority, usage, and cost controls; embedding-model corpus cutover; verified-deletion purge; and production deployment are outside this scope. Keep implementation choices and operational controls proportionate to a local demonstration. Use the repository's `InteractiveBrowserCredential` rule with an empty Graph scopes list for Graph calls.

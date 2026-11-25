@@ -2,73 +2,61 @@
 
 ## Combined operation
 
-The operation accepts the same group and drive selection used by `POST /groups/{group_id}/metadata`. It also accepts ingestion statuses per include or exclude selector. Its sequence is:
+The document-ingestion operation uses the group and drive selection of `POST /groups/{group_id}/metadata`, then processes files selected from the refreshed catalog. Its sequence is:
 
-1. Validate the full selection before metadata writes begin.
-2. Refresh metadata for selected drives and paths, regardless of whether the catalog already has records.
-3. After each drive's refresh completes and publishes, select eligible files from that refreshed snapshot using ingestion statuses.
-4. Process those files under one durable run ID.
+1. Validate the full group, drive, path, and extension selection before metadata writes begin.
+2. Refresh metadata for selected drives, regardless of whether the catalog already has records.
+3. After a drive's refresh completes and publishes, select eligible files from that snapshot.
+4. Process selected files independently and report outcomes under a run identifier.
 
-Metadata refresh is the prerequisite and freshness boundary. If a drive's refresh fails, that drive's ingestion does not start. The run reports the failure and can proceed with other drives whose refresh succeeded. A path-scoped refresh uses the same Graph ancestry and selection guarantees as the existing metadata flow.
+Metadata refresh is the freshness boundary. If a drive refresh fails, do not process files from that drive in this run. Other successfully refreshed drives may proceed. A metadata-only request continues to perform inventory without triggering document processing.
 
-## Selector shape
+## Content preview
 
-The exact wire representation will follow the existing API naming and validation conventions. Conceptually, each drive selection has include and exclude entries with a path, extensions, and (for ingestion only) statuses:
+`POST /api/v1/documents/groups/{group_id}/preview` accepts the same `include` and `exclude` selector body as the metadata endpoint. The required `path` query parameter is the full file path relative to the selected drive or channel scan root. The endpoint refreshes selected drives with path capture enabled, then matches that path in the exact published snapshots, including unchanged files. If the path matches files on multiple selected drives, the request returns 409; an absent match returns 404. Empty paths and traversal segments return 422. `output=json` returns normalized Markdown, token-budgeted chunks, source locations, and a `ready`, `no_readable_text`, `unsupported`, or `failed` status. `output=markdown` returns a UTF-8 `text/markdown` attachment with an RFC 5987 filename when readable text is available. This endpoint does not publish embeddings or change vector storage.
+
+Set the preview folder's `file_path` variable to the full file path relative to its drive or channel scan root. Then use the OpenCollection [JSON preview request](../../../server/examples/api/v1/documents/preview/preview-document.yml) to inspect chunks, or the [Markdown download request](../../../server/examples/api/v1/documents/preview/download-markdown.yml) to save the normalized document directly as a `.md` file.
+
+## Selection
+
+Use the existing include and exclude selector shape, with a drive ID and optional relative paths and extensions:
 
 ```json
 {
-  "drive_id": "drive-id",
   "include": [
-    {"path": "/A", "extensions": [".pdf", ".md"]}
+    {"drive_id": "drive-id", "paths": ["/A"], "extensions": [".pdf", ".md"]}
   ],
   "exclude": [
-    {"path": "/A", "extensions": [".xlsx"]}
+    {"drive_id": "drive-id", "paths": ["/A/private"], "extensions": []}
   ]
 }
 ```
 
-An ingestion selector may also have a `statuses` array whose strings are parsed as enum values. An omitted `extensions` list means all extensions for that directive. An omitted include `statuses` list selects `new`, `deferred`, and `outdated`. An omitted exclude `statuses` list matches all statuses. The metadata endpoint does not accept `statuses`.
+An empty include selects every drive discovered for the group. Empty paths mean the drive root; empty extensions mean all extensions. Exclusions narrow the selected set. Drive discovery and the current delegated Graph access determine which drives are eligible; a caller-supplied drive ID does not grant access. For channel drives, paths are relative to the folder returned by `filesFolder`; for other drives, they are relative to the drive root.
 
-An empty top-level include continues to mean all discovered drives. Exclude selectors narrow the matching set. Drive discovery and current delegated Graph access continue to determine which drives are eligible; a caller-supplied ID does not grant access.
+Normalize paths by treating `/` and `\\` as separators, trimming leading and trailing separators, and case-folding before matching. Normalize extensions by trimming whitespace, removing leading dots, and lowercasing. A filename with no extension matches only wildcard rules. A leading-dot filename such as `.env` has extension `env`.
 
-## Path and extension precedence
+More-specific paths override only the extension decisions they explicitly name. For example, if `/A` includes `.pdf` and `.md` and excludes `.xlsx`, while `/A/B` includes `.docx` and excludes `.pdf`, files under `/A/B` with `.md` or `.docx` remain selected; `.pdf` and `.xlsx` are excluded. At equal path specificity, conflicting include and exclude selectors that overlap in path and extension are invalid and must fail before writes begin. Disjoint selectors are allowed. This precedence is the target behavior for metadata refresh and document ingestion; the current metadata endpoint's legacy precedence should be aligned as part of this work.
 
-Resolve each file against its matching path, extension, and status selectors. Statuses are independent tags, so a file may be both `outdated` and `failed`, or both `new` and `deferred`. A status filter matches when the file has any selected tag. A more-specific path changes only extension and status decisions it explicitly names; unrelated decisions inherit from the parent. The metadata endpoint applies the same path and extension rule without a status dimension.
+## Per-file outcomes
 
-For example:
+Report a distinct outcome for every selected file. At minimum distinguish:
 
-| Path | Include extensions | Exclude extensions |
-| --- | --- | --- |
-| `/A` | `.pdf`, `.md` | `.xlsx` |
-| `/A/B` | `.docx` | `.pdf` |
-
-Under `/A/B`, `.md` remains included from `/A`, `.docx` is included by the child rule, and `.pdf` and `.xlsx` are excluded. Under other parts of `/A`, the parent decisions still apply.
-
-Validation fails when equal-specificity include and exclude directives can select the same actual file. For ingestion, overlap is determined by extension filters and possible status-tag combinations, including coexisting tags. For example, an include for `outdated` conflicts with an exclude for `failed` when a file can have both tags. An omitted extension filter is a wildcard; an omitted include-status filter means `new`, `deferred`, and `outdated`, while an omitted exclude-status filter is a wildcard. Disjoint selections at the same path are allowed. Metadata applies the same path and extension overlap rule without status filters.
-
-Normalize paths by treating `/` and `\\` as separators, trimming leading and trailing separators, and case-folding each path before matching. An omitted or empty path list means the drive root. Normalize extensions by trimming whitespace, removing leading dots, and lowercasing; an empty extension list is a wildcard. A filename with no dot has an empty extension and matches only wildcard rules. A leading dot counts as an extension suffix (for example, `.env` has extension `env`). Cover these rules with boundary tests.
-
-## Ingestion statuses
-
-Statuses describe independent facts about a file and may coexist where appropriate:
-
-| Status | Meaning |
+| Outcome | Meaning |
 | --- | --- |
-| `new` | No processing outcome exists yet. The file remains `new` while selected, queued, or in progress; it stops being `new` when processing has an outcome. |
-| `deferred` | The file was not started because of priority, concurrency, cost, or time limits. Deferral is not a processing-attempt outcome; a file with no prior processing outcome remains `new` while deferred. |
-| `outdated` | The current source content version or relevant processing policy differs from the active successful result. If a first attempt is discarded because the source changed during processing, the file is also outdated even though no successful result exists. A prior generation may remain usable until replaced, subject to embedding-model cutover rules. |
-| `failed` | A real processing step failed. A previous successful result, if any, remains active. This status is opt-in by default. |
-| `unchanged` | A successful result matches both current source content and processing policy. This status is opt-in by default. |
-| `no_usable_chunks` | Processing completed without usable chunks. Valid metadata suggestions may still be stored. The outcome is opt-in by default. |
+| `processed` | Text was extracted, passages were formed and embedded, and a complete generation was published. |
+| `unchanged` | Source content and relevant processing policy match the active successful result; no rebuild was needed. |
+| `no_readable_text` | The file is supported or inspected but contains no extractable text, such as a scanned PDF. |
+| `unsupported` | The file format is outside the supported set. |
+| `failed` | A processing stage failed after its bounded retry attempts. The previous complete generation, if any, remains active. |
+| `outdated` | The source changed during processing or the result needs rebuilding under the current processing policy. |
 
-The default include status set is `new`, `deferred`, and `outdated`. `failed`, `unchanged`, and `no_usable_chunks` require explicit selection. Reattempting `no_usable_chunks` requires an explicit selection or a processing-policy change that makes it outdated.
+The exact event field names can follow the API conventions. The run response or event stream must identify the drive and file for each outcome, identify the failed stage when applicable, and summarize per-drive refresh and processing results. Keep run reporting within the request and event-stream operation; a durable background job and reconnect endpoint are outside this delivery. Metadata refresh keeps its current request-bound cancellation behavior.
 
-## Run lifecycle and observable outcomes
+Use bounded retries for transient download, extraction, embedding, or Qdrant failures. A source version change between metadata refresh/download and publication discards that attempt and reports `outdated` for later processing. Record the source content version and relevant processor/policy version with the outcome so changes can be detected.
 
-Runs are durable and expose a stable run ID. The caller can inspect current progress and final per-drive and per-file outcomes after disconnect. Final records include selection reason, outcome, source `cTag` (or equivalent established content version), processor/model/prompt/policy versions, model usage measurements, and counts by outcome. Usage values are measurements, not billing claims.
+## Access boundary
 
-Disconnect during metadata refresh cancels that refresh and prevents downstream document processing from starting with an incomplete catalog. Disconnect during document processing allows already-started files to finish and starts no additional files. The run remains inspectable. If another run is waiting on the same file, it shares the one active rebuild and records the shared result. Only one rebuild per document may run at once.
+Metadata observations describe what the ingesting operator could see; they do not prove a future reader can access a file. The MCP/search path must check access for the requesting user at query time. Test that path with the available HAN account and simulated Graph responses for a second user and a denied file.
 
-Transient download, processor, model, and Qdrant failures receive bounded retries within configured file/run budgets. A real failure is recorded as `failed`; files not started within a run's limit are `deferred`. A source content version change during processing discards that unpublished attempt and marks the file outdated for a later run.
-
-The detailed event names and reconnect endpoint shape are implementation choices, but the API must make these distinctions observable: refresh failed, processing failed at a named stage, deferred, completed with chunks, completed with no usable chunks, and run ended with incomplete coverage.
+Validate whether delegated Graph calls can produce a sufficiently accurate and timely set of accessible files on the selected group drives. If enumeration is incomplete, the demonstration may use a smaller candidate set and directly check selected files before returning their project links or passages. Record any remaining limitation clearly. Do not present stored observations as current access evidence.
