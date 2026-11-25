@@ -33,7 +33,7 @@ prepend_sys_path = ["%(here)s/src"]
 env_files = [".env.test"]
 env_override_existing_values = 1
 pythonpath = ["src", "tests"]
-addopts = "--record-mode=none"
+addopts = "--record-mode=none --import-mode=importlib"
 
 [tool.basedpyright]
 include = ["src", "tests"]

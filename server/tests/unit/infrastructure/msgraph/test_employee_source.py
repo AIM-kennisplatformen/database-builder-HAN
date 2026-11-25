@@ -1,6 +1,5 @@
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, asynccontextmanager
-from pathlib import Path
 
 import httpx
 import pytest
@@ -24,22 +23,6 @@ from infrastructure.msgraph.employee_source import EmployeeSourceMsGraph
 GROUP_ID = "group-example"
 MEMBER_PATH = f"/v1.0/groups/{GROUP_ID}/transitiveMembers/microsoft.graph.user"
 GRAPH_URL = "https://graph.microsoft.com"
-
-
-@pytest.fixture
-def vcr_config() -> dict[str, object]:
-    return {
-        "record_mode": "none",
-        "filter_headers": ["authorization", "cookie", "proxy-authorization"],
-        "filter_query_parameters": ["api_key", "access_token"],
-        "match_on": ["method", "scheme", "host", "port", "path", "query", "body"],
-        "allow_playback_repeats": False,
-    }
-
-
-@pytest.fixture(scope="module")
-def vcr_cassette_dir() -> str:
-    return str(Path(__file__).parents[3] / "fixtures" / "graph")
 
 
 @asynccontextmanager
