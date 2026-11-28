@@ -15,6 +15,11 @@ from api.routes.employees.router import router as employees_router
 from api.routes.operations import router as operations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
+from infrastructure.docling.processor import DoclingContentProcessor
+from infrastructure.embeddings.nebius import NebiusDocumentVectorizer
+from infrastructure.msgraph.document_content_source import (
+    DocumentContentSourceMsGraph,
+)
 from infrastructure.msgraph.document_metadata.source import (
     DocumentMetadataSourceSharePoint,
 )
@@ -25,6 +30,10 @@ from infrastructure.msgraph.group_drive_source import GroupDriveSourceMsGraph
 from infrastructure.postgres.document_store import DocumentStorePostgres
 from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
 from infrastructure.postgres.ubwfris_writer import interrupt_ubwfris_snapshots
+from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
+from infrastructure.typedb.ingested_document_store import (
+    TypeDbIngestedDocumentStore,
+)
 
 
 @asynccontextmanager
@@ -55,26 +64,56 @@ async def lifespan(app: FastAPI):
     )
 
     async with graph_client() as client:
-        app.state.employee_source = EmployeeSourceMsGraph(
-            client, config.graph.employee_group.id
-        )
-        app.state.document_metadata_source = DocumentMetadataSourceSharePoint(client)
-        app.state.group_drive_source = GroupDriveSourceMsGraph(client)
-        app.state.graph_client = client
-
         pool: AsyncConnectionPool[AsyncConnection[TupleRow]] = AsyncConnectionPool(
             conninfo=conninfo,
             open=False,
         )
 
-        async with pool:
-            app.state.postgres_pool = pool
-
-            await DocumentStorePostgres(pool).interrupt_metadata_runs()
-            await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
-            await interrupt_ubwfris_snapshots(pool)
-
-            yield
+        document_content_source = None
+        document_vectorizer = None
+        document_vector_store = None
+        ingested_document_store = None
+        try:
+            app.state.employee_source = EmployeeSourceMsGraph(
+                client, config.graph.employee_group.id
+            )
+            app.state.document_metadata_source = DocumentMetadataSourceSharePoint(
+                client
+            )
+            document_content_source = DocumentContentSourceMsGraph(client)
+            app.state.document_content_source = document_content_source
+            app.state.docling_content_processor = DoclingContentProcessor()
+            document_vectorizer = NebiusDocumentVectorizer()
+            app.state.document_vectorizer = document_vectorizer
+            document_vector_store = QdrantDocumentVectorStore()
+            app.state.document_vector_store = document_vector_store
+            ingested_document_store = TypeDbIngestedDocumentStore()
+            app.state.ingested_document_store = ingested_document_store
+            app.state.group_drive_source = GroupDriveSourceMsGraph(client)
+            app.state.graph_client = client
+            app.state.document_ingestion_store = DocumentStorePostgres(pool)
+            async with pool:
+                app.state.postgres_pool = pool
+                await DocumentStorePostgres(pool).interrupt_metadata_runs()
+                await DocumentStorePostgres(pool).interrupt_document_ingestions()
+                await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
+                await interrupt_ubwfris_snapshots(pool)
+                yield
+        finally:
+            try:
+                if document_content_source is not None:
+                    await document_content_source.aclose()
+            finally:
+                try:
+                    if document_vectorizer is not None:
+                        await document_vectorizer.aclose()
+                finally:
+                    try:
+                        if document_vector_store is not None:
+                            await document_vector_store.aclose()
+                    finally:
+                        if ingested_document_store is not None:
+                            ingested_document_store.close()
 
 
 app = FastAPI(title="HAN API", version="1.0.0", lifespan=lifespan)

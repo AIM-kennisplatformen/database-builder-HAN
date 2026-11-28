@@ -65,7 +65,8 @@ class DocumentStorePostgres(
             )
             cursor = await connection.execute(
                 """SELECT id FROM operation_runs
-                   WHERE kind = 'metadata.ingest' AND status = 'running'
+                   WHERE kind IN ('metadata.ingest', 'document.ingest')
+                     AND status = 'running'
                    FOR UPDATE"""
             )
             if await cursor.fetchone() is not None:
@@ -81,7 +82,7 @@ class DocumentStorePostgres(
             _ = await connection.execute("DELETE FROM document_metadata_runs")
             _ = await connection.execute("DELETE FROM document_ms_graph_sources")
             _ = await connection.execute(
-                "DELETE FROM operation_runs WHERE kind = 'metadata.ingest'"
+                "DELETE FROM operation_runs WHERE kind IN ('metadata.ingest', 'document.ingest')"
             )
             return True
 

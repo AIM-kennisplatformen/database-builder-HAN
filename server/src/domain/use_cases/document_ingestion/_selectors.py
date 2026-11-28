@@ -25,15 +25,9 @@ def build_metadata_refresh_request(
             )
             for selector in request.include
         ],
-        exclude=[
-            MetadataDriveSelector(
-                selector.drive_id,
-                paths=[path for path in selector.paths if path],
-                extensions=list(selector.extensions),
-            )
-            for selector in request.exclude
-            if selector.statuses is None
-        ],
+        # Exclusions are applied after refresh, where ingestion can honor each
+        # rule's depth without hiding candidates needed by another rule.
+        exclude=[],
     )
 
 

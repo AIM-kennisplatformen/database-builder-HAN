@@ -1,5 +1,6 @@
 """Persist candidate selection and per-document processing outcomes."""
 
+from collections.abc import Mapping
 from typing import cast
 from uuid import UUID
 
@@ -16,6 +17,186 @@ from infrastructure.postgres.transactions import staging_transaction
 
 
 class DocumentIngestionStoreMethods(PoolStorePostgres):
+    async def interrupt_document_ingestions(self) -> None:
+        """Persist an interrupted outcome for content phases left active at startup."""
+        async with staging_transaction(self._pool) as connection:
+            _ = await connection.execute(
+                """WITH interrupted_files AS (
+                     UPDATE document_ingest_file_runs AS file_run
+                   SET outcome = 'failed', updated_at = now()
+                   WHERE outcome = 'selected' AND operation_id IN (
+                     SELECT id FROM operation_runs
+                     WHERE kind = 'document.ingest' AND status = 'running'
+                     )
+                     RETURNING operation_id, drive_id, item_id
+                   ), interruption_failures AS (
+                     SELECT operation_id, jsonb_agg(jsonb_build_object(
+                       'drive_id', drive_id, 'item_id', item_id,
+                       'stage', 'interrupted',
+                       'detail', 'Document ingestion was interrupted'
+                     )) AS failures
+                     FROM interrupted_files GROUP BY operation_id
+                   )
+                   UPDATE operation_runs AS operation
+                   SET status = 'interrupted', finished_at = now(),
+                       failure_code = 'process_interrupted',
+                       summary = jsonb_set(
+                         operation.summary, '{content_ingestion}',
+                         COALESCE(operation.summary->'content_ingestion', '{}'::jsonb)
+                           || jsonb_build_object(
+                             'failed_count', (
+                               SELECT count(*) FROM document_ingest_file_runs
+                               WHERE operation_id = operation.id
+                                 AND outcome IN ('failed', 'no_usable_chunks')
+                             ) + COALESCE(jsonb_array_length((
+                               SELECT failures FROM interruption_failures
+                               WHERE operation_id = operation.id
+                             )), 0),
+                             'failures', COALESCE(
+                               operation.summary->'content_ingestion'->'failures',
+                               '[]'::jsonb
+                             ) || COALESCE((
+                               SELECT failures FROM interruption_failures
+                               WHERE operation_id = operation.id
+                             ), '[]'::jsonb)
+                           ), TRUE)
+                   WHERE operation.kind = 'document.ingest'
+                     AND operation.status = 'running'"""
+            )
+
+    async def begin_document_ingestion(
+        self, operation_id: UUID, selected_count: int
+    ) -> None:
+        if selected_count < 0:
+            raise ValueError("selected_count must be non-negative")
+        async with staging_transaction(self._pool) as connection:
+            cursor = await connection.execute(
+                """UPDATE operation_runs
+                   SET kind = 'document.ingest', status = 'running',
+                       finished_at = NULL, failure_code = NULL,
+                       summary = summary || jsonb_build_object(
+                         'content_ingestion', jsonb_build_object(
+                           'selected_count', %s, 'succeeded_count', 0,
+                           'failed_count', 0, 'failures', '[]'::jsonb))
+                   WHERE id = %s AND kind = 'metadata.ingest' AND status = 'complete'
+                   RETURNING id""",
+                (selected_count, operation_id),
+            )
+            if await cursor.fetchone() is None:
+                raise ValueError("Metadata operation cannot begin document ingestion")
+
+    async def record_document_ingest_result(
+        self,
+        operation_id: UUID,
+        drive_id: str,
+        item_id: str,
+        outcome: str,
+        *,
+        failure_stage: str | None = None,
+        failure_detail: str | None = None,
+        vectorization: Mapping[str, object] | None = None,
+        vector_store: Mapping[str, object] | None = None,
+    ) -> None:
+        if outcome not in {"succeeded", "failed", "no_usable_chunks"}:
+            raise ValueError("Unsupported document ingestion outcome")
+        async with staging_transaction(self._pool) as connection:
+            operation = await connection.execute(
+                """SELECT summary FROM operation_runs
+                   WHERE id = %s AND kind = 'document.ingest' AND status = 'running'
+                   FOR UPDATE""",
+                (operation_id,),
+            )
+            operation_row = cast(
+                tuple[dict[str, object]] | None, await operation.fetchone()
+            )
+            if operation_row is None:
+                raise ValueError("Document ingestion operation is not active")
+            file_run = await connection.execute(
+                """UPDATE document_ingest_file_runs
+                   SET outcome = %s, updated_at = now()
+                   WHERE operation_id = %s AND drive_id = %s AND item_id = %s
+                     AND outcome = 'selected'
+                   RETURNING operation_id""",
+                (outcome, operation_id, drive_id, item_id),
+            )
+            if await file_run.fetchone() is None:
+                raise ValueError("Selected document ingestion file is not active")
+            counts_cursor = await connection.execute(
+                """SELECT count(*) FILTER (WHERE outcome = 'succeeded'),
+                          count(*) FILTER (WHERE outcome IN ('failed', 'no_usable_chunks'))
+                   FROM document_ingest_file_runs WHERE operation_id = %s""",
+                (operation_id,),
+            )
+            counts = cast(tuple[int, int] | None, await counts_cursor.fetchone())
+            if counts is None:
+                raise ValueError("Document ingestion file counts are unavailable")
+            summary = operation_row[0]
+            content_ingestion = dict(
+                cast(dict[str, object], summary.get("content_ingestion", {}))
+            )
+            failures = list(cast(list[object], content_ingestion.get("failures", [])))
+            if outcome in {"failed", "no_usable_chunks"}:
+                failure: dict[str, object] = {
+                    "drive_id": drive_id,
+                    "item_id": item_id,
+                    "stage": failure_stage or "processing",
+                    "detail": failure_detail or "Document ingestion failed",
+                }
+                if vectorization is not None:
+                    failure["vectorization"] = dict(vectorization)
+                if vector_store is not None:
+                    failure["vector_store"] = dict(vector_store)
+                failures.append(failure)
+            content_ingestion.update(
+                {
+                    "succeeded_count": counts[0],
+                    "failed_count": counts[1],
+                    "failures": failures,
+                }
+            )
+            summary["content_ingestion"] = content_ingestion
+            _ = await connection.execute(
+                "UPDATE operation_runs SET summary = %s WHERE id = %s AND status = 'running'",
+                (Jsonb(summary), operation_id),
+            )
+
+    async def finish_document_ingestion(
+        self,
+        operation_id: UUID,
+        selected_count: int,
+        succeeded_count: int,
+        failed_count: int,
+    ) -> None:
+        if min(selected_count, succeeded_count, failed_count) < 0:
+            raise ValueError("Document ingestion counts must be non-negative")
+        if succeeded_count + failed_count != selected_count:
+            raise ValueError("Document ingestion result counts do not match selection")
+        async with staging_transaction(self._pool) as connection:
+            cursor = await connection.execute(
+                """UPDATE operation_runs
+                   SET status = CASE WHEN %s > 0 THEN 'failed' ELSE 'complete' END,
+                       finished_at = now(),
+                       failure_code = CASE WHEN %s > 0
+                         THEN 'document.ingestion_failed' ELSE NULL END,
+                       summary = jsonb_set(
+                         summary, '{content_ingestion}',
+                         COALESCE(summary->'content_ingestion', '{}'::jsonb)
+                           || jsonb_build_object('selected_count', %s,
+                             'succeeded_count', %s, 'failed_count', %s), TRUE)
+                   WHERE id = %s AND kind = 'document.ingest' AND status = 'running'
+                   RETURNING id""",
+                (
+                    failed_count,
+                    failed_count,
+                    selected_count,
+                    succeeded_count,
+                    failed_count,
+                    operation_id,
+                ),
+            )
+            if await cursor.fetchone() is None:
+                raise ValueError("Document ingestion operation is not active")
+
     async def query_visible_document_candidates(
         self, principal_id: str, drive_id: str, published_run_id: UUID
     ) -> tuple[DocumentProcessingCandidate, ...]:

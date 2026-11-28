@@ -1,0 +1,33 @@
+info:
+  name: exact file
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/{{api_version}}/documents/groups/{{group_id}}/ingestion"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: text/event-stream
+  body:
+    type: json
+    data: |-
+      {
+        "include": [
+          {
+            "drive_id": "{{drive_id}}",
+            "paths": ["General/testing.docx"]
+          }
+        ],
+        "exclude": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

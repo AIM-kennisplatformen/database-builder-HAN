@@ -55,6 +55,35 @@ class _DeleteEndpointConfig(BaseModel):
     ubwfris: bool = False
 
 
+class _IngestionConfig(BaseModel):
+    max_tokens: int = Field(default=512, gt=0)
+
+
+class _OpenAIConfig(BaseModel):
+    host: str = "https://api.tokenfactory.nebius.com/v1/"
+    api_key: str = ""
+    embedding_model: str = Field(default="Qwen/Qwen3-Embedding-8B", min_length=1)
+    embedding_dimension: int = Field(default=4096, gt=0)
+
+
+class _TypeDbConfig(BaseModel):
+    host: str = "127.0.0.1"
+    port_rpc: int = Field(default=1729, gt=0)
+    port_http: int = Field(default=8000, gt=0)
+    tls_enabled: bool = False
+    username: str = ""
+    password: str = ""
+    database: str = "han"
+
+
+class _QdrantConfig(BaseModel):
+    host: str = "127.0.0.1"
+    port_rpc: int = Field(default=6334, gt=0)
+    port_http: int = Field(default=6333, gt=0)
+    api_key: str = ""
+    collection: str = "han"
+
+
 class Config(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
         env_file=ENV_FILE,
@@ -68,6 +97,10 @@ class Config(BaseSettings):
     delete_endpoints: _DeleteEndpointConfig = Field(
         default_factory=_DeleteEndpointConfig
     )
+    ingestion: _IngestionConfig = Field(default_factory=_IngestionConfig)
+    openai: _OpenAIConfig = Field(default_factory=_OpenAIConfig)
+    typedb: _TypeDbConfig = Field(default_factory=_TypeDbConfig)
+    qdrant: _QdrantConfig = Field(default_factory=_QdrantConfig)
 
 
 config = Config()

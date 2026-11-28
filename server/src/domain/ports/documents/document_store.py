@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -114,6 +115,31 @@ class CombinedDocumentRefreshStore(DocumentRefreshStore, Protocol):
         self,
         operation_id: UUID,
         selections: tuple[DocumentFileIngestSelection, ...],
+    ) -> None: ...
+
+    async def begin_document_ingestion(
+        self, operation_id: UUID, selected_count: int
+    ) -> None: ...
+
+    async def record_document_ingest_result(
+        self,
+        operation_id: UUID,
+        drive_id: str,
+        item_id: str,
+        outcome: str,
+        *,
+        failure_stage: str | None = None,
+        failure_detail: str | None = None,
+        vectorization: Mapping[str, object] | None = None,
+        vector_store: Mapping[str, object] | None = None,
+    ) -> None: ...
+
+    async def finish_document_ingestion(
+        self,
+        operation_id: UUID,
+        selected_count: int,
+        succeeded_count: int,
+        failed_count: int,
     ) -> None: ...
 
     async def record_document_processing_outcome(

@@ -19,15 +19,15 @@ Set the preview folder's `file_path` variable to the full file path relative to 
 
 ## Selection
 
-Use the existing include and exclude selector shape, with a drive ID and optional relative paths and extensions:
+Document ingestion accepts the existing include and exclude selector shape, with a drive ID and optional relative paths and extensions. Each ingestion selector accepts its own `depth`, defaulting to `1`. Depth counts files below that selector's folder: `1` includes files directly in that folder, while `2` also includes files one subfolder down. Exact file paths are unaffected by depth. The metadata endpoint does not accept this option.
 
 ```json
 {
   "include": [
-    {"drive_id": "drive-id", "paths": ["/A"], "extensions": [".pdf", ".md"]}
+    {"drive_id": "drive-id", "paths": ["/A"], "extensions": [".pdf", ".md"], "depth": 2}
   ],
   "exclude": [
-    {"drive_id": "drive-id", "paths": ["/A/private"], "extensions": []}
+    {"drive_id": "drive-id", "paths": ["/A/private"], "extensions": [], "depth": 1}
   ]
 }
 ```

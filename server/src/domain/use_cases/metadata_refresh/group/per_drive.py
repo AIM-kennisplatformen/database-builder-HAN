@@ -302,6 +302,7 @@ async def _refresh_requested_drives(
     drive_requests: list[MetadataDriveIngestRequest],
     has_explicit_include_drive_selector: bool,
     capture_relative_paths_drive_ids: frozenset[str] | None,
+    capture_relative_paths_for_all: bool,
     operation_id: UUID,
     metadata_source: DocumentRefreshSource,
     store: CombinedDocumentRefreshStore,
@@ -314,7 +315,8 @@ async def _refresh_requested_drives(
             user_id,
             drive_request,
             has_explicit_include_drive_selector,
-            drive_request.drive_id in (capture_relative_paths_drive_ids or ()),
+            capture_relative_paths_for_all
+            or drive_request.drive_id in (capture_relative_paths_drive_ids or ()),
             operation_id,
             metadata_source,
             store,
@@ -419,6 +421,7 @@ async def refresh_group_metadata_per_drive(
     validation_include_drive_ids: frozenset[str] | None = None,
     validation_exclude_drive_ids: frozenset[str] | None = None,
     capture_relative_paths_drive_ids: frozenset[str] | None = None,
+    capture_relative_paths_for_all: bool = False,
 ) -> AsyncGenerator[
     MetadataGroupIngestStarted
     | MetadataGroupIngestProgress
@@ -442,6 +445,7 @@ async def refresh_group_metadata_per_drive(
             candidate selection has additional selector categories.
         validation_exclude_drive_ids: Optional original exclude IDs for validation.
         capture_relative_paths_drive_ids: Drives that require paths in scan results.
+        capture_relative_paths_for_all: Capture paths for every selected drive.
 
     Yields:
         A started event, progress, per-drive published/failure events, and a final
@@ -472,6 +476,7 @@ async def refresh_group_metadata_per_drive(
             drive_requests,
             has_explicit_include_drive_selector,
             capture_relative_paths_drive_ids,
+            capture_relative_paths_for_all,
             operation_id,
             metadata_source,
             store,

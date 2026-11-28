@@ -37,7 +37,11 @@ The delivery supports files on discovered Microsoft Graph group drives only. It 
 
 ## Existing decisions and open gate
 
-PostgreSQL remains the source of truth for document identity, source metadata, processing state, and the active vector generation. Qdrant stores passage text and vectors with enough identity and generation data to join each point back to PostgreSQL. Write a complete new Qdrant generation before switching PostgreSQL's active reference; retain the previous generation when a rebuild fails.
+PostgreSQL remains the source of truth for source metadata and processing outcomes. TypeDB records the ingested document title, drive/item identity, and active vector generation. Qdrant stores passage text and vectors with the same drive/item identity and generation. Write a complete new Qdrant generation before updating TypeDB; retain the previous generation when a rebuild fails.
+
+## Local services and configuration
+
+The root `compose.yaml` starts local TypeDB Community Edition and Qdrant services alongside PostgreSQL. Run `docker compose up -d typedb qdrant`, then set `TYPEDB__HOST=127.0.0.1`, `TYPEDB__PORT_RPC=1729`, `TYPEDB__DATABASE=han`, and the TypeDB username/password in the local environment (TypeDB CE's documented initial local credentials are `admin` / `password`; replace them for shared or deployed environments). Qdrant uses `QDRANT__HOST=127.0.0.1` and `QDRANT__PORT_HTTP=6333` by default; startup creates the configured collection if it does not exist. Set `OPENAI__API_KEY` before ingesting documents; Nebius embedding requests use `OPENAI__EMBEDDING_MODEL=Qwen/Qwen3-Embedding-8B` and `OPENAI__HOST=https://api.tokenfactory.nebius.com/v1/`. Docling's local chunk tokenizer uses `sentence-transformers/all-MiniLM-L6-v2` and downloads on first use. The API starts without an OpenAI key but fails embedding clearly at request time if the key is missing.
 
 Search remains access-first under [ADR-007](../../software-guidebook/adr/ADR-007-access-first-document-search.md). A Microsoft Search hit identity check has not been validated in the HAN tenant: the current validator received HTTP 403 because the configured application lacks the required file-search permission. Validate whether the available delegated Graph access can support query-time checks. If broad enumeration is incomplete, use a smaller candidate set and check selected files directly before returning their passages. Record any remaining limitation. Do not use stored metadata as proof of current reader access.
 

@@ -7,11 +7,19 @@ from psycopg_pool import AsyncConnectionPool
 
 from config import config
 from domain.models.ubwfris import IbRow, RhaRow
+from domain.ports.documents.content_processor import ContentProcessor
+from domain.ports.documents.document_content_source import DocumentContentSource
 from domain.ports.documents.document_metadata_source import DocumentRefreshSource
 from domain.ports.documents.document_store import (
+    CombinedDocumentRefreshStore,
     DocumentMetadataDeleter,
     DocumentRefreshStore,
 )
+from domain.ports.documents.document_vector_store import (
+    DocumentVectorStore,
+    IngestedDocumentStore,
+)
+from domain.ports.documents.document_vectorizer import DocumentVectorizer
 from domain.ports.documents.group_drive_source import GroupDriveSource
 from domain.ports.employees.employee_source import EmployeeSource
 from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeWriter
@@ -35,6 +43,12 @@ class ApplicationState(Protocol):
     group_drive_source: GroupDriveSource
     graph_client: GraphServiceClient
     postgres_pool: AsyncConnectionPool
+    document_content_source: DocumentContentSource
+    docling_content_processor: ContentProcessor
+    document_vectorizer: DocumentVectorizer
+    document_vector_store: DocumentVectorStore
+    ingested_document_store: IngestedDocumentStore
+    document_ingestion_store: CombinedDocumentRefreshStore
 
 
 def _state(request: Request) -> ApplicationState:

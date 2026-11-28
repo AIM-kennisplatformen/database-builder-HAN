@@ -48,6 +48,17 @@ def _anonymous_graph_client(
 
     monkeypatch.setattr(main, "graph_client", graph_client)
 
+    class FakeQdrantStore:
+        async def aclose(self) -> None:
+            return None
+
+    class FakeTypeDbStore:
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(main, "QdrantDocumentVectorStore", FakeQdrantStore)
+    monkeypatch.setattr(main, "TypeDbIngestedDocumentStore", FakeTypeDbStore)
+
 
 @pytest.fixture(scope="session")
 def postgres_conninfo(

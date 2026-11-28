@@ -75,6 +75,7 @@ class IngestionDriveSelector:
     paths: tuple[str, ...] = ()
     extensions: tuple[str, ...] = ()
     statuses: tuple[ProcessingStatus, ...] | None = None
+    depth: int = 1
 
 
 @dataclass(frozen=True)
@@ -103,8 +104,12 @@ def _normalize_selectors(
     for selector in selectors:
         if not selector.drive_id.strip():
             raise InvalidMetadataSelection("drive_id is required")
-        if selector.paths and any(
-            not path.replace("\\", "/").strip("/") for path in selector.paths
+        if selector.depth < 1:
+            raise InvalidMetadataSelection("selector depth must be at least 1")
+        if (
+            selector.paths
+            and selector.paths != ("",)
+            and any(not path.replace("\\", "/").strip("/") for path in selector.paths)
         ):
             raise InvalidMetadataSelection(
                 "paths must contain folder paths relative to the scan root"
@@ -132,6 +137,7 @@ def _normalize_selectors(
                 (rule.path,),
                 rule.extensions,
                 statuses,
+                selector.depth,
             )
             for rule in path_rules
         )
@@ -143,6 +149,7 @@ def _normalize_selectors(
                 selector.paths,
                 selector.extensions,
                 tuple(selector.statuses or ()),
+                selector.depth,
             ),
         )
     )
@@ -286,8 +293,10 @@ def _effective_statuses(
         if rule.drive_id == selector.drive_id
         and rule.statuses is not None
         and _matches_path(candidate.relative_path, rule)
+        and _matches_depth(candidate.relative_path, rule)
         and _matches_extension(candidate.name, rule)
         and _matches_path(candidate.relative_path, selector)
+        and _matches_depth(candidate.relative_path, selector)
         and _matches_extension(candidate.name, selector)
         and (len(rule.paths[0].split("/")) if rule.paths[0] else 0)
         <= (len(selector.paths[0].split("/")) if selector.paths[0] else 0)
@@ -311,9 +320,9 @@ def select_ingest_file(
     """Select a candidate by path, extension, and its current processing tags."""
     if not _candidate_drive_is_included(candidate, request):
         return None
-    if _needs_candidate_path(candidate, request) and candidate.relative_path is None:
+    if candidate.relative_path is None:
         raise InvalidMetadataSelection(
-            "candidate folder path is unavailable for path-scoped ingestion"
+            "candidate folder path is unavailable for depth-based ingestion"
         )
     statuses = derive_processing_statuses(candidate, request.processing_policy_version)
     include = tuple(
@@ -328,7 +337,7 @@ def select_ingest_file(
     )
     default_include = not include
     matching = _matching_ingest_rules(candidate, statuses, include, exclude)
-    if default_include:
+    if default_include and candidate.relative_path == "":
         matching.extend(_default_include_rule(statuses))
     reasons = _included_rule_reasons(matching)
     if reasons is None:
@@ -346,20 +355,28 @@ def select_ingest_file(
     )
 
 
+def is_ingest_file_excluded(
+    candidate: DocumentProcessingCandidate, request: DocumentIngestRequest
+) -> bool:
+    """Check matching exclusions independently for an explicit file include."""
+    if candidate.relative_path is None:
+        raise InvalidMetadataSelection(
+            "candidate folder path is unavailable for depth-based ingestion"
+        )
+    statuses = derive_processing_statuses(candidate, request.processing_policy_version)
+    exclude = tuple(
+        selector
+        for selector in request.exclude
+        if selector.drive_id == candidate.drive_id
+    )
+    return bool(_matching_ingest_rules(candidate, statuses, (), exclude))
+
+
 def _candidate_drive_is_included(
     candidate: DocumentProcessingCandidate, request: DocumentIngestRequest
 ) -> bool:
     return not request.include or any(
         selector.drive_id == candidate.drive_id for selector in request.include
-    )
-
-
-def _needs_candidate_path(
-    candidate: DocumentProcessingCandidate, request: DocumentIngestRequest
-) -> bool:
-    return any(
-        selector.drive_id == candidate.drive_id and any(selector.paths)
-        for selector in request.include + request.exclude
     )
 
 
@@ -374,8 +391,10 @@ def _matching_ingest_rules(
         (rule, False, exclude) for rule in exclude
     )
     for rule, included, side in directives:
-        if _matches_path(candidate.relative_path, rule) and _matches_extension(
-            candidate.name, rule
+        if (
+            _matches_path(candidate.relative_path, rule)
+            and _matches_extension(candidate.name, rule)
+            and _matches_depth(candidate.relative_path, rule)
         ):
             allowed = _effective_statuses(rule, side, candidate, include=included)
             if statuses & allowed:
@@ -416,6 +435,16 @@ def _included_rule_reasons(
     if any(not included for _, included, _ in most_specific):
         return None
     return tuple(sorted({reason for _, _, reason in most_specific}))
+
+
+def _matches_depth(path: str | None, selector: IngestionDriveSelector) -> bool:
+    if path is None:
+        return False
+    candidate_path = path.casefold().strip("/")
+    selected_path = selector.paths[0].casefold().strip("/") if selector.paths else ""
+    candidate_level = len(candidate_path.split("/")) if candidate_path else 0
+    selected_level = len(selected_path.split("/")) if selected_path else 0
+    return candidate_level - selected_level < selector.depth
 
 
 def _path_depth(selector: IngestionDriveSelector) -> int:

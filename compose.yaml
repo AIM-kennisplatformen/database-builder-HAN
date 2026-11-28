@@ -6,7 +6,7 @@ services:
       POSTGRES__USER: ${POSTGRES__USER}
       POSTGRES__PASSWORD: ${POSTGRES__PASSWORD}
     ports:
-      - "${POSTGRES__PORT}:5432"
+      - "${POSTGRES__PORT:-5432}:5432"
     volumes:
       - han_postgres_data:/var/lib/postgresql
     healthcheck:
@@ -16,5 +16,25 @@ services:
       retries: 10
     restart: unless-stopped
 
+  typedb:
+    image: typedb/typedb:3.15.0
+    ports:
+      - "${TYPEDB__PORT_RPC:-1729}:1729"
+      - "${TYPEDB__PORT_HTTP:-8000}:8000"
+    volumes:
+      - han_typedb_data:/var/lib/typedb/data
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.16.2
+    ports:
+      - "${QDRANT__PORT_HTTP:-6333}:6333"
+      - "${QDRANT__PORT_RPC:-6334}:6334"
+    volumes:
+      - han_qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
 volumes:
   han_postgres_data:
+  han_typedb_data:
+  han_qdrant_data:
