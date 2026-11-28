@@ -192,6 +192,10 @@ async def test_processor_keeps_each_table_row_whole_in_source_order(
         if "After the table" in chunk.markdown
     )
     assert before < first_row < second_row < after
+    assert not any(
+        "Before the table" in chunk.markdown and "After the table" in chunk.markdown
+        for chunk in processed.chunks
+    )
     tokenizer_download.assert_called_once_with("sentence-transformers/all-MiniLM-L6-v2")
 
 
@@ -216,6 +220,32 @@ async def test_non_xlsx_prose_uses_native_hybrid_chunker(
     assert len(processed.chunks) > 1
     assert all("Guide" in chunk.markdown for chunk in processed.chunks)
     assert all(chunk.token_count <= 8 for chunk in processed.chunks)
+    tokenizer_download.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_adjacent_docx_prose_items_share_a_chunk_budget(
+    monkeypatch: pytest.MonkeyPatch,
+    tokenizer_download: Mock,
+) -> None:
+    document = DoclingDocument(name="roadmap.docx")
+    document.add_heading("Inleiding", level=1)
+    document.add_text(label=DocItemLabel.TEXT, text="Een")
+    document.add_text(label=DocItemLabel.TEXT, text="roadmap,")
+    document.add_text(
+        label=DocItemLabel.TEXT,
+        text="opgesteld in samenwerking met IM en HAN ICT services.",
+    )
+    processor, _ = _processor(monkeypatch, document)
+
+    processed = await processor.process(SourceFile("roadmap.docx", b"docx"), 32)
+
+    prose_chunks = [chunk for chunk in processed.chunks if "Een" in chunk.markdown]
+    assert len(prose_chunks) == 1
+    assert "roadmap," in prose_chunks[0].markdown
+    assert "opgesteld in samenwerking" in prose_chunks[0].markdown
+    assert all(chunk.token_count <= 32 for chunk in processed.chunks)
+    assert all("Inleiding" in chunk.markdown for chunk in processed.chunks)
     tokenizer_download.assert_called_once()
 
 
@@ -380,7 +410,9 @@ async def test_markdown_literal_and_fenced_hashes_remain_prose() -> None:
     assert "#not heading" in prose
     assert "fenced text" in prose
     assert "After code." in prose
+    assert prose.index("#not heading") < prose.index("fenced text")
+    assert prose.index("fenced text") < prose.index("After code.")
     assert not any(
-        "fenced text" in chunk.markdown and "#not heading" in chunk.markdown
+        chunk.markdown.lstrip().startswith("# #not heading")
         for chunk in processed.chunks
     )

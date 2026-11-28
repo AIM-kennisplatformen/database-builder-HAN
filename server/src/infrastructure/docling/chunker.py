@@ -1,5 +1,6 @@
 """Use Docling chunkers for prose and individually isolated table rows."""
 
+from collections.abc import Iterator
 from functools import lru_cache
 from typing import cast
 
@@ -42,21 +43,51 @@ def chunk_sections(
     )
     hybrid_chunker = HybridChunker(
         tokenizer=tokenizer,
-        merge_peers=False,
-        always_emit_headings=True,
+        merge_peers=True,
+        always_emit_headings=False,
         serializer_provider=ChunkingSerializerProvider(),
     )
     chunks: list[PreparedChunk] = []
-    for section in sections:
-        if type(section) is TableSection:
-            chunks.extend(_chunk_table_rows(section, tokenizer))
-        elif type(section) is ProseSection and use_line_chunker:
-            chunks.extend(_chunk_xlsx_prose(section, line_chunker, tokenizer))
-        elif type(section) is ProseSection:
-            chunks.extend(_chunk_prose(section, hybrid_chunker, tokenizer))
+    for group in _section_groups(sections, use_line_chunker):
+        if isinstance(group, TableSection):
+            chunks.extend(_chunk_table_rows(group, tokenizer))
+        elif use_line_chunker:
+            chunks.extend(_chunk_xlsx_prose(group[0], line_chunker, tokenizer))
         else:
-            raise TypeError(f"Unsupported document section: {type(section).__name__}")
+            chunks.extend(_chunk_prose(group, hybrid_chunker, tokenizer))
     return tuple(chunks)
+
+
+def _section_groups(
+    sections: tuple[DocumentSection, ...], use_line_chunker: bool
+) -> Iterator[tuple[ProseSection, ...] | TableSection]:
+    prose_group: list[ProseSection] = []
+    for section in sections:
+        group_boundary = (
+            isinstance(section, TableSection)
+            or use_line_chunker
+            or (bool(prose_group) and not _same_prose_group(prose_group[-1], section))
+        )
+        if group_boundary and prose_group:
+            yield tuple(prose_group)
+            prose_group.clear()
+        if isinstance(section, TableSection):
+            yield section
+        elif use_line_chunker:
+            yield (section,)
+        else:
+            prose_group.append(section)
+    if prose_group:
+        yield tuple(prose_group)
+
+
+def _same_prose_group(left: ProseSection, right: ProseSection) -> bool:
+    return (
+        left.filename == right.filename
+        and left.headings == right.headings
+        and left.page_number == right.page_number
+        and left.sheet_name == right.sheet_name
+    )
 
 
 def _chunk_table_rows(
@@ -82,13 +113,17 @@ def _chunk_table_rows(
 
 
 def _chunk_prose(
-    section: ProseSection,
+    sections: tuple[ProseSection, ...],
     chunker: HybridChunker,
     tokenizer: HuggingFaceTokenizer,
 ) -> list[PreparedChunk]:
-    if not section.markdown.strip():
+    nonempty_sections = tuple(
+        section for section in sections if section.markdown.strip()
+    )
+    if not nonempty_sections:
         return []
-    document = _prose_document(section)
+    first_section = nonempty_sections[0]
+    document = _prose_document(nonempty_sections)
     chunks: list[PreparedChunk] = []
     for chunk in chunker.chunk(document):
         markdown = chunker.contextualize(chunk)
@@ -96,9 +131,9 @@ def _chunk_prose(
             PreparedChunk(
                 markdown=markdown,
                 token_count=tokenizer.count_tokens(markdown),
-                filename=section.filename,
-                page_number=section.page_number,
-                sheet_name=section.sheet_name,
+                filename=first_section.filename,
+                page_number=first_section.page_number,
+                sheet_name=first_section.sheet_name,
             )
         )
     return chunks
@@ -134,11 +169,13 @@ def _chunk_xlsx_prose(
     ]
 
 
-def _prose_document(section: ProseSection) -> DoclingDocument:
-    document = DoclingDocument(name=section.filename)
-    for level, heading in enumerate(section.headings, start=1):
+def _prose_document(sections: tuple[ProseSection, ...]) -> DoclingDocument:
+    first_section = sections[0]
+    document = DoclingDocument(name=first_section.filename)
+    for level, heading in enumerate(first_section.headings, start=1):
         _ = document.add_heading(text=heading, level=level)
-    _ = document.add_text(label=DocItemLabel.TEXT, text=section.markdown.strip())
+    for section in sections:
+        _ = document.add_text(label=DocItemLabel.TEXT, text=section.markdown.strip())
     return document
 
 
