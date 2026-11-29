@@ -214,6 +214,3 @@ __marimo__/
 
 # SonarQube
 .scannerwork
-
-# Type stubs for python
-server/typings
