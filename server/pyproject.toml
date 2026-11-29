@@ -24,6 +24,7 @@ dependencies = [
     "docling>=2.59.0",
     "transformers>=5,<6",
     "typedb-driver>=3.12,<4",
+    "qdrant-client>=1.16,<2",
 ]
 
 [tool.uv]
@@ -43,7 +44,6 @@ addopts = "--record-mode=none --import-mode=importlib"
 include = ["src", "tests"]
 venvPath = "."
 venv = ".venv"
-allowedUntypedLibraries = ["msal", "msgraph"]
 
 executionEnvironments = [
   { root = "tests", extraPaths = ["src", "tests"], reportAny = false, reportExplicitAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },

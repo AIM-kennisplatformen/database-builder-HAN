@@ -5,6 +5,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from qdrant_client import AsyncQdrantClient
 
 from config import config
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
@@ -44,6 +45,7 @@ from domain.use_cases.metadata_refresh import (
     MetadataGroupIngestStarted,
     MetadataRefreshRunResult,
 )
+from infrastructure.qdrant.base import QdrantBase
 from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
 
 
@@ -1336,7 +1338,6 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
         mocks,
     ) = _dependencies()
     monkeypatch.setattr(config.openai, "embedding_dimension", 2)
-    monkeypatch.setattr(config.qdrant, "api_key", "private-qdrant-key")
     candidate = _candidate("drive-1", "item-qdrant", "large.docx", "General")
     _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
     chunks = tuple(
@@ -1358,12 +1359,13 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
         )
 
     _async_method(mocks[5].vectorize).side_effect = vectorize
-    qdrant_store = QdrantDocumentVectorStore()
-    qdrant_client = AsyncMock(spec=httpx.AsyncClient)
-    qdrant_client.get.return_value = Mock(status_code=200)
-    qdrant_client.put.side_effect = [Mock(status_code=200), httpx.WriteTimeout("")]
-    qdrant_client.post.return_value = Mock(status_code=404)
-    monkeypatch.setattr(qdrant_store, "_client", qdrant_client)
+    qdrant_base = Mock(spec=QdrantBase)
+    qdrant_base.collection = config.qdrant.collection
+    qdrant_client = AsyncMock(spec=AsyncQdrantClient)
+    qdrant_base.client = qdrant_client
+    qdrant_client.upsert.side_effect = [None, httpx.WriteTimeout("")]
+    qdrant_client.delete.return_value = None
+    qdrant_store = QdrantDocumentVectorStore(qdrant_base)
 
     events = [
         event
@@ -1407,8 +1409,8 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
     }
     assert "sensitive-text" not in str(operation_call.kwargs["vector_store"])
     assert "private-qdrant-key" not in str(operation_call.kwargs["vector_store"])
-    assert qdrant_client.put.await_count == 2
-    assert qdrant_client.post.await_count == 1
+    assert qdrant_client.upsert.await_count == 2
+    assert qdrant_client.delete.await_count == 1
     _async_method(mocks[7].mark_ingested).assert_not_awaited()
 
 

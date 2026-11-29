@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from azure.identity import InteractiveBrowserCredential
 from fastapi.applications import FastAPI
@@ -30,7 +30,9 @@ from infrastructure.msgraph.group_drive_source import GroupDriveSourceMsGraph
 from infrastructure.postgres.document_store import DocumentStorePostgres
 from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
 from infrastructure.postgres.ubwfris_writer import interrupt_ubwfris_snapshots
+from infrastructure.qdrant.base import QdrantBase
 from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
+from infrastructure.typedb.base import TypeDbBase
 from infrastructure.typedb.ingested_document_store import (
     TypeDbIngestedDocumentStore,
 )
@@ -69,11 +71,7 @@ async def lifespan(app: FastAPI):
             open=False,
         )
 
-        document_content_source = None
-        document_vectorizer = None
-        document_vector_store = None
-        ingested_document_store = None
-        try:
+        async with AsyncExitStack() as cleanup:
             app.state.employee_source = EmployeeSourceMsGraph(
                 client, config.graph.employee_group.id
             )
@@ -81,39 +79,27 @@ async def lifespan(app: FastAPI):
                 client
             )
             document_content_source = DocumentContentSourceMsGraph(client)
+            _ = cleanup.push_async_callback(document_content_source.aclose)
             app.state.document_content_source = document_content_source
             app.state.docling_content_processor = DoclingContentProcessor()
             document_vectorizer = NebiusDocumentVectorizer()
+            _ = cleanup.push_async_callback(document_vectorizer.aclose)
             app.state.document_vectorizer = document_vectorizer
-            document_vector_store = QdrantDocumentVectorStore()
-            app.state.document_vector_store = document_vector_store
-            ingested_document_store = TypeDbIngestedDocumentStore()
-            app.state.ingested_document_store = ingested_document_store
+            qdrant_base = QdrantBase()
+            _ = cleanup.push_async_callback(qdrant_base.aclose)
+            app.state.document_vector_store = QdrantDocumentVectorStore(qdrant_base)
+            typedb_base = TypeDbBase()
+            _ = cleanup.callback(typedb_base.close)
+            app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
             app.state.group_drive_source = GroupDriveSourceMsGraph(client)
             app.state.graph_client = client
             app.state.document_ingestion_store = DocumentStorePostgres(pool)
-            async with pool:
-                app.state.postgres_pool = pool
-                await DocumentStorePostgres(pool).interrupt_metadata_runs()
-                await DocumentStorePostgres(pool).interrupt_document_ingestions()
-                await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
-                await interrupt_ubwfris_snapshots(pool)
-                yield
-        finally:
-            try:
-                if document_content_source is not None:
-                    await document_content_source.aclose()
-            finally:
-                try:
-                    if document_vectorizer is not None:
-                        await document_vectorizer.aclose()
-                finally:
-                    try:
-                        if document_vector_store is not None:
-                            await document_vector_store.aclose()
-                    finally:
-                        if ingested_document_store is not None:
-                            ingested_document_store.close()
+            app.state.postgres_pool = await cleanup.enter_async_context(pool)
+            await DocumentStorePostgres(pool).interrupt_metadata_runs()
+            await DocumentStorePostgres(pool).interrupt_document_ingestions()
+            await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
+            await interrupt_ubwfris_snapshots(pool)
+            yield
 
 
 app = FastAPI(title="HAN API", version="1.0.0", lifespan=lifespan)

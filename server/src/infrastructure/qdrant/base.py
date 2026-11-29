@@ -1,0 +1,48 @@
+"""Shared Qdrant clients and collection setup."""
+
+from qdrant_client import AsyncQdrantClient, QdrantClient, models
+
+from config import config
+
+
+class QdrantBase:
+    """Own the configured sync setup client and async runtime client."""
+
+    def __init__(self) -> None:
+        settings = config.qdrant
+        self.collection: str = settings.collection
+        self._setup_client: QdrantClient = QdrantClient(
+            host=settings.host,
+            port=settings.port_http,
+            api_key=settings.api_key,
+            timeout=30,
+        )
+        try:
+            if not self._setup_client.collection_exists(self.collection):
+                _ = self._setup_client.create_collection(
+                    collection_name=self.collection,
+                    vectors_config=models.VectorParams(
+                        size=config.openai.embedding_dimension,
+                        distance=models.Distance.COSINE,
+                    ),
+                )
+        except BaseException:
+            self._setup_client.close()
+            raise
+        try:
+            self.client: AsyncQdrantClient = AsyncQdrantClient(
+                host=settings.host,
+                port=settings.port_http,
+                api_key=settings.api_key,
+                timeout=30,
+            )
+        except BaseException:
+            self._setup_client.close()
+            raise
+
+    async def aclose(self) -> None:
+        """Close the async client used for runtime requests."""
+        try:
+            await self.client.close()
+        finally:
+            self._setup_client.close()

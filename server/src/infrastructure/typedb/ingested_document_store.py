@@ -1,40 +1,13 @@
 """TypeDB adapter for active ingested document identity and generation."""
 
 import json
-from collections.abc import Mapping, Sequence
-from typing import Protocol, cast, override
+from typing import override
 
-from typedb.driver import (  # pyright: ignore[reportMissingTypeStubs]
-    Credentials,
-    Driver,
-    DriverOptions,
-    DriverTlsConfig,
-    TransactionType,
-    TypeDB,
-)
+from typedb.driver import TransactionType
 
-from config import config
 from domain.models.documents.content_preparation import IngestedDocument
 from domain.ports.documents.document_vector_store import IngestedDocumentStore
-
-
-class _TypeDbQuery(Protocol):
-    def resolve(self) -> object: ...
-
-
-class _TypeDbTransaction(Protocol):
-    def query(
-        self, query: str, *, given_rows: Sequence[Mapping[str, str]] | None = None
-    ) -> _TypeDbQuery: ...
-
-    def commit(self) -> None: ...
-
-
-class _TypeDbTransactionContext(Protocol):
-    def __enter__(self) -> _TypeDbTransaction: ...
-
-    def __exit__(self, exc_type: object, exc: object, traceback: object) -> object: ...
-
+from infrastructure.typedb.base import TypeDbBase
 
 _SCHEMA = """
 define
@@ -55,61 +28,25 @@ entity source-file-ingestion,
 class TypeDbIngestedDocumentStore(IngestedDocumentStore):
     """Create/update TypeDB document identity after a Qdrant generation is ready."""
 
-    def __init__(self) -> None:
-        settings = config.typedb
-        if not settings.username or not settings.password:
-            raise RuntimeError(
-                "TypeDB username and password settings are required; set "
-                + "TYPEDB__USERNAME and TYPEDB__PASSWORD"
-            )
-        tls = (
-            DriverTlsConfig.enabled_with_native_root_ca()
-            if settings.tls_enabled
-            else DriverTlsConfig.disabled()
-        )
-        driver = TypeDB.driver(
-            f"{settings.host}:{settings.port_rpc}",
-            Credentials(settings.username, settings.password),
-            DriverOptions(tls),
-        )
-        self._driver: Driver = driver
-        try:
-            database = settings.database
-            if not driver.databases.contains(database):
-                driver.databases.create(database)
-            transaction_context = cast(
-                _TypeDbTransactionContext,
-                cast(object, driver.transaction(database, TransactionType.SCHEMA)),
-            )
-            with transaction_context as transaction:
-                _ = transaction.query(_SCHEMA).resolve()
-                transaction.commit()
-        except Exception:
-            driver.close()
-            raise
+    def __init__(self, base: TypeDbBase) -> None:
+        self._base: TypeDbBase = base
+        with self._base.transaction(TransactionType.SCHEMA) as transaction:
+            _ = transaction.query(_SCHEMA).resolve()
+            transaction.commit()
 
     @override
     async def mark_ingested(self, document: IngestedDocument) -> None:
-        driver = self._driver
         identity = json.dumps(
             [document.drive_id, document.item_id],
             ensure_ascii=False,
             separators=(",", ":"),
         )
-        identity_rows = [{"identity": identity}]
-        transaction_context = cast(
-            _TypeDbTransactionContext,
-            cast(
-                object,
-                driver.transaction(config.typedb.database, TransactionType.WRITE),
-            ),
-        )
-        with transaction_context as transaction:
+        with self._base.transaction(TransactionType.WRITE) as transaction:
             _ = transaction.query(
                 """given $identity: string;
                 put $document isa source-file-ingestion,
                   has source-file-identity == $identity;""",
-                given_rows=identity_rows,
+                given_rows=[{"identity": identity}],
             ).resolve()
             _ = transaction.query(
                 """given
@@ -135,7 +72,3 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
                 ],
             ).resolve()
             transaction.commit()
-
-    @override
-    def close(self) -> None:
-        self._driver.close()
