@@ -19,17 +19,11 @@ from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_rout
 from config import config
 from infrastructure.docling.processor import DoclingContentProcessor
 from infrastructure.embeddings.nebius import NebiusDocumentVectorizer
-from infrastructure.msgraph.document_content_source import (
-    DocumentContentSourceMsGraph,
-)
-from infrastructure.msgraph.document_metadata.source import (
-    DocumentMetadataSourceSharePoint,
-)
+from infrastructure.msgraph.document_source import DocumentSourceMsGraph
 from infrastructure.msgraph.employee_source import (
     EmployeeSourceMsGraph,
 )
-from infrastructure.msgraph.group_drive_source import GroupDriveSourceMsGraph
-from infrastructure.postgres.document_store import DocumentStorePostgres
+from infrastructure.postgres.document_writer import DocumentWriterPostgres
 from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
 from infrastructure.postgres.ubwfris_writer import interrupt_ubwfris_snapshots
 from infrastructure.qdrant.base import QdrantBase
@@ -77,12 +71,9 @@ async def lifespan(app: FastAPI):
             app.state.employee_source = EmployeeSourceMsGraph(
                 client, config.graph.employee_group.id
             )
-            app.state.document_metadata_source = DocumentMetadataSourceSharePoint(
-                client
-            )
-            document_content_source = DocumentContentSourceMsGraph(client)
-            _ = cleanup.push_async_callback(document_content_source.aclose)
-            app.state.document_content_source = document_content_source
+            document_source = DocumentSourceMsGraph(client)
+            _ = cleanup.push_async_callback(document_source.aclose)
+            app.state.document_source = document_source
             app.state.docling_content_processor = DoclingContentProcessor()
             openai_client = AsyncOpenAI(
                 api_key=config.openai.api_key or "missing-openai-api-key",
@@ -104,12 +95,10 @@ async def lifespan(app: FastAPI):
             typedb_base = TypeDbBase()
             _ = cleanup.callback(typedb_base.close)
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
-            app.state.group_drive_source = GroupDriveSourceMsGraph(client)
             app.state.graph_client = client
-            app.state.document_ingestion_store = DocumentStorePostgres(pool)
+            app.state.document_ingestion_store = DocumentWriterPostgres(pool)
             app.state.postgres_pool = await cleanup.enter_async_context(pool)
-            await DocumentStorePostgres(pool).interrupt_metadata_runs()
-            await DocumentStorePostgres(pool).interrupt_document_ingestions()
+            await DocumentWriterPostgres(pool).interrupt_ingestions()
             await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
             await interrupt_ubwfris_snapshots(pool)
             yield

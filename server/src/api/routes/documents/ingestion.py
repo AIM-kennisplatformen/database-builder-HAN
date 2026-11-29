@@ -4,21 +4,23 @@ from collections.abc import AsyncGenerator
 from typing import Annotated, ClassVar
 
 import anyio
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.errors import log_api_failure
 from api.progress import ProgressEventLimiter
 from api.routes.documents.error_mapping import MetadataErrorMapper
-from api.routes.documents.metadata import (
-    DriveMetadataSelectorBody,
-)
 from api.stream import StreamEvent, StreamEventKind, StreamLifecycle
 from config import config
 from dependencies import (
-    ApplicationState,
     get_current_graph_user_id,
+    get_document_content_processor,
+    get_document_ingestion_store,
+    get_document_source,
+    get_document_vector_store,
+    get_document_vectorizer,
+    get_ingested_document_store,
 )
 from domain.models.documents.content_preparation import (
     DocumentIngestionCompleted,
@@ -31,12 +33,25 @@ from domain.models.documents.document_ingestion import (
     DocumentIngestRequest,
     IngestionDriveSelector,
 )
-from domain.use_cases.document_ingestion import ingest_group_documents
+from domain.ports.documents.content_processor import ContentProcessor
+from domain.ports.documents.document_source import DocumentSource
+from domain.ports.documents.document_vector_store import (
+    DocumentVectorStore,
+    IngestedDocumentStore,
+)
+from domain.ports.documents.document_vectorizer import DocumentVectorizer
+from domain.ports.documents.document_writer import DocumentWriter
+from domain.use_cases.document_ingestion import ingest_documents
 
 router = APIRouter()
 
 
-class DocumentIngestionDriveSelectorBody(DriveMetadataSelectorBody):
+class DocumentIngestionDriveSelectorBody(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+
+    drive_id: str = Field(min_length=1)
+    paths: list[str] = Field(default_factory=list)
+    extensions: list[str] = Field(default_factory=list)
     depth: int = Field(default=1, ge=1)
 
 
@@ -149,10 +164,16 @@ def _event(event: object) -> StreamEvent:
 async def ingest_group_documents_endpoint(
     group_id: str,
     request: DocumentIngestRequestBody,
-    http_request: Request,
     user_id: Annotated[str, Depends(get_current_graph_user_id)],
+    source: Annotated[DocumentSource, Depends(get_document_source)],
+    store: Annotated[DocumentWriter, Depends(get_document_ingestion_store)],
+    processor: Annotated[ContentProcessor, Depends(get_document_content_processor)],
+    vectorizer: Annotated[DocumentVectorizer, Depends(get_document_vectorizer)],
+    vector_store: Annotated[DocumentVectorStore, Depends(get_document_vector_store)],
+    ingested_store: Annotated[
+        IngestedDocumentStore, Depends(get_ingested_document_store)
+    ],
 ) -> AsyncGenerator[ServerSentEvent]:
-    state: ApplicationState = http_request.app.state  # pyright: ignore[reportAny]
     selection = DocumentIngestRequest(
         group_id,
         "content-v2",
@@ -186,17 +207,15 @@ async def ingest_group_documents_endpoint(
     lifecycle = StreamLifecycle(
         ProgressEventLimiter(config.stream_progress_interval_seconds), missing_outcome
     )
-    events = ingest_group_documents(
+    events = ingest_documents(
         user_id,
         selection,
-        state.group_drive_source,
-        state.document_metadata_source,
-        state.document_ingestion_store,
-        state.document_content_source,
-        state.docling_content_processor,
-        state.document_vectorizer,
-        state.document_vector_store,
-        state.ingested_document_store,
+        source,
+        store,
+        processor,
+        vectorizer,
+        vector_store,
+        ingested_store,
         max_tokens=config.ingestion.max_tokens,
     )
     try:

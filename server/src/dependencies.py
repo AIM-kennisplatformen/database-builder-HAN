@@ -8,18 +8,13 @@ from psycopg_pool import AsyncConnectionPool
 from config import config
 from domain.models.ubwfris import IbRow, RhaRow
 from domain.ports.documents.content_processor import ContentProcessor
-from domain.ports.documents.document_content_source import DocumentContentSource
-from domain.ports.documents.document_metadata_source import DocumentRefreshSource
-from domain.ports.documents.document_store import (
-    CombinedDocumentRefreshStore,
-    DocumentMetadataDeleter,
-    DocumentRefreshStore,
-)
+from domain.ports.documents.document_source import DocumentSource
 from domain.ports.documents.document_vector_store import (
     DocumentVectorStore,
     IngestedDocumentStore,
 )
 from domain.ports.documents.document_vectorizer import DocumentVectorizer
+from domain.ports.documents.document_writer import DocumentWriter
 from domain.ports.documents.group_drive_source import GroupDriveSource
 from domain.ports.employees.employee_source import EmployeeSource
 from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeWriter
@@ -28,7 +23,6 @@ from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
 from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from infrastructure.excel.ubwfris.ib_parser import UbwfrisIbExcelParser
 from infrastructure.excel.ubwfris.rha_parser import UbwfrisRhaExcelParser
-from infrastructure.postgres.document_store import DocumentStorePostgres
 from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
 from infrastructure.postgres.operation_run_store import OperationRunReaderPostgres
 from infrastructure.postgres.ubwfris_writer import (
@@ -39,16 +33,14 @@ from infrastructure.postgres.ubwfris_writer import (
 
 class ApplicationState(Protocol):
     employee_source: EmployeeSource
-    document_metadata_source: DocumentRefreshSource
-    group_drive_source: GroupDriveSource
     graph_client: GraphServiceClient
     postgres_pool: AsyncConnectionPool
-    document_content_source: DocumentContentSource
+    document_source: DocumentSource
     docling_content_processor: ContentProcessor
     document_vectorizer: DocumentVectorizer
     document_vector_store: DocumentVectorStore
     ingested_document_store: IngestedDocumentStore
-    document_ingestion_store: CombinedDocumentRefreshStore
+    document_ingestion_store: DocumentWriter
 
 
 def _state(request: Request) -> ApplicationState:
@@ -113,24 +105,32 @@ def get_ubwfris_rha_deleter(
     return RhaWriterPostgres(pool)
 
 
-def get_document_metadata_source(request: Request) -> DocumentRefreshSource:
-    return _state(request).document_metadata_source
+def get_document_source(request: Request) -> DocumentSource:
+    return _state(request).document_source
 
 
-def get_document_store(
-    pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-) -> DocumentRefreshStore:
-    return DocumentStorePostgres(pool)
+def get_document_ingestion_store(request: Request) -> DocumentWriter:
+    return _state(request).document_ingestion_store
 
 
-def get_document_metadata_deleter(
-    pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-) -> DocumentMetadataDeleter:
-    return DocumentStorePostgres(pool)
+def get_document_content_processor(request: Request) -> ContentProcessor:
+    return _state(request).docling_content_processor
+
+
+def get_document_vectorizer(request: Request) -> DocumentVectorizer:
+    return _state(request).document_vectorizer
+
+
+def get_document_vector_store(request: Request) -> DocumentVectorStore:
+    return _state(request).document_vector_store
+
+
+def get_ingested_document_store(request: Request) -> IngestedDocumentStore:
+    return _state(request).ingested_document_store
 
 
 def get_group_drive_source(request: Request) -> GroupDriveSource:
-    return _state(request).group_drive_source
+    return _state(request).document_source
 
 
 def get_graph_client(request: Request) -> GraphServiceClient:
@@ -153,11 +153,6 @@ async def get_current_graph_user_id(
 
 def require_employee_delete_enabled() -> None:
     if not config.delete_endpoints.employee:
-        raise HTTPException(status_code=404)
-
-
-def require_metadata_delete_enabled() -> None:
-    if not config.delete_endpoints.metadata:
         raise HTTPException(status_code=404)
 
 

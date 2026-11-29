@@ -66,6 +66,16 @@ class IngestedDocument:
     title: str
     generation_id: str
     chunks: tuple[EmbeddedChunk, ...]
+    content_version: str | None = None
+    processing_policy_version: str | None = None
+
+
+@dataclass(frozen=True)
+class PublishedDocumentGeneration:
+    generation_id: str
+    content_version: str | None
+    processing_policy_version: str
+    chunk_count: int
 
 
 @dataclass(frozen=True)

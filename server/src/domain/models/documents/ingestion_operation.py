@@ -1,4 +1,4 @@
-"""Operation records for metadata refreshes."""
+"""Operation records for document ingestion discovery."""
 
 from dataclasses import dataclass
 from typing import ClassVar, Literal
@@ -7,7 +7,7 @@ from domain.models.base import PersistedRecord
 
 
 @dataclass(frozen=True)
-class MetadataRefreshSummary(PersistedRecord):
+class DocumentDiscoverySummary(PersistedRecord):
     omit_none_fields: ClassVar[frozenset[str]] = frozenset(
         {
             "skipped_drive_ids",
@@ -28,7 +28,7 @@ class MetadataRefreshSummary(PersistedRecord):
 
 
 @dataclass(frozen=True)
-class MetadataGroupDomainIds(PersistedRecord):
+class DocumentIngestionDomainIds(PersistedRecord):
     group_id: str
     drive_run_ids: tuple[str, ...] = ()
 

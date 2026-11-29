@@ -1,7 +1,6 @@
-"""Failures raised while selecting documents for ingestion."""
+"""Failures raised while processing documents for ingestion."""
 
-from domain.exceptions.error import OperationFailure
-from domain.models.documents.document_ingestion import DocumentIngestionFailureSummary
+from collections.abc import Mapping
 
 
 class EmbeddingRequestFailure(Exception):
@@ -45,9 +44,28 @@ class QdrantUploadFailure(Exception):
         super().__init__(f"Qdrant point upload failed ({type(cause).__name__})")
 
 
-class DocumentCandidateSelectionFailure(OperationFailure):
-    def __init__(self) -> None:
-        super().__init__(
-            "document_ingest.selection_failed",
-            DocumentIngestionFailureSummary("document_ingest.selection"),
-        )
+class DocumentStageFailure(Exception):
+    """Keep the failing per-document stage with the original cause."""
+
+    def __init__(
+        self,
+        stage: str,
+        cause: Exception,
+        *,
+        vectorization: Mapping[str, object] | None = None,
+        vector_store: Mapping[str, object] | None = None,
+    ) -> None:
+        super().__init__(str(cause).strip() or type(cause).__name__)
+        self.stage: str = stage
+        self.cause: Exception = cause
+        self.vectorization: Mapping[str, object] | None = vectorization
+        self.vector_store: Mapping[str, object] | None = vector_store
+
+
+class DocumentDiscoveryFailure(Exception):
+    """Retain the drive responsible for a document discovery failure."""
+
+    def __init__(self, drive_id: str, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.drive_id: str = drive_id
+        self.cause: Exception = cause

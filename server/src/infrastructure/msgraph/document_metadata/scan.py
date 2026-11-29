@@ -90,6 +90,14 @@ def _parse_delta_response(
     return GraphDeltaPage.model_validate_json(response.content)
 
 
+def _requires_baseline(state: ScanState) -> bool:
+    return (
+        state.cursor is None
+        or state.path_scoped
+        or (state.capture_paths and state.root_item_id != "root")
+    )
+
+
 async def read_delta(state: ScanState, baseline_url: str) -> _DeltaSnapshot:
     """Read all pages for a baseline or incremental delta scan.
 
@@ -106,7 +114,7 @@ async def read_delta(state: ScanState, baseline_url: str) -> _DeltaSnapshot:
         MetadataSourceError: If Graph rejects the request and cannot be recovered by
             restarting from the baseline.
     """
-    baseline = state.cursor is None or state.path_scoped or state.capture_paths
+    baseline = _requires_baseline(state)
     snapshot = _DeltaSnapshot(baseline=baseline)
     next_url = baseline_url if baseline else state.cursor
     seen_urls: set[str] = set()
@@ -131,7 +139,11 @@ async def read_delta(state: ScanState, baseline_url: str) -> _DeltaSnapshot:
         if response is None:
             raise ValueError("Graph returned no drive item page")
         page = _parse_delta_response(response, snapshot)
-        if page is None:
+        if page is None or (
+            state.capture_paths and not snapshot.baseline and page.value
+        ):
+            # A delta does not contain unchanged folder ancestry. Rebuild paths
+            # from a baseline whenever any item changed, including tombstones.
             snapshot = _DeltaSnapshot(baseline=True)
             next_url = baseline_url
             seen_urls.clear()
@@ -209,7 +221,7 @@ def _selected_by_rules(
     ):
         for rule in rules:
             rule_id = state.rule_resolve_folder_ids.get(rule.path, state.root_id)
-            if rule_id is not None and rule_id not in ancestors:
+            if rule.path and rule_id is not None and rule_id not in ancestors:
                 continue
             if rule.extensions and extension not in rule.extensions:
                 continue

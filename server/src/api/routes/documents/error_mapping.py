@@ -1,6 +1,7 @@
 """Public error mappings shared by document metadata endpoints."""
 
 from api.errors import PublicError, build_internal_error
+from domain.exceptions.document_ingest_errors import DocumentDiscoveryFailure
 from domain.exceptions.metadata_ingest_errors import (
     InvalidMetadataSelection,
     MetadataRunAlreadyActive,
@@ -9,13 +10,12 @@ from domain.exceptions.metadata_ingest_errors import (
     MetadataStoreUnavailable,
 )
 from domain.use_cases.group_drive_discovery import GroupDriveNotAccessible
-from domain.use_cases.metadata_refresh import MetadataDriveIngestFailure
 
 
 class MetadataErrorMapper:
     @staticmethod
     def describe(exc: Exception) -> PublicError:
-        if isinstance(exc, MetadataDriveIngestFailure):
+        if isinstance(exc, DocumentDiscoveryFailure):
             exc = exc.cause
         if isinstance(exc, MetadataSourceError):
             if exc.status_code in (403, 404):

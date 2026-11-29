@@ -12,11 +12,7 @@ from vcr.cassette import Cassette
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.group_drive_source import GroupDriveLocation, UserGroup
-from infrastructure.msgraph.document_content_source import DocumentContentSourceMsGraph
-from infrastructure.msgraph.document_metadata.source import (
-    DocumentMetadataSourceSharePoint,
-)
-from infrastructure.msgraph.group_drive_source import GroupDriveSourceMsGraph
+from infrastructure.msgraph.document_source import DocumentSourceMsGraph
 
 
 @pytest.fixture
@@ -47,16 +43,25 @@ async def graph_client(
         yield GraphServiceClient(request_adapter=adapter)
 
 
+@pytest.fixture
+async def document_source(
+    graph_client: GraphServiceClient,
+) -> AsyncIterator[DocumentSourceMsGraph]:
+    source = DocumentSourceMsGraph(graph_client)
+    try:
+        yield source
+    finally:
+        await source.aclose()
+
+
 @pytest.mark.anyio
 @pytest.mark.vcr("document_group_membership.yaml")
 async def test_group_source_maps_user_membership(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = GroupDriveSourceMsGraph(graph_client)
-
-    groups = [group async for group in source.stream_user_groups("user-1")]
+    groups = [group async for group in document_source.stream_user_groups("user-1")]
 
     assert groups == [UserGroup("group-1", "Redacted Research Group")]
     assert [request.url.path for request in graph_requests] == [
@@ -68,14 +73,12 @@ async def test_group_source_maps_user_membership(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_group_membership_forbidden.yaml")
 async def test_group_source_propagates_graph_access_error(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = GroupDriveSourceMsGraph(graph_client)
-
     with pytest.raises(MetadataSourceError) as error:
-        _ = [group async for group in source.stream_user_groups("user-1")]
+        _ = [group async for group in document_source.stream_user_groups("user-1")]
 
     assert error.value.status_code == 403
     assert [request.url.path for request in graph_requests] == [
@@ -87,14 +90,13 @@ async def test_group_source_propagates_graph_access_error(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_group_drive_locations.yaml")
 async def test_group_source_discovers_scannable_sharepoint_drive(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = GroupDriveSourceMsGraph(graph_client)
-
     locations = [
-        location async for location in source.stream_group_drive_locations("group-1")
+        location
+        async for location in document_source.stream_group_drive_locations("group-1")
     ]
 
     assert locations == [GroupDriveLocation("drive-1", name="Research Documents")]
@@ -109,13 +111,13 @@ async def test_group_source_discovers_scannable_sharepoint_drive(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_metadata_baseline.yaml")
 async def test_metadata_source_maps_baseline_files_and_delta_cursor(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = DocumentMetadataSourceSharePoint(graph_client)
-
-    scan = await source.scan_metadata("drive-1", MetadataSelection((), ()))
+    scan = await document_source.scan_metadata(
+        "drive-1", MetadataSelection((), ()), "root", None
+    )
 
     assert scan.baseline is True
     assert scan.delta_link == (
@@ -141,14 +143,14 @@ async def test_metadata_source_maps_baseline_files_and_delta_cursor(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_metadata_forbidden.yaml")
 async def test_metadata_source_propagates_delta_error(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = DocumentMetadataSourceSharePoint(graph_client)
-
     with pytest.raises(MetadataSourceError) as error:
-        await source.scan_metadata("drive-1", MetadataSelection((), ()))
+        await document_source.scan_metadata(
+            "drive-1", MetadataSelection((), ()), "root", None
+        )
 
     assert error.value.status_code == 403
     assert [request.url.path for request in graph_requests] == [
@@ -160,16 +162,11 @@ async def test_metadata_source_propagates_delta_error(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_content_redirect.yaml")
 async def test_content_source_follows_graph_download_redirect(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = DocumentContentSourceMsGraph(graph_client)
-
-    try:
-        file = await source.download("user-1", "drive-1", "item-1", "report.docx")
-    finally:
-        await source.aclose()
+    file = await document_source.download("user-1", "drive-1", "item-1", "report.docx")
 
     assert file.filename == "report.docx"
     assert file.content == b"redacted document bytes"
@@ -185,20 +182,40 @@ async def test_content_source_follows_graph_download_redirect(
 @pytest.mark.anyio
 @pytest.mark.vcr("document_content_forbidden.yaml")
 async def test_content_source_propagates_graph_download_error(
-    graph_client: GraphServiceClient,
+    document_source: DocumentSourceMsGraph,
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
-    source = DocumentContentSourceMsGraph(graph_client)
-
-    try:
-        with pytest.raises(MetadataSourceError) as error:
-            await source.download("user-1", "drive-1", "item-1", "report.docx")
-    finally:
-        await source.aclose()
+    with pytest.raises(MetadataSourceError) as error:
+        await document_source.download("user-1", "drive-1", "item-1", "report.docx")
 
     assert error.value.status_code == 403
     assert [request.url.path for request in graph_requests] == [
         "/v1.0/drives/drive-1/items/item-1/content"
+    ]
+    assert vcr.all_played
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_metadata_empty_delta.yaml")
+async def test_path_capture_reuses_empty_root_delta_cursor(
+    document_source: DocumentSourceMsGraph,
+    graph_requests: list[httpx.Request],
+    vcr: Cassette,
+) -> None:
+    scan = await document_source.scan_metadata(
+        "drive-1",
+        MetadataSelection((), ()),
+        "root",
+        "https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=previous-cursor",
+        capture_relative_paths=True,
+    )
+    assert scan.baseline is False
+    assert scan.documents == ()
+    assert scan.deleted_item_ids == ()
+    assert scan.delta_link.endswith("?$deltatoken=next-cursor")
+    assert [request.url.path for request in graph_requests] == [
+        "/v1.0/drives/drive-1/root",
+        "/v1.0/drives/drive-1/root/delta",
     ]
     assert vcr.all_played

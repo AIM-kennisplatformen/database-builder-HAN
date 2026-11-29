@@ -1,4 +1,3 @@
-from collections.abc import AsyncIterator
 from typing import cast, override
 from urllib.parse import quote
 
@@ -21,9 +20,7 @@ from domain.models.documents.document import (
 )
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.document_metadata_source import (
-    DocumentMetadataItem,
     DocumentMetadataScan,
-    DocumentMetadataSource,
     DocumentRefreshSource,
 )
 from infrastructure.msgraph.base import raise_for_graph_error, validate_graph_url
@@ -73,7 +70,7 @@ def _build_audit_actor(identities: GraphIdentitySet | None) -> AuditActor | None
     return None
 
 
-class DocumentMetadataSourceSharePoint(DocumentMetadataSource, DocumentRefreshSource):
+class DocumentMetadataSourceSharePoint(DocumentRefreshSource):
     """Read selected drive documents and delta snapshots from Microsoft Graph."""
 
     def __init__(self, client: GraphServiceClient) -> None:
@@ -190,7 +187,10 @@ class DocumentMetadataSourceSharePoint(DocumentMetadataSource, DocumentRefreshSo
         """Read and filter a drive delta snapshot for the requested selection.
 
         Path-based selections always read a baseline so folder ancestry is complete.
-        A supplied cursor is reused only when paths do not need to be resolved.
+        Root scans capturing paths reuse a supplied cursor when the entire delta
+        sequence is empty. Any changed item restarts a baseline to rebuild complete
+        ancestry. Captured paths below a non-root anchor also require a baseline.
+        Scans without captured paths can apply incremental items directly.
 
         Args:
             drive_id: Graph drive to scan.
@@ -256,31 +256,3 @@ class DocumentMetadataSourceSharePoint(DocumentMetadataSource, DocumentRefreshSo
             delta_link=snapshot.delta_link,
             baseline=snapshot.baseline,
         )
-
-    @override
-    async def stream_metadata(
-        self,
-        drive_id: str,
-        selection: MetadataSelection,
-        root_item_id: str = "root",
-    ) -> AsyncIterator[DocumentMetadataItem]:
-        """Yield selected documents with the completed scan's total count.
-
-        Args:
-            drive_id: Graph drive to scan.
-            selection: Include and exclude rules applied to file items.
-            root_item_id: Root item to scan, defaulting to the drive root.
-
-        Yields:
-            Each selected document with total and available counts set to the final
-            number of selected documents.
-        """
-        scan = await self.scan_metadata(
-            drive_id,
-            selection,
-            root_item_id,
-            None,
-        )
-        total = len(scan.documents)
-        for document in scan.documents:
-            yield DocumentMetadataItem(document, total, total)

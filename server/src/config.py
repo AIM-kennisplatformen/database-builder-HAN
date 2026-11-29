@@ -51,7 +51,6 @@ class _PostgresConfig(BaseModel):
 
 class _DeleteEndpointConfig(BaseModel):
     employee: bool = False
-    metadata: bool = False
     ubwfris: bool = False
 
 

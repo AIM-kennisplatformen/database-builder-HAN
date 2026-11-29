@@ -127,11 +127,6 @@ class GroupDriveSourceMsGraph(GroupDriveSource):
             next_url = page.next_link
 
     @override
-    async def stream_group_drive_ids(self, group_id: str) -> AsyncIterator[str]:
-        async for location in self.stream_group_drive_locations(group_id):
-            yield location.drive_id
-
-    @override
     async def stream_group_drive_locations(
         self, group_id: str
     ) -> AsyncIterator[GroupDriveLocation]:
