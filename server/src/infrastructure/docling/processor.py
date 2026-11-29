@@ -31,23 +31,7 @@ class DoclingContentProcessor(ContentProcessor):
     _converter: DocumentConverter
 
     def __init__(self) -> None:
-        pdf_options = PdfPipelineOptions(
-            do_ocr=False,
-            do_table_structure=True,
-            table_structure_options=TableStructureOptions(mode=TableFormerMode.FAST),
-            heading_hierarchy_options=HeadingHierarchyOptions(enabled=True),
-        )
-        self._converter = DocumentConverter(
-            allowed_formats=[
-                InputFormat.PDF,
-                InputFormat.DOCX,
-                InputFormat.XLSX,
-                InputFormat.MD,
-            ],
-            format_options={
-                InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options)
-            },
-        )
+        self._converter = _build_document_converter()
 
     @override
     async def process(self, source: SourceFile, max_tokens: int) -> ProcessedContent:
@@ -58,3 +42,21 @@ class DoclingContentProcessor(ContentProcessor):
             use_line_chunker=file_suffix(source.filename) == "xlsx",
         )
         return ProcessedContent(sections=sections, chunks=chunks)
+
+
+def _build_document_converter() -> DocumentConverter:
+    pdf_options = PdfPipelineOptions(
+        do_ocr=False,
+        do_table_structure=True,
+        table_structure_options=TableStructureOptions(mode=TableFormerMode.FAST),
+        heading_hierarchy_options=HeadingHierarchyOptions(enabled=True),
+    )
+    return DocumentConverter(
+        allowed_formats=[
+            InputFormat.PDF,
+            InputFormat.DOCX,
+            InputFormat.XLSX,
+            InputFormat.MD,
+        ],
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options)},
+    )

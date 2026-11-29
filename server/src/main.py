@@ -1,10 +1,12 @@
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
 
+import httpx
 from azure.identity import InteractiveBrowserCredential
 from fastapi.applications import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from msgraph.graph_service_client import GraphServiceClient
+from openai import AsyncOpenAI
 from psycopg.connection_async import AsyncConnection
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import TupleRow
@@ -82,7 +84,18 @@ async def lifespan(app: FastAPI):
             _ = cleanup.push_async_callback(document_content_source.aclose)
             app.state.document_content_source = document_content_source
             app.state.docling_content_processor = DoclingContentProcessor()
-            document_vectorizer = NebiusDocumentVectorizer()
+            openai_client = AsyncOpenAI(
+                api_key=config.openai.api_key or "missing-openai-api-key",
+                base_url=config.openai.host,
+                max_retries=0,
+                timeout=httpx.Timeout(60.0, connect=10.0),
+            )
+            document_vectorizer = NebiusDocumentVectorizer(
+                openai_client,
+                api_key=config.openai.api_key,
+                model=config.openai.embedding_model,
+                dimension=config.openai.embedding_dimension,
+            )
             _ = cleanup.push_async_callback(document_vectorizer.aclose)
             app.state.document_vectorizer = document_vectorizer
             qdrant_base = QdrantBase()

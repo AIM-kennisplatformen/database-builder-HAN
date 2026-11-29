@@ -1,6 +1,8 @@
-from unittest.mock import AsyncMock
+import json
+from collections.abc import AsyncIterator, Callable
+from typing import cast
+from unittest.mock import AsyncMock, create_autospec
 
-import anyio
 import httpx
 import pytest
 from openai import (
@@ -10,9 +12,10 @@ from openai import (
     BadRequestError,
     RateLimitError,
 )
+from openai._base_client import get_platform
 from openai.types.create_embedding_response import CreateEmbeddingResponse
+from vcr.cassette import Cassette
 
-from config import config
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
 from infrastructure.embeddings.nebius import NebiusDocumentVectorizer
 
@@ -50,17 +53,79 @@ def _embedding_response_with_vectors(
     )
 
 
-def _client_with_outcomes(
-    monkeypatch: pytest.MonkeyPatch, *outcomes: object
-) -> tuple[AsyncOpenAI, AsyncMock]:
+@pytest.fixture
+async def openai_client() -> AsyncIterator[AsyncOpenAI]:
+    def deny_request(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Unexpected outbound HTTP request: {request.method} {request.url}")
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(deny_request))
     client = AsyncOpenAI(
         api_key="test-key",
-        base_url=config.openai.host.rstrip("/"),
+        base_url="https://openai.example/v1",
         max_retries=0,
+        timeout=2.0,
+        http_client=http_client,
     )
-    create = AsyncMock(side_effect=list(outcomes))
-    monkeypatch.setattr(client.embeddings, "create", create)
-    return client, create
+    create = create_autospec(client.embeddings.create)
+    client.embeddings.create = create
+    try:
+        yield client
+    finally:
+        await client.close()
+
+
+@pytest.fixture
+def recorded_requests() -> list[httpx.Request]:
+    return []
+
+
+@pytest.fixture
+async def recorded_openai_client(
+    recorded_requests: list[httpx.Request],
+) -> AsyncIterator[AsyncOpenAI]:
+    def deny_request(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Unexpected outbound HTTP request: {request.method} {request.url}")
+
+    async def capture_request(request: httpx.Request) -> None:
+        recorded_requests.append(request)
+
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(deny_request),
+        event_hooks={"request": [capture_request]},
+    )
+    client = AsyncOpenAI(
+        api_key="test-key",
+        base_url="https://openai.example/v1",
+        max_retries=0,
+        timeout=2.0,
+        http_client=http_client,
+    )
+    # Avoid the OpenAI SDK's first-request platform probe hanging under this test runtime.
+    client._platform = get_platform()  # pyright: ignore[reportPrivateUsage]
+    try:
+        yield client
+    finally:
+        await client.close()
+
+
+@pytest.fixture
+def vectorizer_factory(
+    openai_client: AsyncOpenAI,
+) -> Callable[..., NebiusDocumentVectorizer]:
+    def build_vectorizer(
+        *,
+        api_key: str,
+        model: str,
+        dimension: int,
+    ) -> NebiusDocumentVectorizer:
+        return NebiusDocumentVectorizer(
+            openai_client,
+            api_key=api_key,
+            model=model,
+            dimension=dimension,
+        )
+
+    return build_vectorizer
 
 
 def _status_error(
@@ -69,7 +134,7 @@ def _status_error(
     headers: dict[str, str] | None = None,
     body: object | None = None,
 ) -> APIStatusError:
-    request = httpx.Request("POST", f"{config.openai.host.rstrip('/')}/embeddings")
+    request = httpx.Request("POST", "https://openai.example/v1/embeddings")
     response = httpx.Response(
         status_code,
         headers=headers,
@@ -83,17 +148,83 @@ def _status_error(
 
 
 @pytest.mark.anyio
-async def test_vectorize_passes_batch_to_openai_sdk_and_restores_index_order(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.block_network
+@pytest.mark.vcr
+@pytest.mark.default_cassette("nebius_embedding_success")
+async def test_vectorize_replays_embedding_response_from_openai_sdk(
+    recorded_openai_client: AsyncOpenAI,
+    recorded_requests: list[httpx.Request],
+    vcr: Cassette,
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    monkeypatch.setattr(config.openai, "host", "https://openai.example/v1/")
-    monkeypatch.setattr(config.openai, "embedding_model", "qwen/example")
-    monkeypatch.setattr(config.openai, "embedding_dimension", 4096)
-    client, create = _client_with_outcomes(
-        monkeypatch, _embedding_response(reverse=True)
+    vectorizer = NebiusDocumentVectorizer(
+        recorded_openai_client,
+        api_key="test-key",
+        model="test-embedding-model",
+        dimension=2,
     )
-    vectorizer = NebiusDocumentVectorizer(client)
+
+    try:
+        vectors = await vectorizer.vectorize(("probe",))
+    finally:
+        await vectorizer.aclose()
+
+    assert vectors == ((0.125, 0.875),)
+    assert vcr.all_played
+    assert len(recorded_requests) == 1
+    assert recorded_requests[0].method == "POST"
+    assert recorded_requests[0].url.path == "/v1/embeddings"
+    assert json.loads(recorded_requests[0].content) == {
+        "input": ["probe"],
+        "model": "test-embedding-model",
+        "encoding_format": "float",
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.block_network
+@pytest.mark.vcr
+@pytest.mark.default_cassette("nebius_embedding_service_error")
+async def test_vectorize_maps_replayed_openai_service_error(
+    recorded_openai_client: AsyncOpenAI,
+    recorded_requests: list[httpx.Request],
+    vcr: Cassette,
+) -> None:
+    vectorizer = NebiusDocumentVectorizer(
+        recorded_openai_client,
+        api_key="test-key",
+        model="test-embedding-model",
+        dimension=2,
+    )
+
+    try:
+        with pytest.raises(EmbeddingRequestFailure) as error:
+            await vectorizer.vectorize(("failure",))
+    finally:
+        await vectorizer.aclose()
+
+    assert error.value.status_code == 503
+    assert error.value.attempt_count == 1
+    assert vcr.all_played
+    assert len(recorded_requests) == 1
+    assert recorded_requests[0].method == "POST"
+    assert recorded_requests[0].url.path == "/v1/embeddings"
+    assert json.loads(recorded_requests[0].content) == {
+        "input": ["failure"],
+        "model": "test-embedding-model",
+        "encoding_format": "float",
+    }
+
+
+@pytest.mark.anyio
+async def test_vectorize_passes_batch_to_openai_sdk_and_restores_index_order(
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
+) -> None:
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.return_value = _embedding_response(reverse=True)
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
+    )
 
     try:
         vectors = await vectorizer.vectorize(("first passage", "second passage"))
@@ -114,11 +245,12 @@ async def test_vectorize_passes_batch_to_openai_sdk_and_restores_index_order(
 
 @pytest.mark.anyio
 async def test_missing_api_key_fails_before_calling_openai_sdk(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "")
-    client, create = _client_with_outcomes(monkeypatch, _embedding_response())
-    vectorizer = NebiusDocumentVectorizer(client)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.return_value = _embedding_response()
+    vectorizer = vectorizer_factory(api_key="", model="qwen/example", dimension=4096)
 
     with pytest.raises(RuntimeError, match="OPENAI__API_KEY"):
         await vectorizer.vectorize(("passage",))
@@ -129,9 +261,9 @@ async def test_missing_api_key_fails_before_calling_openai_sdk(
 
 @pytest.mark.anyio
 async def test_sdk_response_validation_error_is_propagated(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
     response = httpx.Response(
         200,
         request=httpx.Request("POST", "https://openai.example/v1/embeddings"),
@@ -140,8 +272,11 @@ async def test_sdk_response_validation_error_is_propagated(
         response=response,
         body={"unexpected": []},
     )
-    client, _ = _client_with_outcomes(monkeypatch, validation_error)
-    vectorizer = NebiusDocumentVectorizer(client)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = validation_error
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
+    )
 
     with pytest.raises(APIResponseValidationError) as error:
         await vectorizer.vectorize(("passage",))
@@ -152,13 +287,14 @@ async def test_sdk_response_validation_error_is_propagated(
 
 @pytest.mark.anyio
 async def test_incomplete_embedding_batch_is_rejected(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    client, _ = _client_with_outcomes(
-        monkeypatch, _embedding_response_with_vectors([[0.5] * 4096])
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.return_value = _embedding_response_with_vectors([[0.5] * 4096])
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     with pytest.raises(ValueError, match="different number"):
         await vectorizer.vectorize(("first", "second"))
@@ -167,12 +303,15 @@ async def test_incomplete_embedding_batch_is_rejected(
 
 @pytest.mark.anyio
 async def test_http_failure_is_reported_as_domain_error_with_sdk_cause(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
     sdk_error = _status_error(503)
-    client, _ = _client_with_outcomes(monkeypatch, sdk_error)
-    vectorizer = NebiusDocumentVectorizer(client)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = sdk_error
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
+    )
 
     with pytest.raises(EmbeddingRequestFailure) as error:
         await vectorizer.vectorize(("passage",))
@@ -185,17 +324,15 @@ async def test_http_failure_is_reported_as_domain_error_with_sdk_cause(
 
 @pytest.mark.anyio
 async def test_rate_limit_retries_after_retry_after_and_succeeds(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    monkeypatch.setattr(config.openai, "embedding_dimension", 2)
     rate_limit = _status_error(429, headers={"Retry-After": "0"})
-    client, create = _client_with_outcomes(
-        monkeypatch,
-        rate_limit,
-        _embedding_response_with_vectors([[0.25, 0.75]]),
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = [rate_limit, _embedding_response_with_vectors([[0.25, 0.75]])]
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=2
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     try:
         vectors = await vectorizer.vectorize(("passage",))
@@ -208,25 +345,22 @@ async def test_rate_limit_retries_after_retry_after_and_succeeds(
 
 @pytest.mark.anyio
 async def test_rate_limit_body_hint_controls_retry_delay(
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    monkeypatch.setattr(config.openai, "embedding_dimension", 2)
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(delay: float) -> None:
-        sleep_calls.append(delay)
-
-    monkeypatch.setattr(anyio, "sleep", fake_sleep)
-    client, create = _client_with_outcomes(
-        monkeypatch,
+    sleep = AsyncMock()
+    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = [
         _status_error(
-            429,
-            body={"error": {"message": "Retry the request after 2 sec."}},
+            429, body={"error": {"message": "Retry the request after 2 sec."}}
         ),
         _embedding_response_with_vectors([[0.25, 0.75]]),
+    ]
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=2
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     try:
         assert await vectorizer.vectorize(("passage",)) == ((0.25, 0.75),)
@@ -234,27 +368,25 @@ async def test_rate_limit_body_hint_controls_retry_delay(
         await vectorizer.aclose()
 
     assert create.await_count == 2
-    assert sleep_calls == [2.0]
+    sleep.assert_awaited_once_with(2.0)
 
 
 @pytest.mark.anyio
 async def test_long_retry_after_is_honored_beyond_fallback_delay_cap(
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    monkeypatch.setattr(config.openai, "embedding_dimension", 2)
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(delay: float) -> None:
-        sleep_calls.append(delay)
-
-    monkeypatch.setattr(anyio, "sleep", fake_sleep)
-    client, create = _client_with_outcomes(
-        monkeypatch,
+    sleep = AsyncMock()
+    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = [
         _status_error(429, headers={"Retry-After": "203"}),
         _embedding_response_with_vectors([[0.25, 0.75]]),
+    ]
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=2
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     try:
         assert await vectorizer.vectorize(("passage",)) == ((0.25, 0.75),)
@@ -262,7 +394,7 @@ async def test_long_retry_after_is_honored_beyond_fallback_delay_cap(
         await vectorizer.aclose()
 
     assert create.await_count == 2
-    assert sleep_calls == [203.0]
+    sleep.assert_awaited_once_with(203.0)
 
 
 @pytest.mark.anyio
@@ -274,24 +406,22 @@ async def test_long_retry_after_is_honored_beyond_fallback_delay_cap(
     ],
 )
 async def test_retry_hints_are_capped_at_600_seconds(
-    monkeypatch: pytest.MonkeyPatch,
     headers: dict[str, str] | None,
     body: object | None,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    monkeypatch.setattr(config.openai, "embedding_dimension", 2)
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(delay: float) -> None:
-        sleep_calls.append(delay)
-
-    monkeypatch.setattr(anyio, "sleep", fake_sleep)
-    client, create = _client_with_outcomes(
-        monkeypatch,
+    sleep = AsyncMock()
+    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = [
         _status_error(429, headers=headers, body=body),
         _embedding_response_with_vectors([[0.25, 0.75]]),
+    ]
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=2
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     try:
         assert await vectorizer.vectorize(("passage",)) == ((0.25, 0.75),)
@@ -299,14 +429,14 @@ async def test_retry_hints_are_capped_at_600_seconds(
         await vectorizer.aclose()
 
     assert create.await_count == 2
-    assert sleep_calls == [600.0]
+    sleep.assert_awaited_once_with(600.0)
 
 
 @pytest.mark.anyio
 async def test_repeated_rate_limits_stop_after_five_sdk_attempts_and_filter_headers(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
     rate_limit = _status_error(
         429,
         headers={
@@ -317,10 +447,11 @@ async def test_repeated_rate_limits_stop_after_five_sdk_attempts_and_filter_head
             "Authorization": "Bearer private-key",
         },
     )
-    client, create = _client_with_outcomes(
-        monkeypatch, rate_limit, rate_limit, rate_limit, rate_limit, rate_limit
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = [rate_limit, rate_limit, rate_limit, rate_limit, rate_limit]
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
     )
-    vectorizer = NebiusDocumentVectorizer(client)
 
     with pytest.raises(EmbeddingRequestFailure) as error:
         await vectorizer.vectorize(("passage",))
@@ -339,12 +470,15 @@ async def test_repeated_rate_limits_stop_after_five_sdk_attempts_and_filter_head
 
 @pytest.mark.anyio
 async def test_non_rate_limit_client_error_is_not_retried(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
     bad_request = _status_error(400)
-    client, create = _client_with_outcomes(monkeypatch, bad_request)
-    vectorizer = NebiusDocumentVectorizer(client)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.side_effect = bad_request
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
+    )
 
     with pytest.raises(EmbeddingRequestFailure) as error:
         await vectorizer.vectorize(("passage",))
@@ -357,11 +491,14 @@ async def test_non_rate_limit_client_error_is_not_retried(
 
 @pytest.mark.anyio
 async def test_empty_input_returns_without_calling_openai_sdk(
-    monkeypatch: pytest.MonkeyPatch,
+    openai_client: AsyncOpenAI,
+    vectorizer_factory: Callable[..., NebiusDocumentVectorizer],
 ) -> None:
-    monkeypatch.setattr(config.openai, "api_key", "test-key")
-    client, create = _client_with_outcomes(monkeypatch, _embedding_response())
-    vectorizer = NebiusDocumentVectorizer(client)
+    create = cast(AsyncMock, openai_client.embeddings.create)
+    create.return_value = _embedding_response()
+    vectorizer = vectorizer_factory(
+        api_key="test-key", model="qwen/example", dimension=4096
+    )
 
     assert await vectorizer.vectorize(()) == ()
     await vectorizer.aclose()

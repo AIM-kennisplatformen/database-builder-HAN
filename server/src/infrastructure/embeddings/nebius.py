@@ -8,7 +8,6 @@ import httpx
 from openai import APIStatusError, AsyncOpenAI
 from openai.types import CreateEmbeddingResponse
 
-from config import config
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
 from domain.ports.documents.document_vectorizer import DocumentVectorizer
 
@@ -34,16 +33,18 @@ _MAX_PERSISTED_HEADER_LENGTH = 128
 class NebiusDocumentVectorizer(DocumentVectorizer):
     """Request ordered batch embeddings through the OpenAI SDK."""
 
-    def __init__(self, client: AsyncOpenAI | None = None) -> None:
-        self._api_key: str = config.openai.api_key
-        self._client: AsyncOpenAI = client or AsyncOpenAI(
-            api_key=self._api_key or "missing-openai-api-key",
-            base_url=config.openai.host,
-            max_retries=0,
-            timeout=httpx.Timeout(60.0, connect=10.0),
-        )
-        self._model: str = config.openai.embedding_model
-        self._dimension: int = config.openai.embedding_dimension
+    def __init__(
+        self,
+        client: AsyncOpenAI,
+        *,
+        api_key: str,
+        model: str,
+        dimension: int,
+    ) -> None:
+        self._api_key: str = api_key
+        self._client: AsyncOpenAI = client
+        self._model: str = model
+        self._dimension: int = dimension
 
     @override
     async def vectorize(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:

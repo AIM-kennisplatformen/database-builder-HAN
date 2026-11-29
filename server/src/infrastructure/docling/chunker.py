@@ -31,18 +31,19 @@ def chunk_sections(
     """Chunk normalized sections in reading order with table row isolation."""
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
-    tokenizer = HuggingFaceTokenizer(
-        tokenizer=_pretrained_tokenizer(), max_tokens=max_tokens
+    chunk_tokenizer = HuggingFaceTokenizer(
+        tokenizer=_pretrained_tokenizer(),
+        max_tokens=max_tokens,
     )
     line_chunker = LineBasedTokenChunker(
-        tokenizer=tokenizer,
+        tokenizer=chunk_tokenizer,
         max_tokens_override=max_tokens,
         prefix="",
         omit_prefix_on_overflow=False,
         serializer_provider=ChunkingSerializerProvider(),
     )
     hybrid_chunker = HybridChunker(
-        tokenizer=tokenizer,
+        tokenizer=chunk_tokenizer,
         merge_peers=True,
         always_emit_headings=False,
         serializer_provider=ChunkingSerializerProvider(),
@@ -50,11 +51,11 @@ def chunk_sections(
     chunks: list[PreparedChunk] = []
     for group in _section_groups(sections, use_line_chunker):
         if isinstance(group, TableSection):
-            chunks.extend(_chunk_table_rows(group, tokenizer))
+            chunks.extend(_chunk_table_rows(group, chunk_tokenizer))
         elif use_line_chunker:
-            chunks.extend(_chunk_xlsx_prose(group[0], line_chunker, tokenizer))
+            chunks.extend(_chunk_xlsx_prose(group[0], line_chunker, chunk_tokenizer))
         else:
-            chunks.extend(_chunk_prose(group, hybrid_chunker, tokenizer))
+            chunks.extend(_chunk_prose(group, hybrid_chunker, chunk_tokenizer))
     return tuple(chunks)
 
 

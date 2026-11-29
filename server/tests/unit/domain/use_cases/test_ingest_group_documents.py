@@ -1,14 +1,15 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from typing import cast
-from unittest.mock import AsyncMock, Mock, create_autospec
+from unittest.mock import AsyncMock, MagicMock, create_autospec
 from uuid import UUID
 
 import httpx
 import pytest
-from qdrant_client import AsyncQdrantClient
 
-from config import config
-from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
+from domain.exceptions.document_ingest_errors import (
+    EmbeddingRequestFailure,
+    QdrantUploadFailure,
+)
 from domain.models.documents.content_preparation import (
     DocumentIngestionCompleted,
     DocumentProcessingCompleted,
@@ -37,7 +38,6 @@ from domain.ports.documents.document_vector_store import (
 )
 from domain.ports.documents.document_vectorizer import DocumentVectorizer
 from domain.ports.documents.group_drive_source import GroupDriveSource
-from domain.use_cases.document_ingestion import ingest_group as ingestion_module
 from domain.use_cases.document_ingestion import ingest_group_documents
 from domain.use_cases.metadata_refresh import (
     MetadataDrivePublished,
@@ -45,8 +45,6 @@ from domain.use_cases.metadata_refresh import (
     MetadataGroupIngestStarted,
     MetadataRefreshRunResult,
 )
-from infrastructure.qdrant.base import QdrantBase
-from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
 
 
 async def _metadata_events(
@@ -78,110 +76,86 @@ def _async_method(method: object) -> AsyncMock:
     return cast(AsyncMock, method)
 
 
-def _dependencies() -> tuple[
-    GroupDriveSource,
-    DocumentRefreshSource,
-    CombinedDocumentRefreshStore,
-    DocumentContentSource,
-    ContentProcessor,
-    DocumentVectorizer,
-    DocumentVectorStore,
-    IngestedDocumentStore,
-    tuple[AsyncMock, ...],
-]:
-    drive_mock = create_autospec(GroupDriveSource, instance=True, spec_set=True)
-    metadata_mock = create_autospec(DocumentRefreshSource, instance=True, spec_set=True)
-    store_mock = create_autospec(
-        CombinedDocumentRefreshStore, instance=True, spec_set=True
-    )
-    content_mock = create_autospec(DocumentContentSource, instance=True, spec_set=True)
-    processor_mock = create_autospec(ContentProcessor, instance=True, spec_set=True)
-    vectorizer_mock = create_autospec(DocumentVectorizer, instance=True, spec_set=True)
-    vector_store_mock = create_autospec(
-        DocumentVectorStore, instance=True, spec_set=True
-    )
-    ingested_store_mock = create_autospec(
-        IngestedDocumentStore, instance=True, spec_set=True
-    )
-    content_mock.download.return_value = SourceFile("file.docx", b"content")
-    processor_mock.process.return_value = ProcessedContent(
-        sections=(ProseSection(filename="file.docx", markdown="Text"),),
-        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
-    )
-    vectorizer_mock.vectorize.return_value = ((0.1, 0.2),)
-    return (
-        cast(GroupDriveSource, drive_mock),
-        cast(DocumentRefreshSource, metadata_mock),
-        cast(CombinedDocumentRefreshStore, store_mock),
-        cast(DocumentContentSource, content_mock),
-        cast(ContentProcessor, processor_mock),
-        cast(DocumentVectorizer, vectorizer_mock),
-        cast(DocumentVectorStore, vector_store_mock),
-        cast(IngestedDocumentStore, ingested_store_mock),
-        (
-            drive_mock,
-            metadata_mock,
-            store_mock,
-            content_mock,
-            processor_mock,
-            vectorizer_mock,
-            vector_store_mock,
-            ingested_store_mock,
-        ),
-    )
+@pytest.fixture
+def drive_source() -> MagicMock:
+    return create_autospec(GroupDriveSource, instance=True, spec_set=True)
 
 
-def _set_metadata_snapshot(
-    monkeypatch: pytest.MonkeyPatch,
-    store: CombinedDocumentRefreshStore,
-    candidates: tuple[DocumentProcessingCandidate, ...],
-    drive_ids: tuple[str, ...],
-) -> None:
-    operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
-    events: list[object] = [MetadataGroupIngestStarted(operation_id)]
-    events.extend(
-        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
-        for index, drive_id in enumerate(drive_ids)
+@pytest.fixture
+def metadata_source() -> MagicMock:
+    return create_autospec(DocumentRefreshSource, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def store() -> MagicMock:
+    return create_autospec(CombinedDocumentRefreshStore, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def content_source() -> MagicMock:
+    return create_autospec(DocumentContentSource, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def processor() -> MagicMock:
+    return create_autospec(ContentProcessor, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def vectorizer() -> MagicMock:
+    return create_autospec(DocumentVectorizer, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def vector_store() -> MagicMock:
+    return create_autospec(DocumentVectorStore, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def ingested_store() -> MagicMock:
+    return create_autospec(IngestedDocumentStore, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def refresh_metadata(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    mock = create_autospec(
+        Callable[..., AsyncGenerator[object]], instance=True, spec_set=True
     )
-    events.append(MetadataRefreshRunResult(0, (), ()))
-
-    def metadata_refresh(*args: object, **kwargs: object) -> AsyncGenerator[object]:
-        _ = (args, kwargs)
-        return _metadata_events(tuple(events))
-
     monkeypatch.setattr(
-        ingestion_module,
-        "refresh_group_metadata_per_drive",
-        metadata_refresh,
+        "domain.use_cases.document_ingestion.ingest_group.refresh_group_metadata_per_drive",
+        mock,
     )
-    _async_method(store.query_visible_document_candidates).side_effect = [
-        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
-        for drive_id in drive_ids
-    ]
+    return mock
 
 
 @pytest.mark.anyio
 async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
-    content_mock = mocks[3]
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "wanted", "testing.docx", "General"),
         _candidate("drive-1", "sibling", "other.docx", "General"),
         _candidate("drive-2", "same-name", "testing.docx", "General"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1", "drive-2"))
+    metadata_drive_ids = ("drive-1", "drive-2")
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     refresh_request = None
 
     def capture_refresh_request(
@@ -201,9 +175,7 @@ async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
             )
         )
 
-    monkeypatch.setattr(
-        ingestion_module, "refresh_group_metadata_per_drive", capture_refresh_request
-    )
+    refresh_metadata.side_effect = capture_refresh_request
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -240,7 +212,7 @@ async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
     assert [(event.drive_id, event.item_id) for event in completed] == [
         ("drive-1", "wanted")
     ]
-    _async_method(content_mock.download).assert_awaited_once_with(
+    _async_method(content_source.download).assert_awaited_once_with(
         "user-1", "drive-1", "wanted", "testing.docx"
     )
     assert isinstance(events[-1], DocumentIngestionCompleted)
@@ -249,25 +221,46 @@ async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
 
 @pytest.mark.anyio
 async def test_folder_selector_keeps_prefix_matching_for_nested_documents(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "root-file", "root.docx", "General"),
         _candidate("drive-1", "nested-file", "nested.docx", "General/testing"),
         _candidate("drive-1", "outside-file", "outside.docx", "Private"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_drive_ids = ("drive-1",)
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -303,19 +296,24 @@ async def test_folder_selector_keeps_prefix_matching_for_nested_documents(
     ((1, ["direct"]), (2, ["direct", "one-level"])),
 )
 async def test_ingestion_depth_counts_files_below_the_selected_folder(
-    monkeypatch: pytest.MonkeyPatch, depth: int, expected_item_ids: list[str]
+    depth: int,
+    expected_item_ids: list[str],
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "direct", "direct.docx", "General; docs"),
         _candidate("drive-1", "one-level", "one.docx", "General; docs/Policies"),
@@ -327,7 +325,25 @@ async def test_ingestion_depth_counts_files_below_the_selected_folder(
         ),
         _candidate("drive-1", "outside", "outside.docx", "Private"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_drive_ids = ("drive-1",)
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -365,21 +381,42 @@ async def test_ingestion_depth_counts_files_below_the_selected_folder(
 
 @pytest.mark.anyio
 async def test_exact_file_include_is_not_limited_by_folder_depth(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidate = _candidate("drive-1", "target", "target.docx", "General/Policies")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -416,25 +453,46 @@ async def test_exact_file_include_is_not_limited_by_folder_depth(
 
 @pytest.mark.anyio
 async def test_exact_file_outside_folder_include_is_selected_at_depth_one(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "folder-file", "folder.docx", "A"),
         _candidate("drive-1", "exact-file", "file.docx", "B/deep"),
         _candidate("drive-1", "sibling", "sibling.docx", "B/deep"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -469,24 +527,45 @@ async def test_exact_file_outside_folder_include_is_selected_at_depth_one(
 
 @pytest.mark.anyio
 async def test_exact_file_exclusion_still_blocks_a_folder_include(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "folder-file", "folder.docx", "B"),
         _candidate("drive-1", "excluded-file", "file.docx", "B/deep"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -521,21 +600,42 @@ async def test_exact_file_exclusion_still_blocks_a_folder_include(
 
 @pytest.mark.anyio
 async def test_depth_limited_folder_exclusion_blocks_explicit_file_include(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidate = _candidate("drive-1", "exact-file", "file.docx", "B/deep")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -574,24 +674,45 @@ async def test_depth_limited_folder_exclusion_blocks_explicit_file_include(
 
 @pytest.mark.anyio
 async def test_excluded_folder_still_wins_over_ingestion_depth(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "direct", "direct.docx", "General"),
         _candidate("drive-1", "excluded", "excluded.docx", "General/Private"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -630,26 +751,47 @@ async def test_excluded_folder_still_wins_over_ingestion_depth(
 
 @pytest.mark.anyio
 async def test_include_selector_depths_are_independent(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "a-direct", "direct.docx", "A"),
         _candidate("drive-1", "a-nested", "nested.docx", "A/sub"),
         _candidate("drive-1", "b-direct", "direct.docx", "B"),
         _candidate("drive-1", "b-nested", "nested.docx", "B/sub"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -688,24 +830,31 @@ async def test_include_selector_depths_are_independent(
 
 @pytest.mark.anyio
 async def test_exclusion_depth_only_excludes_files_within_its_depth(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "direct", "direct.docx", "A/private"),
         _candidate("drive-1", "nested", "nested.docx", "A/private/deeper"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_drive_ids = ("drive-1",)
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     captured_metadata_request: list[MetadataGroupIngestRequest] = []
 
     def capture_refresh_request(
@@ -725,11 +874,7 @@ async def test_exclusion_depth_only_excludes_files_within_its_depth(
             )
         )
 
-    monkeypatch.setattr(
-        ingestion_module,
-        "refresh_group_metadata_per_drive",
-        capture_refresh_request,
-    )
+    refresh_metadata.side_effect = capture_refresh_request
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -766,24 +911,45 @@ async def test_exclusion_depth_only_excludes_files_within_its_depth(
 
 @pytest.mark.anyio
 async def test_unscoped_ingestion_depth_starts_at_the_drive_root(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "root", "root.docx", ""),
         _candidate("drive-1", "subfolder", "subfolder.docx", "Policies"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     events = [
         event
         async for event in ingest_group_documents(
@@ -809,24 +975,31 @@ async def test_unscoped_ingestion_depth_starts_at_the_drive_root(
 
 @pytest.mark.anyio
 async def test_unscoped_ingestion_captures_paths_and_counts_only_depth_matches(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "root", "root.docx", ""),
         _candidate("drive-1", "nested", "nested.docx", "Policies"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_drive_ids = ("drive-1",)
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     captured_kwargs: dict[str, object] = {}
 
     def capture_refresh_options(
@@ -843,11 +1016,7 @@ async def test_unscoped_ingestion_captures_paths_and_counts_only_depth_matches(
             )
         )
 
-    monkeypatch.setattr(
-        ingestion_module,
-        "refresh_group_metadata_per_drive",
-        capture_refresh_options,
-    )
+    refresh_metadata.side_effect = capture_refresh_options
     events = [
         event
         async for event in ingest_group_documents(
@@ -881,25 +1050,46 @@ async def test_unscoped_ingestion_captures_paths_and_counts_only_depth_matches(
 
 @pytest.mark.anyio
 async def test_dotted_folder_name_keeps_folder_prefix_matching(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        _mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "inside", "intro.docx", "Guides.v2"),
         _candidate("drive-1", "nested", "setup.docx", "Guides.v2/Install"),
         _candidate("drive-1", "similar-prefix", "private.docx", "Guides.v2-old"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -931,19 +1121,22 @@ async def test_dotted_folder_name_keeps_folder_prefix_matching(
 
 @pytest.mark.anyio
 async def test_failed_candidate_is_retried_by_default_at_unchanged_version(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     failed_state = DocumentProcessingState(
         active_content_version="v1",
         active_policy_version="policy-v1",
@@ -954,7 +1147,25 @@ async def test_failed_candidate_is_retried_by_default_at_unchanged_version(
     candidate = _candidate(
         "drive-1", "retry-me", "report.docx", "General", state=failed_state
     )
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
 
     events = [
         event
@@ -985,31 +1196,52 @@ async def test_failed_candidate_is_retried_by_default_at_unchanged_version(
         event for event in events if isinstance(event, DocumentProcessingCompleted)
     ]
     assert [event.item_id for event in completed] == ["retry-me"]
-    _async_method(mocks[3].download).assert_awaited_once_with(
+    _async_method(content_source.download).assert_awaited_once_with(
         "user-1", "drive-1", "retry-me", "report.docx"
     )
 
 
 @pytest.mark.anyio
 async def test_exact_file_exclusion_excludes_only_that_file(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
     candidates = (
         _candidate("drive-1", "excluded", "testing.docx", "General"),
         _candidate("drive-1", "sibling", "other.docx", "General"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -1040,37 +1272,56 @@ async def test_exact_file_exclusion_excludes_only_that_file(
         event for event in events if isinstance(event, DocumentProcessingCompleted)
     ]
     assert [event.item_id for event in completed] == ["sibling"]
-    _async_method(mocks[3].download).assert_awaited_once_with(
+    _async_method(content_source.download).assert_awaited_once_with(
         "user-1", "drive-1", "sibling", "other.docx"
     )
 
 
 @pytest.mark.anyio
 async def test_candidates_are_collected_before_sequential_file_processing(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
-    store_mock = mocks[2]
-    content_mock = mocks[3]
-    processor_mock = mocks[4]
-    vectorizer_mock = mocks[5]
-    vector_store_mock = mocks[6]
-    ingested_store_mock = mocks[7]
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    store_mock = store
+    processor_mock = processor
+    vectorizer_mock = vectorizer
+    vector_store_mock = vector_store
+    ingested_store_mock = ingested_store
     candidates = (
         _candidate("drive-1", "item-1", "first.docx", "General"),
         _candidate("drive-1", "item-2", "second.docx", "General"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     calls: list[str] = []
 
     async def query_candidates(
@@ -1113,7 +1364,7 @@ async def test_candidates_are_collected_before_sequential_file_processing(
     _async_method(
         store_mock.query_visible_document_candidates
     ).side_effect = query_candidates
-    _async_method(content_mock.download).side_effect = download
+    _async_method(content_source.download).side_effect = download
     _async_method(processor_mock.process).side_effect = process
     _async_method(vectorizer_mock.vectorize).side_effect = embed
     _async_method(vector_store_mock.publish).side_effect = publish
@@ -1176,21 +1427,37 @@ async def test_candidates_are_collected_before_sequential_file_processing(
 
 @pytest.mark.anyio
 async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
     candidate = _candidate("drive-1", "item-many", "large.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     chunks = tuple(
         PreparedChunk(
             f"chunk-{index}",
@@ -1199,7 +1466,7 @@ async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
         )
         for index in range(130)
     )
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="large.docx", markdown="Text"),),
         chunks=chunks,
     )
@@ -1217,8 +1484,8 @@ async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
     async def publish(_document: IngestedDocument) -> None:
         actions.append("publish")
 
-    _async_method(mocks[5].vectorize).side_effect = vectorize
-    _async_method(mocks[6].publish).side_effect = publish
+    _async_method(vectorizer.vectorize).side_effect = vectorize
+    _async_method(vector_store.publish).side_effect = publish
 
     events = [
         event
@@ -1254,7 +1521,7 @@ async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
         f"chunk-{index}" for index in range(130)
     )
     assert actions == ["vectorize-50", "vectorize-64", "vectorize-16", "publish"]
-    published = _async_method(mocks[6].publish).await_args
+    published = _async_method(vector_store.publish).await_args
     assert published is not None
     document = published.args[0]
     assert tuple(chunk.text for chunk in document.chunks) == tuple(
@@ -1268,26 +1535,42 @@ async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
 
 @pytest.mark.anyio
 async def test_single_oversized_chunk_is_sent_alone_and_succeeds(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
     candidate = _candidate("drive-1", "item-large", "large.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="large.docx", markdown="Text"),),
         chunks=(PreparedChunk("oversized table row", 50_001, "large.docx"),),
     )
-    _async_method(mocks[5].vectorize).return_value = ((0.25, 0.75),)
+    _async_method(vectorizer.vectorize).return_value = ((0.25, 0.75),)
 
     events = [
         event
@@ -1314,8 +1597,10 @@ async def test_single_oversized_chunk_is_sent_alone_and_succeeds(
         )
     ]
 
-    _async_method(mocks[5].vectorize).assert_awaited_once_with(("oversized table row",))
-    published = _async_method(mocks[6].publish).await_args
+    _async_method(vectorizer.vectorize).assert_awaited_once_with(
+        ("oversized table row",)
+    )
+    published = _async_method(vector_store.publish).await_args
     assert published is not None
     assert len(published.args[0].chunks) == 1
     assert published.args[0].chunks[0].text == "oversized table row"
@@ -1324,22 +1609,37 @@ async def test_single_oversized_chunk_is_sent_alone_and_succeeds(
 
 @pytest.mark.anyio
 async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        _mock_vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
-    monkeypatch.setattr(config.openai, "embedding_dimension", 2)
+    content_source.download.return_value = SourceFile("file.docx", b"content")
     candidate = _candidate("drive-1", "item-qdrant", "large.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     chunks = tuple(
         PreparedChunk(
             f"sensitive-text-{index}",
@@ -1348,7 +1648,7 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
         )
         for index in range(130)
     )
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="large.docx", markdown="Text"),),
         chunks=chunks,
     )
@@ -1358,14 +1658,14 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
             (float(int(text.removeprefix("sensitive-text-"))), 0.5) for text in texts
         )
 
-    _async_method(mocks[5].vectorize).side_effect = vectorize
-    qdrant_base = Mock(spec=QdrantBase)
-    qdrant_base.collection = config.qdrant.collection
-    qdrant_client = AsyncMock(spec=AsyncQdrantClient)
-    qdrant_base.client = qdrant_client
-    qdrant_client.upsert.side_effect = [None, httpx.WriteTimeout("")]
-    qdrant_client.delete.return_value = None
-    qdrant_store = QdrantDocumentVectorStore(qdrant_base)
+    _async_method(vectorizer.vectorize).side_effect = vectorize
+    _async_method(vector_store.publish).side_effect = QdrantUploadFailure(
+        total_point_count=130,
+        failed_batch_index=2,
+        failed_batch_point_count=64,
+        completed_batch_count=1,
+        cause=httpx.WriteTimeout(""),
+    )
 
     events = [
         event
@@ -1386,7 +1686,7 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
             content_source,
             processor,
             vectorizer,
-            qdrant_store,
+            vector_store,
             ingested_store,
             max_tokens=128,
         )
@@ -1409,28 +1709,52 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
     }
     assert "sensitive-text" not in str(operation_call.kwargs["vector_store"])
     assert "private-qdrant-key" not in str(operation_call.kwargs["vector_store"])
-    assert qdrant_client.upsert.await_count == 2
-    assert qdrant_client.delete.await_count == 1
-    _async_method(mocks[7].mark_ingested).assert_not_awaited()
+    _async_method(vector_store.publish).assert_awaited_once()
+    publish_call = _async_method(vector_store.publish).await_args
+    assert publish_call is not None
+    publish_args = cast(tuple[object, ...], publish_call.args)
+    assert len(publish_args) == 1
+    published_document = cast(IngestedDocument, publish_args[0])
+    assert published_document.generation_id
+    _async_method(vector_store.discard).assert_awaited_once_with(
+        "drive-1", "item-qdrant", published_document.generation_id
+    )
+    _async_method(ingested_store.mark_ingested).assert_not_awaited()
 
 
 @pytest.mark.anyio
 async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
     candidate = _candidate("drive-1", "item-429", "large.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     chunks = tuple(
         PreparedChunk(
             f"chunk-{index}",
@@ -1439,7 +1763,7 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
         )
         for index in range(130)
     )
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="large.docx", markdown="Text"),),
         chunks=chunks,
     )
@@ -1459,7 +1783,7 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
             )
         return tuple((float(int(text.removeprefix("chunk-"))),) for text in texts)
 
-    _async_method(mocks[5].vectorize).side_effect = vectorize
+    _async_method(vectorizer.vectorize).side_effect = vectorize
 
     events = [
         event
@@ -1489,8 +1813,8 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
     failed = [event for event in events if isinstance(event, DocumentProcessingFailed)]
     assert len(failed) == 1
     assert failed[0].stage == "vectorization"
-    assert _async_method(mocks[5].vectorize).await_count == 3
-    _async_method(mocks[6].publish).assert_not_awaited()
+    assert _async_method(vectorizer.vectorize).await_count == 3
+    _async_method(vector_store.publish).assert_not_awaited()
     call = _async_method(store.record_document_ingest_result).await_args
     assert call is not None
     assert call.kwargs["vectorization"] == {
@@ -1512,26 +1836,47 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
 
 @pytest.mark.anyio
 async def test_failed_typedb_publication_discards_qdrant_generation_and_continues(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
-    vector_store_mock = mocks[6]
-    ingested_store_mock = mocks[7]
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    vector_store_mock = vector_store
+    ingested_store_mock = ingested_store
     candidates = (
         _candidate("drive-1", "item-1", "first.docx", "General"),
         _candidate("drive-1", "item-2", "second.docx", "General"),
     )
-    _set_metadata_snapshot(monkeypatch, store, candidates, ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     _async_method(ingested_store_mock.mark_ingested).side_effect = [
         RuntimeError("TypeDB unavailable"),
         None,
@@ -1589,24 +1934,41 @@ async def test_failed_typedb_publication_discards_qdrant_generation_and_continue
 
 @pytest.mark.anyio
 async def test_ingested_store_receives_stable_document_identity_and_source_locations(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
-    ingested_store_mock = mocks[7]
-    vector_store_mock = mocks[6]
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    ingested_store_mock = ingested_store
+    vector_store_mock = vector_store
     candidate = _candidate("drive-1", "item-1", "report.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="report.docx", markdown="Text"),),
         chunks=(PreparedChunk("Text", 1, "report.docx", page_number=7),),
     )
@@ -1656,23 +2018,39 @@ async def test_ingested_store_receives_stable_document_identity_and_source_locat
 
 @pytest.mark.anyio
 async def test_download_failure_reports_download_stage_and_continues(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    dependencies = _dependencies()
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = dependencies
     candidate = _candidate("drive-1", "item-1", "report.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
-    _async_method(mocks[3].download).side_effect = RuntimeError("Graph unavailable")
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
+    _async_method(content_source.download).side_effect = RuntimeError(
+        "Graph unavailable"
+    )
 
     events = [
         event
@@ -1708,32 +2086,52 @@ async def test_download_failure_reports_download_stage_and_continues(
     record_call = _async_method(store.record_document_ingest_result).await_args
     assert record_call is not None
     assert record_call.kwargs.get("vectorization") is None
-    assert _async_method(mocks[4].process).await_count == 0
-    assert _async_method(mocks[5].vectorize).await_count == 0
-    assert _async_method(mocks[6].publish).await_count == 0
-    assert _async_method(mocks[7].mark_ingested).await_count == 0
+    assert _async_method(processor.process).await_count == 0
+    assert _async_method(vectorizer.vectorize).await_count == 0
+    assert _async_method(vector_store.publish).await_count == 0
+    assert _async_method(ingested_store.mark_ingested).await_count == 0
 
 
 @pytest.mark.anyio
 async def test_vectorizer_failure_is_persisted_to_operation_file_run(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
     candidate = _candidate("drive-1", "item-1", "report.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = httpx.Request("POST", "https://openai.example/v1/embeddings")
     response = httpx.Response(503, request=request)
-    _async_method(mocks[5].vectorize).side_effect = httpx.HTTPStatusError(
+    _async_method(vectorizer.vectorize).side_effect = httpx.HTTPStatusError(
         "embedding service unavailable", request=request, response=response
     )
 
@@ -1784,21 +2182,41 @@ async def test_vectorizer_failure_is_persisted_to_operation_file_run(
 
 @pytest.mark.anyio
 async def test_rate_limit_failure_persists_safe_vectorization_diagnostics(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
     candidate = _candidate("drive-1", "item-429", "report.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     response = httpx.Response(
         429,
         headers={
@@ -1814,7 +2232,7 @@ async def test_rate_limit_failure_persists_safe_vectorization_diagnostics(
         },
         request=httpx.Request("POST", "https://embeddings.example/v1/embeddings"),
     )
-    _async_method(mocks[5].vectorize).side_effect = EmbeddingRequestFailure(
+    _async_method(vectorizer.vectorize).side_effect = EmbeddingRequestFailure(
         response.status_code,
         5,
         {
@@ -1882,25 +2300,45 @@ async def test_rate_limit_failure_persists_safe_vectorization_diagnostics(
 
 @pytest.mark.anyio
 async def test_closing_after_failed_document_marks_operation_interrupted(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="file.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "file.docx", page_number=2),),
+    )
     candidate = _candidate("drive-1", "item-1", "report.docx", "General")
     operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
     request = httpx.Request("POST", "https://openai.example/v1/embeddings")
     response = httpx.Response(503, request=request)
-    _async_method(mocks[5].vectorize).side_effect = httpx.HTTPStatusError(
+    _async_method(vectorizer.vectorize).side_effect = httpx.HTTPStatusError(
         "embedding service unavailable", request=request, response=response
     )
     events = ingest_group_documents(
@@ -1936,22 +2374,38 @@ async def test_closing_after_failed_document_marks_operation_interrupted(
 
 @pytest.mark.anyio
 async def test_empty_chunk_result_is_failed_without_embedding_or_publication(
-    monkeypatch: pytest.MonkeyPatch,
+    drive_source: MagicMock,
+    metadata_source: MagicMock,
+    store: MagicMock,
+    content_source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+    refresh_metadata: MagicMock,
 ) -> None:
-    (
-        drive_source,
-        metadata_source,
-        store,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        mocks,
-    ) = _dependencies()
+    content_source.download.return_value = SourceFile("file.docx", b"content")
     candidate = _candidate("drive-1", "item-1", "blank.docx", "General")
-    _set_metadata_snapshot(monkeypatch, store, (candidate,), ("drive-1",))
-    _async_method(mocks[4].process).return_value = ProcessedContent(
+    metadata_operation_id = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
+    metadata_drive_ids = ("drive-1",)
+    metadata_events: list[object] = [MetadataGroupIngestStarted(metadata_operation_id)]
+    metadata_events.extend(
+        MetadataDrivePublished(drive_id, UUID(int=index + 1), 0)
+        for index, drive_id in enumerate(metadata_drive_ids)
+    )
+    metadata_events.append(MetadataRefreshRunResult(0, (), ()))
+
+    def provide_metadata_events(
+        *_args: object, **_kwargs: object
+    ) -> AsyncGenerator[object]:
+        return _metadata_events(tuple(metadata_events))
+
+    refresh_metadata.side_effect = provide_metadata_events
+    store.query_visible_document_candidates.side_effect = [
+        tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
+        for drive_id in metadata_drive_ids
+    ]
+    _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="blank.docx", markdown=""),),
         chunks=(),
     )
@@ -1987,6 +2441,6 @@ async def test_empty_chunk_result_is_failed_without_embedding_or_publication(
     assert len(failures) == 1
     assert failures[0].stage == "chunking"
     assert "No readable text" in failures[0].detail
-    assert _async_method(mocks[5].vectorize).await_count == 0
-    assert _async_method(mocks[6].publish).await_count == 0
-    assert _async_method(mocks[7].mark_ingested).await_count == 0
+    assert _async_method(vectorizer.vectorize).await_count == 0
+    assert _async_method(vector_store.publish).await_count == 0
+    assert _async_method(ingested_store.mark_ingested).await_count == 0

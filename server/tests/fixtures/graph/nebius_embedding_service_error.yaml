@@ -1,0 +1,20 @@
+interactions:
+- request:
+    body: '{"input":["failure"],"model":"test-embedding-model","encoding_format":"float"}'
+    headers:
+      accept:
+      - application/json
+      content-type:
+      - application/json
+    method: POST
+    uri: https://openai.example/v1/embeddings
+  response:
+    body:
+      string: '{"error":{"message":"Redacted service error","type":"server_error","code":"service_unavailable"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 503
+      message: Service Unavailable
+version: 1
