@@ -1,0 +1,18 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users/user-1/memberOf
+  response:
+    body:
+      string: '{"error":{"code":"accessDenied","message":"Group membership access denied"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 403
+      message: Forbidden
+version: 1

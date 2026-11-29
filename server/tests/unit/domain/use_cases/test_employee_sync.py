@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from unittest.mock import call, create_autospec
+from unittest.mock import MagicMock, call, create_autospec
 from uuid import UUID, uuid4
 
 import anyio
@@ -31,6 +31,16 @@ from domain.use_cases.employee_sync import (
 )
 
 
+@pytest.fixture
+def source() -> MagicMock:
+    return create_autospec(EmployeeSource, instance=True, spec_set=True)
+
+
+@pytest.fixture
+def writer() -> MagicMock:
+    return create_autospec(EmployeeWriter, instance=True, spec_set=True)
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     ("limit", "total_count", "expected_counts"),
@@ -44,6 +54,8 @@ async def test_employee_sync_publishes_records(
     limit: int | None,
     total_count: int,
     expected_counts: EmployeeSyncCounts,
+    source: MagicMock,
+    writer: MagicMock,
 ) -> None:
     principal_id = "operator"
     run_id = uuid4()
@@ -64,10 +76,8 @@ async def test_employee_sync_publishes_records(
                 employee, total=total_count, available=available_count
             )
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.side_effect = [
         EmployeeWriteOutcome.CREATED,
@@ -110,11 +120,10 @@ async def test_employee_sync_publishes_records(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("limit", [0, -1])
-async def test_employee_sync_rejects_invalid_limit(limit: int) -> None:
+async def test_employee_sync_rejects_invalid_limit(
+    limit: int, source: MagicMock, writer: MagicMock
+) -> None:
     principal_id = "operator"
-
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
 
     async with aclosing(
         sync_employees(
@@ -132,7 +141,9 @@ async def test_employee_sync_rejects_invalid_limit(limit: int) -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_source_empty() -> None:
+async def test_employee_sync_discards_run_when_source_empty(
+    source: MagicMock, writer: MagicMock
+) -> None:
     principal_id = "operator"
     run_id = uuid4()
 
@@ -142,10 +153,8 @@ async def test_employee_sync_discards_run_when_source_empty() -> None:
         for employee in employees:
             yield employee
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
 
     events = sync_employees(
@@ -183,7 +192,9 @@ async def test_employee_sync_discards_run_when_source_empty() -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_source_fails() -> None:
+async def test_employee_sync_discards_run_when_source_fails(
+    source: MagicMock, writer: MagicMock
+) -> None:
     run_id = uuid4()
     employee = Employee("first")
 
@@ -191,10 +202,8 @@ async def test_employee_sync_discards_run_when_source_fails() -> None:
         yield EmployeeStreamItem(employee, total=2, available=2)
         raise RuntimeError("source failed")
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
 
@@ -237,7 +246,9 @@ async def test_employee_sync_discards_run_when_source_fails() -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_staging_fails() -> None:
+async def test_employee_sync_discards_run_when_staging_fails(
+    source: MagicMock, writer: MagicMock
+) -> None:
     run_id = uuid4()
     employees = [Employee("first"), Employee("second")]
     source_closed = False
@@ -250,10 +261,8 @@ async def test_employee_sync_discards_run_when_staging_fails() -> None:
         finally:
             source_closed = True
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.side_effect = [
         EmployeeWriteOutcome.CREATED,
@@ -301,17 +310,17 @@ async def test_employee_sync_discards_run_when_staging_fails() -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_publish_fails() -> None:
+async def test_employee_sync_discards_run_when_publish_fails(
+    source: MagicMock, writer: MagicMock
+) -> None:
     run_id = uuid4()
     employee = Employee("first")
 
     async def stream_employees() -> AsyncIterator[EmployeeStreamItem]:
         yield EmployeeStreamItem(employee, total=1, available=1)
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
     writer.publish_sync.side_effect = RuntimeError("store failed")
@@ -356,7 +365,9 @@ async def test_employee_sync_discards_run_when_publish_fails() -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_generator_closed() -> None:
+async def test_employee_sync_discards_run_when_generator_closed(
+    source: MagicMock, writer: MagicMock
+) -> None:
     run_id = uuid4()
     employee = Employee("first")
     source_closed = False
@@ -368,10 +379,8 @@ async def test_employee_sync_discards_run_when_generator_closed() -> None:
         finally:
             source_closed = True
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
 
@@ -413,7 +422,9 @@ async def test_employee_sync_discards_run_when_generator_closed() -> None:
 
 
 @pytest.mark.anyio
-async def test_employee_sync_discards_run_when_cancelled() -> None:
+async def test_employee_sync_discards_run_when_cancelled(
+    source: MagicMock, writer: MagicMock
+) -> None:
     principal_id = "operator"
     run_id = uuid4()
     employee = Employee("first")
@@ -442,10 +453,8 @@ async def test_employee_sync_discards_run_when_cancelled() -> None:
         await anyio.lowlevel.checkpoint()
         discard_completed.set()
 
-    source = create_autospec(EmployeeSource, instance=True, spec_set=True)
     source.stream_employees.return_value = stream_employees()
 
-    writer = create_autospec(EmployeeWriter, instance=True, spec_set=True)
     writer.begin_sync.return_value = run_id
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
     writer.discard_sync.side_effect = discard_sync

@@ -82,6 +82,7 @@ class _QdrantConfig(BaseModel):
     port_http: int = Field(default=6333, gt=0)
     api_key: str = ""
     collection: str = "han"
+    https: bool = False
 
 
 class Config(BaseSettings):

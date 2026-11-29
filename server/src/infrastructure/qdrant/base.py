@@ -9,13 +9,13 @@ class QdrantBase:
     """Own the configured sync setup client and async runtime client."""
 
     def __init__(self) -> None:
-        settings = config.qdrant
-        self.collection: str = settings.collection
+        self.collection: str = config.qdrant.collection
         self._setup_client: QdrantClient = QdrantClient(
-            host=settings.host,
-            port=settings.port_http,
-            api_key=settings.api_key,
+            host=config.qdrant.host,
+            port=config.qdrant.port_http,
+            api_key=config.qdrant.api_key,
             timeout=30,
+            https=config.qdrant.https,
         )
         try:
             if not self._setup_client.collection_exists(self.collection):
@@ -31,9 +31,9 @@ class QdrantBase:
             raise
         try:
             self.client: AsyncQdrantClient = AsyncQdrantClient(
-                host=settings.host,
-                port=settings.port_http,
-                api_key=settings.api_key,
+                host=config.qdrant.host,
+                port=config.qdrant.port_http,
+                api_key=config.qdrant.api_key,
                 timeout=30,
             )
         except BaseException:

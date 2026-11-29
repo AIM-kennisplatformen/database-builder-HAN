@@ -47,7 +47,7 @@ venv = ".venv"
 allowedUntypedLibraries = ["msgraph.generated", "typedb"]
 
 executionEnvironments = [
-  { root = "tests", extraPaths = ["src", "tests"], reportAny = false, reportExplicitAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },
+  { root = "tests", extraPaths = ["src", "tests"], reportAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },
   { root = "src" },
   { root = "migrations", extraPaths = ["src"], reportUnusedCallResult = false }
 ]

@@ -1,0 +1,32 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/item-1/content
+  response:
+    body:
+      string: ''
+    headers:
+      location:
+      - https://download.example.test/sanitized-content-token
+    status:
+      code: 302
+      message: Found
+- request:
+    body: ''
+    headers: {}
+    method: GET
+    uri: https://download.example.test/sanitized-content-token
+  response:
+    body:
+      string: redacted document bytes
+    headers:
+      content-type:
+      - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    status:
+      code: 200
+      message: OK
+version: 1

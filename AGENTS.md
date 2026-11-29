@@ -16,13 +16,26 @@ This behaviour is only allowed when you are asked to make changes.
 - Concurrently:
 	- Instruct the subagent CODER to write code against the requirements and API contract
 	- Instruct the subagent TESTER to write tests against the requirements and API contract
-- Instruct the subagent REVIEWER to review the code and tests against the requirements
-- Return to the caller the results subagents combined with the matching to the requirements
+- Compare the results of the subagents with the requirements
+	- Missing requirements fail the review
+	- Work that wasn't needed for the requirements fail the review
+- Run `uv run poe check`
+	- If it succeeds run:
+		- `uv run poe coverage --cov <MODULE> <TESTS>`
+		- If tests pass, the code changed was part of `server/tests` or `server/src` and the SonarQube MCP server is available:
+			- Analyse the code through `uv run poe sonar`
+			- View the issues through the SonarQube MCP server
+- Give a condensed opinion on the changes including:
+	- Anything that caused the review to fail
+	- Anything that is not in line with the rest of the code base
+	- Any inconsistensies
+	- New patterns and strategies
 
 ## SUB AGENT behaviour
 
 ### CODER
 
+- Follow the [naming conventions](docs/software-guidebook/naming-conventions.md)
 - Do NOT write any code not relevant to the requirements
 - Do NOT write any tests
 - Keep the same style as the rest of the code base
@@ -30,31 +43,13 @@ This behaviour is only allowed when you are asked to make changes.
 
 ### TESTER
 
+- Follow the [naming conventions](docs/software-guidebook/naming-conventions.md)
+- Follow the [testing strategy](docs/software-guidebook/testing-strategy.md)
 - Do not write any tests not relevant to the requirement
 - Do NOT write any source code
 - Prefer using API tests over unit tests
 - Mock calls to external services
 - Return the list of modified files and blockers
-
-### REVIEWER
-
-- Do NOT write any code
-- Review the changes from the uncommited code unless otherwise specified
-- Compare the results with the requirements
-	- Missing requirements fail the review
-	- Work that wasn't needed for the requirements fail the review
-- Run `uv run poe check`
-	- If it succeeds run:
-		- `uv run poe coverage --cov <MODULE> <TESTS>`
-		- If tests pass and the SonarQube MCP server is available:
-			- Analyse the code through `uv run poe sonar`
-			- View the issues through the SonarQube MCP server
-- Return to the main AGENT either
-	- PASS
-	- FAILED including:
-		- Anything that caused the review to fail
-		- Anything that is not in line with the rest of the code base
-		- Any inconsistensies
 
 ## MS Graph API Call
 

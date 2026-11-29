@@ -1,0 +1,18 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta
+  response:
+    body:
+      string: '{"value":[{"id":"item-1","name":"report.docx","file":{"mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","hashes":{"sha1Hash":"redacted-hash"}},"size":42,"cTag":"c-tag-1","webUrl":"https://example.test/report.docx"}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=sanitized-cursor"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1
