@@ -44,6 +44,7 @@ addopts = "--record-mode=none --import-mode=importlib"
 include = ["src", "tests"]
 venvPath = "."
 venv = ".venv"
+allowedUntypedLibraries = ["msgraph.generated", "typedb"]
 
 executionEnvironments = [
   { root = "tests", extraPaths = ["src", "tests"], reportAny = false, reportExplicitAny = false, reportMissingTypeStubs = false, reportUnusedCallResult = false },

@@ -31,7 +31,7 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
     def __init__(self, base: TypeDbBase) -> None:
         self._base: TypeDbBase = base
         with self._base.transaction(TransactionType.SCHEMA) as transaction:
-            _ = transaction.query(_SCHEMA).resolve()
+            _ = transaction.query(_SCHEMA).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             transaction.commit()
 
     @override
@@ -42,13 +42,13 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
             separators=(",", ":"),
         )
         with self._base.transaction(TransactionType.WRITE) as transaction:
-            _ = transaction.query(
+            _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 """given $identity: string;
                 put $document isa source-file-ingestion,
                   has source-file-identity == $identity;""",
                 given_rows=[{"identity": identity}],
             ).resolve()
-            _ = transaction.query(
+            _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 """given
                   $identity: string,
                   $drive: string,
