@@ -24,10 +24,20 @@ Document ingestion accepts the existing include and exclude selector shape, with
 ```json
 {
   "include": [
-    {"drive_id": "drive-id", "paths": ["/A"], "extensions": [".pdf", ".md"], "depth": 2}
+    {
+      "drive_id": "drive-id",
+      "paths": ["/A"],
+      "extensions": [".pdf", ".md"],
+      "depth": 2
+    }
   ],
   "exclude": [
-    {"drive_id": "drive-id", "paths": ["/A/private"], "extensions": [], "depth": 1}
+    {
+      "drive_id": "drive-id",
+      "paths": ["/A/private"],
+      "extensions": [],
+      "depth": 1
+    }
   ]
 }
 ```
@@ -42,14 +52,14 @@ More-specific paths override only the extension decisions they explicitly name. 
 
 Report a distinct outcome for every selected file. At minimum distinguish:
 
-| Outcome | Meaning |
-| --- | --- |
-| `processed` | Text was extracted, passages were formed and embedded, and a complete generation was published. |
-| `unchanged` | Source content and relevant processing policy match the active successful result; no rebuild was needed. |
-| `no_readable_text` | The file is supported or inspected but contains no extractable text, such as a scanned PDF. |
-| `unsupported` | The file format is outside the supported set. |
-| `failed` | A processing stage failed after its bounded retry attempts. The previous complete generation, if any, remains active. |
-| `outdated` | The source changed during processing or the result needs rebuilding under the current processing policy. |
+| Outcome            | Meaning                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `processed`        | Text was extracted, passages were formed and embedded, and a complete generation was published.                       |
+| `unchanged`        | Source content and relevant processing policy match the active successful result; no rebuild was needed.              |
+| `no_readable_text` | The file is supported or inspected but contains no extractable text, such as a scanned PDF.                           |
+| `unsupported`      | The file format is outside the supported set.                                                                         |
+| `failed`           | A processing stage failed after its bounded retry attempts. The previous complete generation, if any, remains active. |
+| `outdated`         | The source changed during processing or the result needs rebuilding under the current processing policy.              |
 
 The exact event field names can follow the API conventions. The run response or event stream must identify the drive and file for each outcome, identify the failed stage when applicable, and summarize per-drive refresh and processing results. Keep run reporting within the request and event-stream operation; a durable background job and reconnect endpoint are outside this delivery. Metadata refresh keeps its current request-bound cancellation behavior.
 

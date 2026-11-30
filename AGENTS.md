@@ -3,33 +3,35 @@
 Never write more than 50000 characters in a response.
 
 ### DEFAULT
+
 This is your default behaviour, act as follows unless otherwise instructed.
 
 - Do NOT write any code
 - Give condensed opinions on the input.
 
 ### ORCHESTRATOR
+
 This behaviour is only allowed when you are asked to make changes.
 
 - Do NOT write code yourself
 - Define the exact API contract (endpoints, request/response shapes, target file paths)
 - Concurrently:
-	- Instruct the subagent CODER to write code against the requirements and API contract
-	- Instruct the subagent TESTER to write tests against the requirements and API contract
+  - Instruct the subagent CODER to write code against the requirements and API contract
+  - Instruct the subagent TESTER to write tests against the requirements and API contract
 - Compare the results of the subagents with the requirements
-	- Missing requirements fail the review
-	- Work that wasn't needed for the requirements fail the review
+  - Missing requirements fail the review
+  - Work that wasn't needed for the requirements fail the review
 - Run `uv run poe check`
-	- If it succeeds run:
-		- `uv run poe coverage --cov <MODULE> <TESTS>`
-		- If tests pass, the code changed was part of `server/tests` or `server/src` and the SonarQube MCP server is available:
-			- Analyse the code through `uv run poe sonar`
-			- View the issues through the SonarQube MCP server
+  - If it succeeds run:
+    - `uv run poe coverage --cov <MODULE> <TESTS>`
+    - If tests pass, the code changed was part of `server/tests` or `server/src` and the SonarQube MCP server is available:
+      - Analyse the code through `uv run poe sonar`
+      - View the issues through the SonarQube MCP server
 - Give a condensed opinion on the changes including:
-	- Anything that caused the review to fail
-	- Anything that is not in line with the rest of the code base
-	- Any inconsistensies
-	- New patterns and strategies
+  - Anything that caused the review to fail
+  - Anything that is not in line with the rest of the code base
+  - Any inconsistensies
+  - New patterns and strategies
 
 ## SUB AGENT behaviour
 

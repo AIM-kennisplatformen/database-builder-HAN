@@ -4,11 +4,11 @@ Tests should protect domain rules and application workflows through assertions a
 
 This strategy applies to [`server/`](../../server/). The employee synchronization and deletion tests are the reference for application workflow tests. Document ingestion has domain, API unit, and persistence tests, but still needs HTTP-driven workflow coverage. The existing API unit tests do not follow the layout required below.
 
-| Layer | Test approach | Mock boundary |
-| --- | --- | --- |
-| Domain use cases | Unit tests for decisions, transitions, and failure handling | Domain ports, using `create_autospec()` |
-| External adapters | Isolated tests with production client libraries and recorded HTTP interactions | HTTP transport |
-| Application workflows | Integration tests through FastAPI with real PostgreSQL, Qdrant, and TypeDB | External HTTP transport only |
+| Layer                 | Test approach                                                                  | Mock boundary                           |
+| --------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
+| Domain use cases      | Unit tests for decisions, transitions, and failure handling                    | Domain ports, using `create_autospec()` |
+| External adapters     | Isolated tests with production client libraries and recorded HTTP interactions | HTTP transport                          |
+| Application workflows | Integration tests through FastAPI with real PostgreSQL, Qdrant, and TypeDB     | External HTTP transport only            |
 
 ## Current coverage
 

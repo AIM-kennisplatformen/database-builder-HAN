@@ -1,18 +1,18 @@
 interactions:
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
-  response:
-    body:
-      string: '{"value":[{"id":null,"displayName":"private-graph-detail","@odata.type":"#microsoft.graph.group"}]}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":null,"displayName":"private-graph-detail","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
 version: 1

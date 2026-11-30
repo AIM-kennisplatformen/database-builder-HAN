@@ -36,13 +36,13 @@ The `api` package owns HTTP routes and Pydantic request and response models. Rou
 
 The dependency rules are:
 
-| Module | May depend on project modules |
-| ------ | ----------------------------- |
-| `api` | `domain` |
-| `domain` | None |
-| `config.py`, `logger.py` | None |
-| `infrastructure` | `domain`, `config.py`, `logger.py` |
-| `main.py` | `api`, `domain`, `infrastructure`, `config.py`, `logger.py` |
+| Module                   | May depend on project modules                               |
+| ------------------------ | ----------------------------------------------------------- |
+| `api`                    | `domain`                                                    |
+| `domain`                 | None                                                        |
+| `config.py`, `logger.py` | None                                                        |
+| `infrastructure`         | `domain`, `config.py`, `logger.py`                          |
+| `main.py`                | `api`, `domain`, `infrastructure`, `config.py`, `logger.py` |
 
 PostgreSQL retains source records and refresh state, while TypeDB stores modeled graph data ([ADR-004](adr/ADR-004-data-storage.md)). The target also reserves a Qdrant adapter for document RAG. These technologies belong behind persistence ports. Microsoft Graph access belongs behind a service port. The first port and adapter contracts will be defined as those workflows are implemented.
 

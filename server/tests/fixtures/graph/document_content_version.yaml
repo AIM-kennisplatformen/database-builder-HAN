@@ -1,18 +1,18 @@
 interactions:
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/item-1?$select=cTag
-  response:
-    body:
-      string: '{"cTag":"content-v1"}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/item-1?$select=cTag
+    response:
+      body:
+        string: '{"cTag":"content-v1"}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
 version: 1

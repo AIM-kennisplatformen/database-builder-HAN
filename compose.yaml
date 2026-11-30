@@ -10,7 +10,10 @@ services:
     volumes:
       - han_postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES__USER} -d $${POSTGRES__DB}"]
+      test: [
+        "CMD-SHELL",
+        "pg_isready -U $${POSTGRES__USER} -d $${POSTGRES__DB}",
+      ]
       interval: 5s
       timeout: 5s
       retries: 10

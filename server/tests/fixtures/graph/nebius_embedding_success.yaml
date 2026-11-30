@@ -1,20 +1,20 @@
 interactions:
-- request:
-    body: '{"input":["probe"],"model":"test-embedding-model","encoding_format":"float"}'
-    headers:
-      accept:
-      - application/json
-      content-type:
-      - application/json
-    method: POST
-    uri: https://openai.example/v1/embeddings
-  response:
-    body:
-      string: '{"data":[{"object":"embedding","embedding":[0.125,0.875],"index":0}],"model":"test-embedding-model","object":"list","usage":{"prompt_tokens":1,"total_tokens":1}}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
+  - request:
+      body: '{"input":["probe"],"model":"test-embedding-model","encoding_format":"float"}'
+      headers:
+        accept:
+          - application/json
+        content-type:
+          - application/json
+      method: POST
+      uri: https://openai.example/v1/embeddings
+    response:
+      body:
+        string: '{"data":[{"object":"embedding","embedding":[0.125,0.875],"index":0}],"model":"test-embedding-model","object":"list","usage":{"prompt_tokens":1,"total_tokens":1}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
 version: 1

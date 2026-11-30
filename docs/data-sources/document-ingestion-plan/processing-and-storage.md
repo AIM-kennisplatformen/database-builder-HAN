@@ -42,22 +42,21 @@ At query time, use the requesting user's current Graph access to constrain candi
 
 A delegated deleted marker or missing item can mean the ingesting operator lost visibility, rather than that the shared file was deleted. Do not remove shared document data or vectors solely because one operator's observation is missing. A verified-deletion purge workflow is outside this delivery.
 
-
 ## Freshness and interruption boundaries
 
 After acquiring a file claim, ingestion reads its current observation and processing state again. If those values changed, it reapplies the original selection. A file already completed by another run becomes a successful no-op unless an explicit selector still requests reprocessing. A changed observation or lost visibility records a file failure without changing shared processing state.
 
 For a known content tag, ingestion asks Graph for the current `cTag` after embedding and immediately before Qdrant publication. Reusing a matching TypeDB generation performs that check before recording its outcome instead. A conflicting known TypeDB tag also causes an early check before conversion, preventing an older observation from replacing a newer publication. Unknown tags cannot establish immutable content: they receive normal processing, cannot use generation recovery, and have no tag-based freshness guarantee. A `cTag` check and activation are separate remote calls; a change between them remains possible.
 
-| Interruption point | Preserved state and recovery |
-| --- | --- |
-| Discovery before checkpoint publication | Discard unpublished staging; retain the prior catalog and cursor. |
-| Download, conversion, or embedding before Qdrant publication | No new generation is active; retain the prior publication. Cancellation aborts the operation and releases its file claims. |
-| Qdrant publication before TypeDB activation | Cancellation reaches an explicit checkpoint and discards the known unactivated generation. A process crash can leave orphan points. |
-| TypeDB activation response is ambiguous | Read back activation; retain a confirmed active generation. If readback fails, preserve potentially active points. |
-| TypeDB activation succeeds, PostgreSQL outcome fails | Keep the active generation. A later retry verifies source and policy and reconciles PostgreSQL without downloading or embedding again. |
-| During the PostgreSQL outcome transaction | The attempt and shared processing state commit together or roll back together. A published TypeDB generation remains active; retry reconciles an outcome that did not commit. |
-| Process crash | At next startup mark running operations and file claims interrupted and clear unfinished inventory staging; retain completed checkpoints and publications. |
+| Interruption point                                           | Preserved state and recovery                                                                                                                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery before checkpoint publication                      | Discard unpublished staging; retain the prior catalog and cursor.                                                                                                             |
+| Download, conversion, or embedding before Qdrant publication | No new generation is active; retain the prior publication. Cancellation aborts the operation and releases its file claims.                                                    |
+| Qdrant publication before TypeDB activation                  | Cancellation reaches an explicit checkpoint and discards the known unactivated generation. A process crash can leave orphan points.                                           |
+| TypeDB activation response is ambiguous                      | Read back activation; retain a confirmed active generation. If readback fails, preserve potentially active points.                                                            |
+| TypeDB activation succeeds, PostgreSQL outcome fails         | Keep the active generation. A later retry verifies source and policy and reconciles PostgreSQL without downloading or embedding again.                                        |
+| During the PostgreSQL outcome transaction                    | The attempt and shared processing state commit together or roll back together. A published TypeDB generation remains active; retry reconciles an outcome that did not commit. |
+| Process crash                                                | At next startup mark running operations and file claims interrupted and clear unfinished inventory staging; retain completed checkpoints and publications.                    |
 
 Run one application instance with one worker. Startup recovery treats every running row as belonging to a previous process.
 

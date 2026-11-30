@@ -17,17 +17,17 @@ The delivery supports files on discovered Microsoft Graph group drives only. It 
 
 ## Decisions at a glance
 
-| Concern | Delivery behavior |
-| --- | --- |
-| Source scope | Discovered group drives and files selected by drive, path, and extension. Separately shared files are excluded. |
-| Metadata refresh | Always refresh selected drives before selecting files for processing. Process only from each newly published snapshot. |
-| Selectors | Use include and exclude drive/path/extension selectors. Apply the agreed specificity and conflict rules described in [selection and API behavior](selection-and-api.md). |
-| Supported formats | DOCX, TXT, MD, text-based PDF, and XLSX. Unsupported or unreadable files receive per-file outcomes. |
-| No readable text | Report `no_readable_text`; OCR and image-only extraction are deferred. |
-| Processing | Extract text and structure, form passages with best-available source locations, and embed passages. |
-| Publication | Publish complete per-file Qdrant generations through an active-generation reference in PostgreSQL. A failed rebuild leaves the previous complete generation active. |
-| Change detection | Reprocess when source content or relevant processing policy changes. Verify the source content version before publication. |
-| Access | Ingestion records observations; it does not grant reader access. Search checks the requesting user's current Graph access at query time. |
+| Concern           | Delivery behavior                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source scope      | Discovered group drives and files selected by drive, path, and extension. Separately shared files are excluded.                                                          |
+| Metadata refresh  | Always refresh selected drives before selecting files for processing. Process only from each newly published snapshot.                                                   |
+| Selectors         | Use include and exclude drive/path/extension selectors. Apply the agreed specificity and conflict rules described in [selection and API behavior](selection-and-api.md). |
+| Supported formats | DOCX, TXT, MD, text-based PDF, and XLSX. Unsupported or unreadable files receive per-file outcomes.                                                                      |
+| No readable text  | Report `no_readable_text`; OCR and image-only extraction are deferred.                                                                                                   |
+| Processing        | Extract text and structure, form passages with best-available source locations, and embed passages.                                                                      |
+| Publication       | Publish complete per-file Qdrant generations through an active-generation reference in PostgreSQL. A failed rebuild leaves the previous complete generation active.      |
+| Change detection  | Reprocess when source content or relevant processing policy changes. Verify the source content version before publication.                                               |
+| Access            | Ingestion records observations; it does not grant reader access. Search checks the requesting user's current Graph access at query time.                                 |
 
 ## Document map
 

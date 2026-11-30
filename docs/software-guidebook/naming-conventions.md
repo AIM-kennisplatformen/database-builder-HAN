@@ -18,13 +18,13 @@ The **domain** is the broader business area or feature, such as `Employee`, `Doc
 
 Examples:
 
-| Earlier name suggestion | Proposed name |
-| --- | --- |
-| `PostgresIbWriter` | `IbWriterPostgres` |
-| `PostgresRhaWriter` | `RhaWriterPostgres` |
-| `PostgresDocumentStore` | `DocumentStorePostgres` |
-| `EmployeePostgresWriter` | `EmployeeWriterPostgres` |
-| `MsGraphEmployeeSource` | `EmployeeSourceMsGraph` |
+| Earlier name suggestion            | Proposed name                      |
+| ---------------------------------- | ---------------------------------- |
+| `PostgresIbWriter`                 | `IbWriterPostgres`                 |
+| `PostgresRhaWriter`                | `RhaWriterPostgres`                |
+| `PostgresDocumentStore`            | `DocumentStorePostgres`            |
+| `EmployeePostgresWriter`           | `EmployeeWriterPostgres`           |
+| `MsGraphEmployeeSource`            | `EmployeeSourceMsGraph`            |
 | `SharePointDocumentMetadataSource` | `DocumentMetadataSourceSharePoint` |
 
 Where a domain and subject are both present, preserve both in that order. `Metadata` is the domain and `Drive` is the subject, so the order is `MetadataDrive`, not `DriveMetadata`. Related classes should group conceptually by domain and subject rather than relying on individual exceptions.
@@ -51,17 +51,17 @@ Names such as `GroupDrives` may be appropriate if the class represents a collect
 
 Use consistent role endings and keep the technology at the end of adapter names:
 
-| Type | Convention | Example |
-| --- | --- | --- |
-| Domain entity | `Subject` | `Employee` |
-| Request | `SubjectActionRequest` | `EmployeeSyncRequest` |
-| Result | `SubjectActionResult` | `EmployeeSyncResult` |
-| Progress | `SubjectActionProgress` | `EmployeeSyncProgress` |
-| API request | `SubjectActionRequestBody` | `EmployeeSyncRequestBody` |
-| API response | `SubjectActionResponse` | `EmployeeSyncResponse` |
-| Port | `DomainSubjectRole` | `EmployeeWriter` |
-| Adapter | `DomainSubjectRoleTechnology` | `EmployeeWriterPostgres` |
-| Exception | `Domain[Subject]RoleFailureReason` | `EmployeeSourceUnavailable`, `UbwfrisStoreUnavailable` |
+| Type          | Convention                         | Example                                                |
+| ------------- | ---------------------------------- | ------------------------------------------------------ |
+| Domain entity | `Subject`                          | `Employee`                                             |
+| Request       | `SubjectActionRequest`             | `EmployeeSyncRequest`                                  |
+| Result        | `SubjectActionResult`              | `EmployeeSyncResult`                                   |
+| Progress      | `SubjectActionProgress`            | `EmployeeSyncProgress`                                 |
+| API request   | `SubjectActionRequestBody`         | `EmployeeSyncRequestBody`                              |
+| API response  | `SubjectActionResponse`            | `EmployeeSyncResponse`                                 |
+| Port          | `DomainSubjectRole`                | `EmployeeWriter`                                       |
+| Adapter       | `DomainSubjectRoleTechnology`      | `EmployeeWriterPostgres`                               |
+| Exception     | `Domain[Subject]RoleFailureReason` | `EmployeeSourceUnavailable`, `UbwfrisStoreUnavailable` |
 
 Use the domain qualifier when it disambiguates the subject or role. An exception that crosses module boundaries should identify its domain, as described in C5.
 
@@ -91,27 +91,27 @@ This rule applies to ordinary functions and methods. Preserve required protocol/
 
 Use verbs to communicate the behavior:
 
-| Verb | Meaning |
-| --- | --- |
-| `get_` | Obtain a specific object; may perform I/O |
-| `list_` | Return a materialized collection |
-| `stream_` | Yield items incrementally |
-| `fetch_` | Retrieve data from an external service |
-| `find_` | Search for a matching item that may be absent |
-| `select_` | Choose items according to criteria |
-| `filter_` | Remove items that do not match criteria |
-| `build_` | Construct an object without persisting it |
-| `parse_` | Convert external or serialized input into a structured form |
-| `normalize_` | Convert a representation into canonical form |
-| `validate_` | Check a condition and raise on invalid input |
-| `is_`, `has_`, `can_` | Return a boolean |
-| `begin_` | Start an operation |
-| `stage_` | Write provisional data |
-| `publish_` | Make staged data visible |
-| `record_` | Persist an observation or outcome |
-| `delete_` | Remove data |
-| `refresh_` | Update data from an authoritative source |
-| `sync_` | Reconcile a destination with a source |
+| Verb                  | Meaning                                                     |
+| --------------------- | ----------------------------------------------------------- |
+| `get_`                | Obtain a specific object; may perform I/O                   |
+| `list_`               | Return a materialized collection                            |
+| `stream_`             | Yield items incrementally                                   |
+| `fetch_`              | Retrieve data from an external service                      |
+| `find_`               | Search for a matching item that may be absent               |
+| `select_`             | Choose items according to criteria                          |
+| `filter_`             | Remove items that do not match criteria                     |
+| `build_`              | Construct an object without persisting it                   |
+| `parse_`              | Convert external or serialized input into a structured form |
+| `normalize_`          | Convert a representation into canonical form                |
+| `validate_`           | Check a condition and raise on invalid input                |
+| `is_`, `has_`, `can_` | Return a boolean                                            |
+| `begin_`              | Start an operation                                          |
+| `stage_`              | Write provisional data                                      |
+| `publish_`            | Make staged data visible                                    |
+| `record_`             | Persist an observation or outcome                           |
+| `delete_`             | Remove data                                                 |
+| `refresh_`            | Update data from an authoritative source                    |
+| `sync_`               | Reconcile a destination with a source                       |
 
 For example, use `list_user_groups` when a function collects streamed groups into a tuple. Do not use `get_` as a universal verb for calculations, transformations, or side effects.
 
@@ -169,12 +169,12 @@ Use `_by_` when a mapping's key is important to understanding or using the value
 
 Use prefixes with distinct meanings:
 
-| Prefix | Meaning | Example |
-| --- | --- | --- |
-| `is_` | Current state | `is_published` |
-| `has_` | Presence | `has_metadata` |
-| `can_` | Capability | `can_scan_drive` |
-| `should_` | Decision | `should_publish_snapshot` |
+| Prefix    | Meaning       | Example                   |
+| --------- | ------------- | ------------------------- |
+| `is_`     | Current state | `is_published`            |
+| `has_`    | Presence      | `has_metadata`            |
+| `can_`    | Capability    | `can_scan_drive`          |
+| `should_` | Decision      | `should_publish_snapshot` |
 
 Apply this convention to model fields when appropriate; for example, `deferred: bool` could be `is_deferred`. Do not rename externally serialized fields without accounting for compatibility.
 
@@ -228,13 +228,13 @@ Examples include `infrastructure/msgraph/document_metadata/source.py`, `infrastr
 
 When a directory already supplies the concept, name the child for its responsibility:
 
-| Avoid | Prefer |
-| --- | --- |
-| `employees/employee_source.py` | `employees/source.py` |
-| `employees/employee_store.py` | `employees/store.py` |
-| `documents/document_store.py` | `documents/store.py` |
-| `document_metadata/document_metadata_scan.py` | `document_metadata/scan.py` |
-| `metadata_refresh/metadata_refresh.py` | `metadata_refresh/refresh.py` |
+| Avoid                                         | Prefer                        |
+| --------------------------------------------- | ----------------------------- |
+| `employees/employee_source.py`                | `employees/source.py`         |
+| `employees/employee_store.py`                 | `employees/store.py`          |
+| `documents/document_store.py`                 | `documents/store.py`          |
+| `document_metadata/document_metadata_scan.py` | `document_metadata/scan.py`   |
+| `metadata_refresh/metadata_refresh.py`        | `metadata_refresh/refresh.py` |
 
 Keep a repeated prefix only when removing it would make the filename ambiguous or when a public import path needs to be preserved for compatibility.
 

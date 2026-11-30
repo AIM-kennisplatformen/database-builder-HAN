@@ -1,98 +1,98 @@
 interactions:
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
-  response:
-    body:
-      string: '{"value":[{"id":"group-1","displayName":"Sanitized Research Group","@odata.type":"#microsoft.graph.group"},{"id":"group-empty","displayName":"Group without documents","@odata.type":"#microsoft.graph.group"}]}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
-  response:
-    body:
-      string: '{"value":[{"id":"drive-1","name":"Research Documents"}]}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta
-  response:
-    body:
-      string: '{}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
-  response:
-    body:
-      string: '{"error":{"code":"NotFound","message":"Team not found"}}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 404
-      message: Not Found
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/groups/group-empty/drives
-  response:
-    body:
-      string: '{"value":[]}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/teams/group-empty/channels
-  response:
-    body:
-      string: '{"error":{"code":"NotFound","message":"Team not found"}}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 404
-      message: Not Found
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":"group-1","displayName":"Sanitized Research Group","@odata.type":"#microsoft.graph.group"},{"id":"group-empty","displayName":"Group without documents","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
+    response:
+      body:
+        string: '{"value":[{"id":"drive-1","name":"Research Documents"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta
+    response:
+      body:
+        string: "{}"
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
+    response:
+      body:
+        string: '{"error":{"code":"NotFound","message":"Team not found"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 404
+        message: Not Found
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-empty/drives
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-empty/channels
+    response:
+      body:
+        string: '{"error":{"code":"NotFound","message":"Team not found"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 404
+        message: Not Found
 version: 1
