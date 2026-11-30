@@ -78,9 +78,16 @@ class _QdrantConfig(BaseModel):
     host: str = "127.0.0.1"
     port_rpc: int = Field(default=6334, gt=0)
     port_http: int = Field(default=6333, gt=0)
-    api_key: str = ""
+    api_key: str | None = None
     collection: str = "han"
     https: bool = False
+
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key(cls, value: str | None) -> str | None:
+        if value == "":
+            value = None
+        return value
 
 
 class Config(BaseSettings):
