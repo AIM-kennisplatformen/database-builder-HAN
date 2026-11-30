@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:v1.16.2
+    image: qdrant/qdrant:v1.20
     ports:
       - "${QDRANT__PORT_HTTP:-6333}:6333"
       - "${QDRANT__PORT_RPC:-6334}:6334"

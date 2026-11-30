@@ -25,4 +25,4 @@ These endpoints clear global stored data for their use case and remove the match
 
 The snapshot endpoints return 409 while an ingestion for the affected data is running.
 
-Document ingestion uses `POST /api/v1/documents/groups/{group_id}/ingestion`, which owns one durable operation across discovery, selection, and processing, with per-drive checkpoints and per-document publication. Standalone metadata ingestion and metadata reset endpoints are no longer available.
+Document ingestion uses `POST /api/v1/documents/groups/{group_id}/ingestion`, which owns one durable operation across discovery, selection, and processing, with per-drive checkpoints and per-document publication. Standalone metadata ingestion and metadata reset endpoints are no longer available. Run one application instance with one worker; startup recovery treats running ingestion rows as interrupted work from the previous process.
