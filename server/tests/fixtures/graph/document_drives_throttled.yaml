@@ -1,0 +1,18 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+  response:
+    body:
+      string: '{"error":{"code":"GraphFailure","message":"private-graph-detail"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 429
+      message: Too Many Requests
+version: 1

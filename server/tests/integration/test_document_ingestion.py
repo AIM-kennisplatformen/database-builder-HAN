@@ -662,6 +662,62 @@ async def test_changed_source_rejects_stale_content_and_preserves_published_gene
     assert vcr.all_played
 
 
+@pytest.mark.anyio
+@pytest.mark.default_cassette("me.yaml")
+@pytest.mark.parametrize(
+    ("selection", "detail"),
+    [
+        pytest.param(
+            {},
+            "Group is not accessible",
+            marks=pytest.mark.vcr("document_ingestion_group_inaccessible.yaml"),
+            id="inaccessible-group",
+        ),
+        pytest.param(
+            {"include": [{"drive_id": "unavailable-drive"}]},
+            "Metadata source request failed",
+            marks=pytest.mark.vcr("document_ingestion_drive_selection.yaml"),
+            id="unavailable-included-drive",
+        ),
+        pytest.param(
+            {"exclude": [{"drive_id": "unavailable-drive"}]},
+            "drive IDs are not available in this group: unavailable-drive",
+            marks=pytest.mark.vcr("document_ingestion_drive_selection.yaml"),
+            id="unknown-excluded-drive",
+        ),
+    ],
+)
+async def test_invalid_discovery_selection_fails_stream_and_persisted_operation(
+    api_client: httpx.AsyncClient,
+    vcr: Cassette,
+    selection: dict[str, object],
+    detail: str,
+) -> None:
+    response = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json=selection
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["started", "error"]
+    assert events[1][1]["group_id"] == "group-1"
+    assert events[1][1]["error"] == detail
+
+    operation_id = events[0][1]["operation_id"]
+    operation_response = await api_client.get(f"/api/v1/operations/{operation_id}")
+    assert operation_response.status_code == 200
+
+    operation = operation_response.json()
+    assert operation["id"] == operation_id
+    assert operation["kind"] == "document.ingest"
+    assert operation["status"] == "failed"
+    assert operation["failure_code"] == "document.ingestion_failed"
+    assert operation["finished_at"] is not None
+
+    assert vcr.all_played
+
+
 def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
     events: list[tuple[str, dict[str, object]]] = []
     for block in body.strip().split("\n\n"):
