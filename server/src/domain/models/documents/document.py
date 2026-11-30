@@ -5,7 +5,11 @@ from datetime import datetime
 from typing import override
 
 from domain.models.base import ID, AggregateRoot, ValueObject
-from domain.models.documents.content_version import ContentVersion
+
+
+@dataclass(frozen=True)
+class ContentVersion(ValueObject):
+    version: str | None
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from domain.ports.documents.document_vector_store import (
 )
 from domain.ports.documents.document_vectorizer import DocumentVectorizer
 from domain.ports.documents.document_writer import (
+    DocumentInventory,
     DocumentWriter,
     MetadataDriveIngestRun,
 )
@@ -27,6 +28,7 @@ async def _groups(_user_id: str) -> AsyncGenerator[UserGroup]:
 def source() -> MagicMock:
     source = create_autospec(DocumentSource, instance=True, spec_set=True)
     source.stream_user_groups.side_effect = _groups
+    source.get_content_version.return_value = "v1"
     source.scan_metadata.return_value = DocumentMetadataScan(
         (), (), "delta-next", False
     )
@@ -37,8 +39,8 @@ def source() -> MagicMock:
 def writer() -> MagicMock:
     writer = create_autospec(DocumentWriter, instance=True, spec_set=True)
     writer.begin_ingestion.return_value = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
-    writer.claim_file.return_value = True
-    writer.begin_metadata_run.return_value = MetadataDriveIngestRun(
+    writer.inventory = create_autospec(DocumentInventory, instance=True, spec_set=True)
+    writer.inventory.begin_metadata_run.return_value = MetadataDriveIngestRun(
         UUID(int=1), None, False
     )
     return writer

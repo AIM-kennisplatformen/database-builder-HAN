@@ -12,6 +12,7 @@ from domain.models.documents.content_preparation import (
     DocumentProcessingFailed,
     DocumentProcessingStarted,
     IngestionStarted,
+    PublishedDocumentGeneration,
 )
 from domain.models.documents.document_ingestion import (
     DocumentIngestRequest,
@@ -29,11 +30,114 @@ from domain.ports.documents.document_vector_store import (
 from domain.ports.documents.document_vectorizer import DocumentVectorizer
 from domain.ports.documents.document_writer import DocumentWriter
 from domain.use_cases.document_ingestion.discovery import discover_documents
-from domain.use_cases.document_ingestion.processing import process_document
+from domain.use_cases.document_ingestion.processing import (
+    process_document,
+    verify_content_version,
+)
 from domain.use_cases.document_ingestion.selection import (
     build_candidate_path,
     select_candidates,
 )
+
+
+def _completed_event(
+    request: DocumentIngestRequest,
+    candidate: DocumentProcessingCandidate,
+    index: int,
+    total: int,
+    chunk_count: int,
+) -> DocumentProcessingCompleted:
+    return DocumentProcessingCompleted(
+        request.group_id,
+        candidate.drive_id,
+        candidate.item_id,
+        candidate.name,
+        build_candidate_path(candidate),
+        index,
+        total,
+        chunk_count,
+    )
+
+
+async def _record_unprocessed_file(
+    writer: DocumentWriter,
+    operation_id: UUID,
+    request: DocumentIngestRequest,
+    candidate: DocumentProcessingCandidate,
+    index: int,
+    total: int,
+    stage: str,
+    detail: str,
+) -> tuple[DocumentProcessingFailed, bool]:
+    await writer.record_file_outcome(
+        operation_id,
+        candidate.drive_id,
+        candidate.item_id,
+        ProcessingOutcome.FAILED,
+        failure_stage=stage,
+        failure_detail=detail,
+        update_processing_state=False,
+    )
+    return DocumentProcessingFailed(
+        request.group_id,
+        candidate.drive_id,
+        candidate.item_id,
+        candidate.name,
+        build_candidate_path(candidate),
+        index,
+        total,
+        stage,
+        detail,
+    ), False
+
+
+async def _resolve_generation(
+    user_id: str,
+    request: DocumentIngestRequest,
+    candidate: DocumentProcessingCandidate,
+    content_source: DocumentContentSource,
+    processor: ContentProcessor,
+    vectorizer: DocumentVectorizer,
+    vector_store: DocumentVectorStore,
+    ingested_store: IngestedDocumentStore,
+    max_tokens: int,
+) -> PublishedDocumentGeneration:
+    """Reconcile an active publication before preparing a fresh generation."""
+    active = None
+    if candidate.content_version is not None:
+        active = await ingested_store.get_active_generation(
+            candidate.drive_id, candidate.item_id
+        )
+    if (
+        active is not None
+        and active.content_version is not None
+        and active.content_version != candidate.content_version
+    ):
+        await verify_content_version(candidate, content_source)
+    if (
+        active is not None
+        and active.content_version == candidate.content_version
+        and active.processing_policy_version == request.processing_policy_version
+        and active.generation_id
+        != (
+            candidate.state.active_generation_id
+            if candidate.state is not None
+            else None
+        )
+    ):
+        await verify_content_version(candidate, content_source)
+        return active
+    return await process_document(
+        user_id,
+        candidate,
+        content_source,
+        processor,
+        vectorizer,
+        vector_store,
+        ingested_store,
+        max_tokens=max_tokens,
+        processing_policy_version=request.processing_policy_version,
+    )
 
 
 async def _ingest_one_candidate(
@@ -51,61 +155,55 @@ async def _ingest_one_candidate(
     writer: DocumentWriter,
     max_tokens: int,
 ) -> tuple[DocumentProcessingCompleted | DocumentProcessingFailed, bool]:
-    path = build_candidate_path(candidate)
-    claimed = await writer.claim_file(
-        operation_id, candidate.drive_id, candidate.item_id
-    )
-    if not claimed:
-        detail = "Document is already being processed by another operation"
+    claim = await writer.claim_file(operation_id, candidate.drive_id, candidate.item_id)
+    if claim is None:
+        return await _record_unprocessed_file(
+            writer,
+            operation_id,
+            request,
+            candidate,
+            index,
+            total,
+            "processing_conflict",
+            "Document is already being processed by another operation",
+        )
+    fresh_candidate = claim.candidate
+    if fresh_candidate is None:
+        return await _record_unprocessed_file(
+            writer,
+            operation_id,
+            request,
+            candidate,
+            index,
+            total,
+            "source_changed",
+            "Document source changed or is no longer visible",
+        )
+    if fresh_candidate != candidate and not select_candidates(
+        (fresh_candidate,), request
+    ):
         await writer.record_file_outcome(
             operation_id,
             candidate.drive_id,
             candidate.item_id,
-            ProcessingOutcome.FAILED,
-            failure_stage="processing_conflict",
-            failure_detail=detail,
+            ProcessingOutcome.SUCCEEDED,
+            update_processing_state=False,
         )
-        return DocumentProcessingFailed(
-            request.group_id,
-            candidate.drive_id,
-            candidate.item_id,
-            candidate.name,
-            path,
-            index,
-            total,
-            "processing_conflict",
-            detail,
-        ), False
+        return _completed_event(request, fresh_candidate, index, total, 0), True
+    candidate = fresh_candidate
+    path = build_candidate_path(candidate)
     try:
-        active = None
-        if candidate.content_version is not None:
-            active = await ingested_store.get_active_generation(
-                candidate.drive_id, candidate.item_id
-            )
-        if (
-            active is not None
-            and active.content_version == candidate.content_version
-            and active.processing_policy_version == request.processing_policy_version
-            and active.generation_id
-            != (
-                candidate.state.active_generation_id
-                if candidate.state is not None
-                else None
-            )
-        ):
-            generation = active
-        else:
-            generation = await process_document(
-                user_id,
-                candidate,
-                content_source,
-                processor,
-                vectorizer,
-                vector_store,
-                ingested_store,
-                max_tokens=max_tokens,
-                processing_policy_version=request.processing_policy_version,
-            )
+        generation = await _resolve_generation(
+            user_id,
+            request,
+            candidate,
+            content_source,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens,
+        )
     except Exception as exc:  # noqa: BLE001 - record the file failure and continue
         failure_stage = "processing"
         if isinstance(exc, DocumentStageFailure):
@@ -118,6 +216,7 @@ async def _ingest_one_candidate(
             ProcessingOutcome.FAILED,
             failure_stage=failure_stage,
             failure_detail=detail,
+            update_processing_state=failure_stage != "source_changed",
             vectorization=exc.vectorization
             if isinstance(exc, DocumentStageFailure)
             else None,
@@ -145,15 +244,8 @@ async def _ingest_one_candidate(
         ProcessingOutcome.SUCCEEDED,
         generation_id=generation.generation_id,
     )
-    return DocumentProcessingCompleted(
-        request.group_id,
-        candidate.drive_id,
-        candidate.item_id,
-        candidate.name,
-        path,
-        index,
-        total,
-        generation.chunk_count,
+    return _completed_event(
+        request, candidate, index, total, generation.chunk_count
     ), True
 
 
@@ -187,7 +279,7 @@ async def ingest_documents(
         assert operation_id is not None
         yield IngestionStarted(request.group_id, str(operation_id))
         discovery = await discover_documents(
-            user_id, request, operation_id, source, writer
+            user_id, request, operation_id, source, writer.inventory
         )
         summary = discovery.summary
         selected = select_candidates(discovery.candidates, request)

@@ -9,6 +9,7 @@ from domain.exceptions.document_ingest_errors import (
     EmbeddingRequestFailure,
     QdrantUploadFailure,
 )
+from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.content_preparation import (
     EmbeddedChunk,
     IngestedDocument,
@@ -26,6 +27,26 @@ from domain.ports.documents.document_vectorizer import DocumentVectorizer
 
 _MAX_EMBEDDING_BATCH_CHUNKS = 64
 _MAX_EMBEDDING_BATCH_TOKENS = 50_000
+
+
+async def verify_content_version(
+    candidate: DocumentProcessingCandidate, source: DocumentContentSource
+) -> None:
+    """Refuse to publish a known source version that Graph no longer reports."""
+    if candidate.content_version is None:
+        return
+    try:
+        current = await source.get_content_version(
+            candidate.drive_id, candidate.item_id
+        )
+    except MetadataSourceError as exc:
+        if exc.status_code not in (403, 404):
+            raise
+        raise DocumentStageFailure("source_changed", exc) from exc
+    if current != candidate.content_version:
+        raise DocumentStageFailure(
+            "source_changed", ValueError("Document content changed after discovery")
+        )
 
 
 async def process_document(
@@ -79,6 +100,7 @@ async def process_document(
         content_version=candidate.content_version,
         processing_policy_version=processing_policy_version,
     )
+    await verify_content_version(candidate, source)
     await _publish_document_generation(
         candidate, document, generation_id, vector_store, ingested_store
     )
@@ -99,6 +121,7 @@ async def _publish_document_generation(
 ) -> None:
     try:
         await vector_store.publish(document)
+        await anyio.lowlevel.checkpoint()
     except BaseException as exc:
         await _discard_failed_generation(exc, candidate, generation_id, vector_store)
         if not isinstance(exc, Exception):

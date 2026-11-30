@@ -53,6 +53,10 @@ class DocumentSourceMsGraph(DocumentSource):
         )
 
     @override
+    async def get_content_version(self, drive_id: str, item_id: str) -> str | None:
+        return await self._content.get_content_version(drive_id, item_id)
+
+    @override
     async def download(
         self, principal_id: str, drive_id: str, item_id: str, filename: str
     ) -> SourceFile:

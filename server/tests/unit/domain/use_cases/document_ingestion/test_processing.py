@@ -1,6 +1,7 @@
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
+import anyio
 import pytest
 
 from domain.exceptions.document_ingest_errors import DocumentStageFailure
@@ -202,3 +203,59 @@ async def test_uncertain_activation_checks_active_generation_before_discard(
         )
     else:
         vector_store.discard.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("boundary", ["vectorization", "before_activation"])
+async def test_cancellation_before_activation_cleans_only_uploaded_generation(
+    boundary: str,
+    source: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    candidate = DocumentProcessingCandidate(
+        "drive-1", "item-1", "guide.docx", "", "v1", None
+    )
+    source.download.return_value = SourceFile("guide.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="guide.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "guide.docx"),),
+    )
+
+    async def vectorize(_texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+        if boundary == "vectorization":
+            cancellation.cancel()
+            await anyio.lowlevel.checkpoint()
+        return ((0.1, 0.2),)
+
+    async def publish(_document: IngestedDocument) -> None:
+        cancellation.cancel()
+
+    vectorizer.vectorize.side_effect = vectorize
+    vector_store.publish.side_effect = publish
+    with anyio.CancelScope() as cancellation:
+        await process_document(
+            "user-1",
+            candidate,
+            source,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+            processing_policy_version="policy-v1",
+        )
+    assert cancellation.cancelled_caught
+    ingested_store.mark_ingested.assert_not_awaited()
+    if boundary == "vectorization":
+        vector_store.publish.assert_not_awaited()
+        vector_store.discard.assert_not_awaited()
+    else:
+        vector_store.publish.assert_awaited_once()
+        vector_store.discard.assert_awaited_once_with(
+            "drive-1",
+            "item-1",
+            vector_store.publish.await_args.args[0].generation_id,
+        )

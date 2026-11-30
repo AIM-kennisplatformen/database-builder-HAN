@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+from dataclasses import replace
 from functools import partial
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -13,6 +14,7 @@ from domain.exceptions.document_ingest_errors import (
     EmbeddingRequestFailure,
     QdrantUploadFailure,
 )
+from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.content_preparation import (
     DocumentIngestionCompleted,
     DocumentProcessingCompleted,
@@ -32,8 +34,10 @@ from domain.models.documents.document_ingestion import (
     DocumentProcessingState,
     IngestionDriveSelector,
     ProcessingOutcome,
+    ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.ports.documents.document_writer import DocumentFileClaim
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.use_cases.document_ingestion.ingest import ingest_documents
 
@@ -91,10 +95,11 @@ async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, candidates)
     request = DocumentIngestRequest(
         group_id="group-1",
         processing_policy_version="policy-v1",
@@ -156,10 +161,11 @@ async def test_unscoped_ingestion_captures_paths_and_counts_only_depth_matches(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, candidates)
     async with aclosing(
         ingest_documents(
             "user-1",
@@ -216,10 +222,11 @@ async def test_failed_candidate_is_retried_by_default_at_unchanged_version(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     async with aclosing(
         ingest_documents(
             "user-1",
@@ -278,10 +285,11 @@ async def test_candidates_are_collected_before_sequential_file_processing(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, candidates)
     calls: list[str] = []
 
     async def query_candidates(
@@ -324,7 +332,7 @@ async def test_candidates_are_collected_before_sequential_file_processing(
         calls.append("record-outcome")
 
     _async_method(
-        store_mock.query_visible_document_candidates
+        store_mock.inventory.query_visible_document_candidates
     ).side_effect = query_candidates
     _async_method(source.download).side_effect = download
     _async_method(processor_mock.process).side_effect = process
@@ -394,10 +402,11 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     chunks = tuple(
         PreparedChunk(f"sensitive-text-{index}", 1, "large.docx")
         for index in range(130)
@@ -486,10 +495,11 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     chunks = tuple(
         PreparedChunk(f"chunk-{index}", 1000 if index < 64 else 100, "large.docx")
         for index in range(130)
@@ -580,10 +590,11 @@ async def test_failed_typedb_publication_discards_qdrant_generation_and_continue
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in candidates if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, candidates)
     _async_method(ingested_store_mock.mark_ingested).side_effect = [
         RuntimeError("TypeDB unavailable"),
         None,
@@ -653,10 +664,11 @@ async def test_ingested_store_receives_stable_document_identity_and_source_locat
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="report.docx", markdown="Text"),),
         chunks=(PreparedChunk("Text", 1, "report.docx", page_number=7),),
@@ -715,10 +727,11 @@ async def test_download_failure_reports_download_stage_and_continues(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     _async_method(source.download).side_effect = RuntimeError("Graph unavailable")
     async with aclosing(
         ingest_documents(
@@ -776,10 +789,11 @@ async def test_vectorizer_failure_is_persisted_to_operation_file_run(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     request = httpx.Request("POST", "https://openai.example/v1/embeddings")
     response = httpx.Response(503, request=request)
     _async_method(vectorizer.vectorize).side_effect = httpx.HTTPStatusError(
@@ -826,6 +840,7 @@ async def test_vectorizer_failure_is_persisted_to_operation_file_run(
         failure_detail=failed[0].detail,
         vectorization=None,
         vector_store=None,
+        update_processing_state=True,
     )
     _async_method(writer.finish_ingestion).assert_awaited_once_with(
         UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"), 1, 0, 1
@@ -851,10 +866,11 @@ async def test_rate_limit_failure_persists_safe_vectorization_diagnostics(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     response = httpx.Response(
         429,
         headers={
@@ -952,10 +968,11 @@ async def test_closing_after_failed_document_marks_operation_interrupted(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     request = httpx.Request("POST", "https://openai.example/v1/embeddings")
     response = httpx.Response(503, request=request)
     _async_method(vectorizer.vectorize).side_effect = httpx.HTTPStatusError(
@@ -1006,10 +1023,11 @@ async def test_empty_chunk_result_is_failed_without_embedding_or_publication(
     source.stream_group_drive_locations.side_effect = partial(
         _locations, metadata_drive_ids
     )
-    writer.query_visible_document_candidates.side_effect = [
+    writer.inventory.query_visible_document_candidates.side_effect = [
         tuple(candidate for candidate in (candidate,) if candidate.drive_id == drive_id)
         for drive_id in metadata_drive_ids
     ]
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     _async_method(processor.process).return_value = ProcessedContent(
         sections=(ProseSection(filename="blank.docx", markdown=""),), chunks=()
     )
@@ -1118,8 +1136,8 @@ async def test_cancelling_discovery_discards_staging_and_aborts(
         tasks.start_soon(consume)
         await scanning.wait()
         tasks.cancel_scope.cancel()
-    writer.discard_metadata_run.assert_awaited_once_with(UUID(int=1))
-    writer.publish_metadata_drive.assert_not_awaited()
+    writer.inventory.discard_metadata_run.assert_awaited_once_with(UUID(int=1))
+    writer.inventory.publish_metadata_drive.assert_not_awaited()
     writer.start_processing.assert_not_awaited()
     writer.abort_ingestion.assert_awaited_once_with(
         UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"),
@@ -1140,7 +1158,8 @@ async def test_retry_records_already_active_generation_after_postgres_failure(
 ) -> None:
     candidate = _candidate("drive-1", "item-1", "guide.docx", "")
     source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
-    writer.query_visible_document_candidates.return_value = (candidate,)
+    writer.inventory.query_visible_document_candidates.return_value = (candidate,)
+    writer.claim_file.side_effect = partial(_claim, (candidate,))
     source.download.return_value = SourceFile("guide.docx", b"content")
     processor.process.return_value = ProcessedContent(
         (ProseSection(filename="guide.docx", markdown="Text"),),
@@ -1152,22 +1171,23 @@ async def test_retry_records_already_active_generation_after_postgres_failure(
         None,
     ]
     request = DocumentIngestRequest("group-1", "policy-v1")
-    with pytest.raises(RuntimeError, match="PostgreSQL unavailable"):
-        async with aclosing(
-            ingest_documents(
-                "user-1",
-                request,
-                source,
-                writer,
-                processor,
-                vectorizer,
-                vector_store,
-                ingested_store,
-                max_tokens=128,
-            )
-        ) as events:
-            async for _ in events:
-                pass
+    async with aclosing(
+        ingest_documents(
+            "user-1",
+            request,
+            source,
+            writer,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+        )
+    ) as events:
+        assert isinstance(await anext(events), IngestionStarted)
+        assert isinstance(await anext(events), DocumentProcessingStarted)
+        with pytest.raises(RuntimeError, match="PostgreSQL unavailable"):
+            await anext(events)
     published = ingested_store.mark_ingested.await_args.args[0]
     ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
         published.generation_id, "v1", "policy-v1", 1
@@ -1201,3 +1221,270 @@ async def test_retry_records_already_active_generation_after_postgres_failure(
         writer.record_file_outcome.await_args.kwargs["generation_id"]
         == published.generation_id
     )
+
+
+def _claim(
+    candidates: tuple[DocumentProcessingCandidate, ...],
+    _operation_id: UUID,
+    drive_id: str,
+    item_id: str,
+) -> DocumentFileClaim:
+    return DocumentFileClaim(
+        next(
+            candidate
+            for candidate in candidates
+            if candidate.drive_id == drive_id and candidate.item_id == item_id
+        )
+    )
+
+
+@pytest.mark.anyio
+async def test_already_processed_after_discovery_completes_without_expensive_work(
+    source: MagicMock,
+    writer: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    discovered = _candidate("drive-1", "item-1", "guide.docx", "")
+    fresh = replace(
+        discovered,
+        state=DocumentProcessingState(
+            active_content_version="v1",
+            active_policy_version="policy-v1",
+            active_generation_id="generation-other",
+            last_outcome=ProcessingOutcome.SUCCEEDED,
+        ),
+    )
+    source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
+    writer.inventory.query_visible_document_candidates.return_value = (discovered,)
+    writer.claim_file.return_value = DocumentFileClaim(fresh)
+    async with aclosing(
+        ingest_documents(
+            "user-1",
+            DocumentIngestRequest("group-1", "policy-v1"),
+            source,
+            writer,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+        )
+    ) as events:
+        results = [event async for event in events]
+    completed = [
+        event for event in results if isinstance(event, DocumentProcessingCompleted)
+    ]
+    assert len(completed) == 1
+    assert completed[0].chunk_count == 0
+    assert isinstance(results[-1], DocumentIngestionCompleted)
+    assert results[-1].succeeded_count == 1
+    source.get_content_version.assert_not_awaited()
+    source.download.assert_not_awaited()
+    processor.process.assert_not_awaited()
+    vectorizer.vectorize.assert_not_awaited()
+    vector_store.publish.assert_not_awaited()
+    ingested_store.get_active_generation.assert_not_awaited()
+    writer.record_file_outcome.assert_awaited_once_with(
+        UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"),
+        "drive-1",
+        "item-1",
+        ProcessingOutcome.SUCCEEDED,
+        update_processing_state=False,
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("stale_at_claim", "live_version", "response_status", "active_version"),
+    [
+        (True, None, None, None),
+        (False, "content-v2", None, None),
+        (False, None, None, None),
+        (False, None, 404, None),
+        (False, None, 403, None),
+        (False, "content-v2", None, "content-v2"),
+    ],
+)
+async def test_stale_source_preserves_processing_state_and_never_publishes(
+    stale_at_claim: bool,
+    live_version: str | None,
+    response_status: int | None,
+    active_version: str | None,
+    source: MagicMock,
+    writer: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    candidate = _candidate("drive-1", "item-1", "guide.docx", "")
+    source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
+    writer.inventory.query_visible_document_candidates.return_value = (candidate,)
+    writer.claim_file.return_value = DocumentFileClaim(
+        None if stale_at_claim else candidate
+    )
+    source.get_content_version.return_value = live_version
+    if active_version is not None:
+        ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
+            "generation-newer", active_version, "policy-v1", 1
+        )
+    if response_status is not None:
+        source.get_content_version.side_effect = MetadataSourceError(
+            response_status, "File no longer accessible"
+        )
+    source.download.return_value = SourceFile("guide.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="guide.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "guide.docx"),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    async with aclosing(
+        ingest_documents(
+            "user-1",
+            DocumentIngestRequest("group-1", "policy-v1"),
+            source,
+            writer,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+        )
+    ) as events:
+        results = [event async for event in events]
+    failed = [event for event in results if isinstance(event, DocumentProcessingFailed)]
+    assert len(failed) == 1
+    assert failed[0].stage == "source_changed"
+    vector_store.publish.assert_not_awaited()
+    ingested_store.mark_ingested.assert_not_awaited()
+    assert (
+        writer.record_file_outcome.await_args.kwargs["update_processing_state"] is False
+    )
+    if stale_at_claim:
+        source.download.assert_not_awaited()
+        source.get_content_version.assert_not_awaited()
+    else:
+        source.get_content_version.assert_awaited_once_with("drive-1", "item-1")
+    if active_version is not None:
+        source.download.assert_not_awaited()
+        processor.process.assert_not_awaited()
+        vectorizer.vectorize.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "force_mode", ["exact", "unchanged", "failed", "failed_status"]
+)
+async def test_claim_reselection_preserves_forced_processing_and_failed_retry(
+    force_mode: str,
+    source: MagicMock,
+    writer: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    state = DocumentProcessingState(
+        active_content_version="v1",
+        active_policy_version="policy-v1",
+        active_generation_id="generation-existing",
+        last_outcome=ProcessingOutcome.FAILED
+        if force_mode in {"failed", "failed_status"}
+        else ProcessingOutcome.SUCCEEDED,
+    )
+    candidate = _candidate("drive-1", "item-1", "guide.docx", "", state=state)
+    ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
+        "generation-existing", "v1", "policy-v1", 1
+    )
+    include = ()
+    if force_mode == "exact":
+        include = (IngestionDriveSelector("drive-1", paths=("guide.docx",)),)
+    elif force_mode == "failed_status":
+        include = (
+            IngestionDriveSelector("drive-1", statuses=(ProcessingStatus.FAILED,)),
+        )
+    elif force_mode == "unchanged":
+        include = (
+            IngestionDriveSelector("drive-1", statuses=(ProcessingStatus.UNCHANGED,)),
+        )
+    source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
+    writer.inventory.query_visible_document_candidates.return_value = (candidate,)
+    writer.claim_file.return_value = DocumentFileClaim(candidate)
+    source.download.return_value = SourceFile("guide.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="guide.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "guide.docx"),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    async with aclosing(
+        ingest_documents(
+            "user-1",
+            DocumentIngestRequest("group-1", "policy-v1", include=include),
+            source,
+            writer,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+        )
+    ) as events:
+        results = [event async for event in events]
+    assert isinstance(results[-1], DocumentIngestionCompleted)
+    assert results[-1].succeeded_count == 1
+    source.download.assert_awaited_once()
+    source.get_content_version.assert_awaited_once_with("drive-1", "item-1")
+    vector_store.publish.assert_awaited_once()
+    ingested_store.mark_ingested.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_cancelling_outcome_recording_preserves_activated_generation(
+    source: MagicMock,
+    writer: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    candidate = _candidate("drive-1", "item-1", "guide.docx", "")
+    source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
+    writer.inventory.query_visible_document_candidates.return_value = (candidate,)
+    writer.claim_file.return_value = DocumentFileClaim(candidate)
+    source.download.return_value = SourceFile("guide.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        sections=(ProseSection(filename="guide.docx", markdown="Text"),),
+        chunks=(PreparedChunk("Text", 1, "guide.docx"),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+
+    async def record(*_args: object, **_kwargs: object) -> None:
+        cancellation.cancel()
+        await anyio.lowlevel.checkpoint()
+
+    writer.record_file_outcome.side_effect = record
+    with anyio.CancelScope() as cancellation:
+        async with aclosing(
+            ingest_documents(
+                "user-1",
+                DocumentIngestRequest("group-1", "policy-v1"),
+                source,
+                writer,
+                processor,
+                vectorizer,
+                vector_store,
+                ingested_store,
+                max_tokens=128,
+            )
+        ) as events:
+            async for _ in events:
+                pass
+    assert cancellation.cancelled_caught
+    ingested_store.mark_ingested.assert_awaited_once()
+    writer.record_file_outcome.assert_awaited_once()
+    vector_store.discard.assert_not_awaited()
+    writer.abort_ingestion.assert_awaited_once()
+    assert writer.abort_ingestion.await_args.kwargs["interrupted"] is True

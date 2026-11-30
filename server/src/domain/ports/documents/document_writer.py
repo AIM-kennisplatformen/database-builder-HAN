@@ -43,10 +43,13 @@ class MetadataDriveRunPublication:
     reconcile: bool
 
 
-class DocumentWriter(Protocol):
-    """Persist one document ingestion and its discovery checkpoints."""
+@dataclass(frozen=True)
+class DocumentFileClaim:
+    candidate: DocumentProcessingCandidate | None
 
-    async def begin_ingestion(self, principal_id: str, group_id: str) -> UUID: ...
+
+class DocumentInventory(Protocol):
+    """Persist source observations and per-principal discovery checkpoints."""
 
     async def begin_metadata_run(
         self,
@@ -80,6 +83,15 @@ class DocumentWriter(Protocol):
         self, principal_id: str, drive_id: str, published_run_id: UUID
     ) -> tuple[DocumentProcessingCandidate, ...]: ...
 
+
+class DocumentWriter(Protocol):
+    """Persist one document ingestion operation and its file outcomes."""
+
+    @property
+    def inventory(self) -> DocumentInventory: ...
+
+    async def begin_ingestion(self, principal_id: str, group_id: str) -> UUID: ...
+
     async def start_processing(
         self,
         operation_id: UUID,
@@ -89,7 +101,7 @@ class DocumentWriter(Protocol):
 
     async def claim_file(
         self, operation_id: UUID, drive_id: str, item_id: str
-    ) -> bool: ...
+    ) -> DocumentFileClaim | None: ...
 
     async def record_file_outcome(
         self,
@@ -99,6 +111,7 @@ class DocumentWriter(Protocol):
         outcome: ProcessingOutcome,
         *,
         generation_id: str | None = None,
+        update_processing_state: bool = True,
         failure_stage: str | None = None,
         failure_detail: str | None = None,
         vectorization: Mapping[str, object] | None = None,

@@ -28,7 +28,7 @@ from domain.models.documents.ingestion_operation import (
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.document_source import DocumentSource
 from domain.ports.documents.document_writer import (
-    DocumentWriter,
+    DocumentInventory,
     MetadataDriveRunPublication,
 )
 from domain.ports.documents.group_drive_source import GroupDriveLocation
@@ -58,11 +58,11 @@ def describe_discovery_failure(exc: Exception) -> tuple[str, str]:
 
 
 async def _discard_discovery_staging(
-    writer: DocumentWriter, run_id: UUID, exc: BaseException
+    inventory: DocumentInventory, run_id: UUID, exc: BaseException
 ) -> None:
     try:
         with anyio.CancelScope(shield=True):
-            await writer.discard_metadata_run(run_id)
+            await inventory.discard_metadata_run(run_id)
     except Exception as cleanup_error:  # noqa: BLE001 - retain original failure
         exc.add_note(f"Failed to discard discovery staging: {cleanup_error}")
 
@@ -73,7 +73,7 @@ async def _discover_drive(
     selection: MetadataSelection,
     operation_id: UUID,
     source: DocumentSource,
-    writer: DocumentWriter,
+    inventory: DocumentInventory,
 ) -> tuple[UUID, int]:
     """Keep a completed drive snapshot and its cursor in one publication."""
     run = None
@@ -82,7 +82,7 @@ async def _discover_drive(
     try:
         with anyio.CancelScope(shield=True):
             try:
-                run = await writer.begin_metadata_run(
+                run = await inventory.begin_metadata_run(
                     user_id,
                     location.drive_id,
                     selection,
@@ -117,14 +117,14 @@ async def _discover_drive(
             ) from exc
         try:
             for document in scan.documents:
-                await writer.stage_document(run_id, document)
+                await inventory.stage_document(run_id, document)
             for item_id in scan.deleted_item_ids:
-                await writer.stage_deleted_item(run_id, item_id)
+                await inventory.stage_deleted_item(run_id, item_id)
             publication = MetadataDriveRunPublication(
                 run_id, scan.delta_link, scan.baseline, run.same_selection
             )
             with anyio.CancelScope(shield=True):
-                await writer.publish_metadata_drive(
+                await inventory.publish_metadata_drive(
                     operation_id,
                     location.drive_id,
                     publication,
@@ -136,7 +136,7 @@ async def _discover_drive(
         return run_id, len(scan.documents)
     except BaseException as exc:
         if run_id is not None and not published:
-            await _discard_discovery_staging(writer, run_id, exc)
+            await _discard_discovery_staging(inventory, run_id, exc)
         raise
 
 
@@ -163,7 +163,7 @@ def _validate_drive_selection(
 
 
 async def _record_drive_failure(
-    writer: DocumentWriter,
+    inventory: DocumentInventory,
     operation_id: UUID,
     drive_id: str,
     exc: Exception,
@@ -178,7 +178,7 @@ async def _record_drive_failure(
     else:
         outcome = FailedDriveOutcome(code, 0, detail)
     with anyio.CancelScope(shield=True):
-        await writer.record_metadata_drive_outcome(operation_id, drive_id, outcome)
+        await inventory.record_metadata_drive_outcome(operation_id, drive_id, outcome)
     return is_skipped
 
 
@@ -187,7 +187,7 @@ async def discover_documents(
     request: DocumentIngestRequest,
     operation_id: UUID,
     source: DocumentSource,
-    writer: DocumentWriter,
+    inventory: DocumentInventory,
 ) -> DocumentDiscoveryResult:
     """Authorize selection, then discover drives without ending the ingestion."""
     group = await list_group_drives(user_id, request.group_id, source)
@@ -202,7 +202,7 @@ async def discover_documents(
             continue
         drive_id = location.drive_id
         try:
-            await writer.record_metadata_drive_outcome(
+            await inventory.record_metadata_drive_outcome(
                 operation_id, drive_id, RefreshingDriveOutcome(0)
             )
             published_run_id, scanned_count = await _discover_drive(
@@ -211,18 +211,18 @@ async def discover_documents(
                 selections.get(drive_id, MetadataSelection((), ())),
                 operation_id,
                 source,
-                writer,
+                inventory,
             )
         except Exception as exc:  # noqa: BLE001 - a drive failure permits other drives
             is_skipped = await _record_drive_failure(
-                writer, operation_id, drive_id, exc, bool(included)
+                inventory, operation_id, drive_id, exc, bool(included)
             )
             failures = skipped if is_skipped else failed
             failures.append(drive_id)
         except BaseException as exc:
             try:
                 with anyio.CancelScope(shield=True):
-                    await writer.record_metadata_drive_outcome(
+                    await inventory.record_metadata_drive_outcome(
                         operation_id,
                         drive_id,
                         InterruptedDriveOutcome("request_interrupted", 0),
@@ -232,7 +232,7 @@ async def discover_documents(
             raise
         else:
             candidates.extend(
-                await writer.query_visible_document_candidates(
+                await inventory.query_visible_document_candidates(
                     user_id, drive_id, published_run_id
                 )
             )

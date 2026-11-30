@@ -147,10 +147,9 @@ async def test_metadata_source_propagates_delta_error(
     graph_requests: list[httpx.Request],
     vcr: Cassette,
 ) -> None:
+    selection = MetadataSelection((), ())
     with pytest.raises(MetadataSourceError) as error:
-        await document_source.scan_metadata(
-            "drive-1", MetadataSelection((), ()), "root", None
-        )
+        await document_source.scan_metadata("drive-1", selection, "root", None)
 
     assert error.value.status_code == 403
     assert [request.url.path for request in graph_requests] == [
@@ -218,4 +217,20 @@ async def test_path_capture_reuses_empty_root_delta_cursor(
         "/v1.0/drives/drive-1/root",
         "/v1.0/drives/drive-1/root/delta",
     ]
+    assert vcr.all_played
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_content_version.yaml")
+async def test_content_version_check_selects_only_current_ctag(
+    document_source: DocumentSourceMsGraph,
+    graph_requests: list[httpx.Request],
+    vcr: Cassette,
+) -> None:
+    version = await document_source.get_content_version("drive-1", "item-1")
+    assert version == "content-v1"
+    assert len(graph_requests) == 1
+    assert graph_requests[0].method == "GET"
+    assert graph_requests[0].url.path == "/v1.0/drives/drive-1/items/item-1"
+    assert dict(graph_requests[0].url.params) == {"$select": "cTag"}
     assert vcr.all_played

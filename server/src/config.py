@@ -21,7 +21,6 @@ class _GraphConfig(BaseModel):
     scopes: Annotated[tuple[str, ...], NoDecode] = ()
     employee_group: _EmployeeGroupConfig = Field(default_factory=_EmployeeGroupConfig)
     redirect_uri: str = Field(default="", min_length=1, validate_default=True)
-    browser_auto_sign_in: bool = False
 
     @field_validator("scopes", mode="before")
     @classmethod

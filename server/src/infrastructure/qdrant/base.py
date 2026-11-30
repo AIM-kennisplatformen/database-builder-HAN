@@ -35,6 +35,7 @@ class QdrantBase:
                 port=config.qdrant.port_http,
                 api_key=config.qdrant.api_key,
                 timeout=30,
+                https=config.qdrant.https,
             )
         except BaseException:
             self._setup_client.close()

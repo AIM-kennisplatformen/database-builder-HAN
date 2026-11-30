@@ -96,9 +96,10 @@ async def lifespan(app: FastAPI):
             _ = cleanup.callback(typedb_base.close)
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
             app.state.graph_client = client
-            app.state.document_ingestion_store = DocumentWriterPostgres(pool)
+            document_writer = DocumentWriterPostgres(pool)
+            app.state.document_ingestion_store = document_writer
             app.state.postgres_pool = await cleanup.enter_async_context(pool)
-            await DocumentWriterPostgres(pool).interrupt_ingestions()
+            await document_writer.interrupt_ingestions()
             await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
             await interrupt_ubwfris_snapshots(pool)
             yield
