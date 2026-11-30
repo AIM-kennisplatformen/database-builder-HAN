@@ -35,12 +35,14 @@ jobs:
       - name: Install PlantUML
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y plantuml
+          sudo apt-get install --no-install-recommends -y plantuml graphviz
       - name: Install mdbook-plantuml 2.0.0
         run: |
           cargo install mdbook-plantuml --version 2.0.0 --locked --root "$RUNNER_TEMP/mdbook-plantuml"
           echo "$RUNNER_TEMP/mdbook-plantuml/bin" >> "$GITHUB_PATH"
       - name: Build guidebook
+        env:
+          GRAPHVIZ_DOT: /usr/bin/dot
         run: |
           "$RUNNER_TEMP/mdbook" build
       - name: Configure GitHub Pages
