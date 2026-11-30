@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "compose.yaml"
+      - ".env.test"
       - ".github/workflows/server.yml"
   push:
     branches:
       - main
     paths:
       - "server/**"
+      - "compose.yaml"
+      - ".env.test"
       - ".github/workflows/server.yml"
 
 permissions:
@@ -41,5 +45,26 @@ jobs:
       - name: Type check (basedpyright)
         run: uv run --locked basedpyright
 
+      - name: Start test databases
+        id: databases
+        working-directory: .
+        run: |
+          docker compose --env-file .env.test up \
+          --detach \
+          --wait \
+          --wait-timeout 120 \
+          postgres typedb qdrant
+
       - name: Test (pytest)
         run: uv run --locked pytest
+
+      - name: Show database logs on failure
+        if: failure() && steps.databases.outcome != 'skipped'
+        working-directory: .
+        run: docker compose --env-file .env.test logs --no-color --tail 100 postgres typedb qdrant
+
+      - name: Stop test databases
+        if: always() && steps.databases.outcome != 'skipped'
+        working-directory: .
+        timeout-minutes: 2
+        run: docker compose --env-file .env.test down --volumes --remove-orphans
