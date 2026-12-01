@@ -62,6 +62,11 @@ class _RhaColumns(ExcelSchema):
     parttime_percentage: ExcelColumn[int | None] = ExcelColumn(
         "Parttime %", parse_optional_integer
     )
+    department: ExcelColumn[str] = ExcelColumn("Afdeling", parse_required_text)
+    department_name: ExcelColumn[str] = ExcelColumn(
+        "Afdeling Naam", parse_required_text
+    )
+    team_name: ExcelColumn[str] = ExcelColumn("Team Naam", parse_required_text)
     main_department: ExcelColumn[str] = ExcelColumn(
         "Hoofdafdeling", parse_required_text
     )
@@ -111,6 +116,9 @@ class UbwfrisRhaExcelParser(UbwfrisExcelParser[RhaRow, _RhaColumns]):
             hours=columns.hours.read(values),
             project_type=columns.project_type.read(values),
             parttime_percentage=columns.parttime_percentage.read(values),
+            department=columns.department.read(values),
+            department_name=columns.department_name.read(values),
+            team_name=columns.team_name.read(values),
             main_department=columns.main_department.read(values),
             academy=columns.academy.read(values),
             main_department_name=columns.main_department_name.read(values),

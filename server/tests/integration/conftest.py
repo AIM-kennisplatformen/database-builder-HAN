@@ -35,6 +35,7 @@ from infrastructure.postgres.document_writer import DocumentWriterPostgres
 from infrastructure.qdrant.base import QdrantBase
 from infrastructure.typedb.base import TypeDbBase
 from infrastructure.typedb.ingested_document_store import TypeDbIngestedDocumentStore
+from migrations.typedb.migrate import migrate
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -110,10 +111,11 @@ async def _reset_qdrant(_verify_test_database: None) -> None:
 @pytest.fixture
 def _reset_typedb(_verify_test_database: None) -> None:
     with closing(TypeDbBase()) as base:
-        _ = TypeDbIngestedDocumentStore(base)
+        _ = migrate(base, "up")
         with base.transaction(TransactionType.WRITE) as transaction:
             _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-                "match $instance isa! $type; delete $instance;"
+                "match $instance isa! $type; not { $instance isa typedb_migration; }; "
+                + "not { $instance isa typedb_migration_revision; }; delete $instance;"
             ).resolve()
             transaction.commit()
 

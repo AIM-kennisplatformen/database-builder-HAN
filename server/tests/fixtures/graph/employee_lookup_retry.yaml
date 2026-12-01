@@ -1,0 +1,53 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users?%24filter=userType+eq+%27Member%27&%24select=id%2CgivenName%2Csurname%2CaccountEnabled&%24top=999
+  response:
+    body:
+      string: '{"error": {"code": "Authorization_RequestDenied", "message": "Lookup
+        unavailable"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 403
+      message: Forbidden
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users?%24filter=userType+eq+%27Member%27&%24select=id%2CgivenName%2Csurname%2CaccountEnabled&%24top=999
+  response:
+    body:
+      string: '{"value": [{"id": "inactive-1", "givenName": "Noor", "surname": "Vries
+        de", "displayName": "Noor de Vries", "accountEnabled": false}]}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - application/json
+    method: GET
+    uri: https://graph.microsoft.com/v1.0/users/inactive-1?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests%2CaccountEnabled
+  response:
+    body:
+      string: '{"id": "inactive-1", "givenName": "Noor", "surname": "Vries de", "displayName":
+        "Noor de Vries", "accountEnabled": false}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

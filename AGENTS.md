@@ -57,3 +57,9 @@ This behaviour is only allowed when you are asked to make changes.
 
 - Do NOT use any method other than InteractiveBrowserCredential
 - Do keep the scopes list empty, this is autofilled by the api
+
+## BREAKING CHANGES
+
+- Breaking changes are fine. 
+- Do NOT create ways to update legacy data
+- Do NOT keep a compatability layer when making breaking changes.

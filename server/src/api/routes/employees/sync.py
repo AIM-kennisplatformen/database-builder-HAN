@@ -51,9 +51,7 @@ class DeleteEmployeeDataResponse(BaseModel):
 @router.delete(
     "/sync",
     summary="Delete all synced employee data",
-    responses={
-        409: {"description": "Conflict: employee sync is active or overrides exist"}
-    },
+    responses={409: {"description": "Conflict: employee sync is active"}},
     include_in_schema=config.delete_endpoints.employee,
 )
 async def delete_employee_data(
@@ -64,7 +62,7 @@ async def delete_employee_data(
     if not await store.delete_all_employee_data():
         raise HTTPException(
             status_code=409,
-            detail="Employee data cannot be reset while a sync is active or overrides exist",
+            detail="Employee data cannot be reset while a sync is active",
         )
     return DeleteEmployeeDataResponse(deleted=True)
 

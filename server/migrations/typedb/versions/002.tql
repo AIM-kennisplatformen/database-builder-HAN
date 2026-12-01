@@ -1,0 +1,24 @@
+define
+attribute source_file_active_generation sub id, value string;
+attribute source_file_drive_id sub id, value string;
+attribute source_file_identity sub id, value string;
+attribute source_file_item_id sub id, value string;
+
+attribute source_file_title sub name;
+
+attribute source_file_content_version, value string;
+
+attribute source_file_processing_policy, value string;
+
+attribute source_file_chunk_count, value integer;
+
+
+entity source_file_ingestion,
+  owns source_file_identity @key,
+  owns source_file_drive_id,
+  owns source_file_item_id,
+  owns source_file_title,
+  owns source_file_active_generation,
+  owns source_file_content_version,
+  owns source_file_processing_policy,
+  owns source_file_chunk_count;

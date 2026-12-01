@@ -1,0 +1,10 @@
+define
+attribute microsoft_profile_source
+	@meta("source_system", "Microsoft Graph"), 
+	sub provenance, value string;
+	
+contact_association owns microsoft_profile_source;
+employment owns microsoft_profile_source;
+topic_association owns microsoft_profile_source;
+project_structure owns ubwfris_workbook_snapshot_id @card(0..);
+organizational_structure owns ubwfris_workbook_snapshot_id @card(0..);

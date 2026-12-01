@@ -20,6 +20,8 @@ from domain.models.employee import (
     EmploymentDetails,
 )
 from domain.ports.employees.employee_source import EmployeeSource, EmployeeStreamItem
+from domain.ports.employees.name_source import EmployeeNameSource
+from domain.use_cases.employee_resolution import normalize_employee_name
 from infrastructure.msgraph.base import RepeatedGraphNextLinkError, validate_graph_url
 
 
@@ -51,6 +53,7 @@ class GraphEmployeeProfile(BaseModel):
     skills: list[str] | None = None
     responsibilities: list[str] | None = None
     interests: list[str] | None = None
+    account_enabled: bool | None = Field(default=None, alias="accountEnabled")
 
 
 GRAPH_EMPLOYEE_PROFILE_FIELDS = (
@@ -87,10 +90,15 @@ class EmployeeSourceMsGraph(EmployeeSource):
             f"{quote(self.group_id, safe='')}/transitiveMembers/microsoft.graph.user?{query}"
         )
 
-    async def _fetch_profile(self, member_id: str) -> Employee:
+    async def fetch_employee(
+        self, member_id: str, *, include_account_enabled: bool = False
+    ) -> Employee:
         request = self.client.users.by_user_id(member_id)
         query = request.UserItemRequestBuilderGetQueryParameters(
-            select=list(GRAPH_EMPLOYEE_PROFILE_FIELDS)
+            select=[
+                *GRAPH_EMPLOYEE_PROFILE_FIELDS,
+                *(["accountEnabled"] if include_account_enabled else []),
+            ]
         )
         response = cast(
             Response | None,
@@ -123,6 +131,7 @@ class EmployeeSourceMsGraph(EmployeeSource):
                 responsibilities=profile.responsibilities,
                 interests=profile.interests,
             ),
+            account_enabled=profile.account_enabled,
         )
 
     async def _stream_member_pages(
@@ -182,8 +191,82 @@ class EmployeeSourceMsGraph(EmployeeSource):
             if total is None:
                 total, available = self._member_counts(page, limit)
             for member in page.value:
-                employee = await self._fetch_profile(member.id)
+                employee = await self.fetch_employee(member.id)
                 processed += 1
                 yield EmployeeStreamItem(employee, total, available)
                 if limit is not None and processed >= limit:
                     return
+
+
+class GraphEmployeeNamePage(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True)
+
+    value: list[GraphEmployeeProfile]
+    next_link: str | None = Field(default=None, alias="@odata.nextLink")
+
+
+class EmployeeNameSourceMsGraph(EmployeeNameSource):
+    """Read a directory once per import and fetch exact matching member profiles."""
+
+    def __init__(self, client: GraphServiceClient) -> None:
+        self._client: GraphServiceClient = client
+        self._profiles_by_name: dict[str, dict[str, GraphEmployeeProfile]] | None = None
+
+    async def _load_names(self) -> dict[str, dict[str, GraphEmployeeProfile]]:
+        profiles_by_name: dict[str, dict[str, GraphEmployeeProfile]] = {}
+        query = urlencode(
+            {
+                "$filter": "userType eq 'Member'",
+                "$select": "id,givenName,surname,accountEnabled",
+                "$top": 999,
+            }
+        )
+        next_url: str | None = f"https://graph.microsoft.com/v1.0/users?{query}"
+        seen_urls: set[str] = set()
+        while next_url is not None:
+            validate_graph_url(next_url)
+            if next_url in seen_urls:
+                raise RepeatedGraphNextLinkError()
+            seen_urls.add(next_url)
+            response = cast(
+                Response | None,
+                await self._client.users.with_url(next_url).get(
+                    request_configuration=RequestConfiguration(
+                        options=[ResponseHandlerOption(NativeResponseHandler())]
+                    )
+                ),
+            )
+            if response is None:
+                raise ValueError("Graph returned no employee lookup page")
+            _ = response.raise_for_status()
+            page = GraphEmployeeNamePage.model_validate_json(response.content)
+            for profile in page.value:
+                if profile.given_name and profile.surname:
+                    name = normalize_employee_name(
+                        f"{profile.given_name} {profile.surname}"
+                    )
+                    profiles_by_name.setdefault(name, {})[profile.id] = profile
+            next_url = page.next_link
+        return profiles_by_name
+
+    @override
+    async def find_employees(self, name: str) -> list[Employee]:
+        if self._profiles_by_name is None:
+            self._profiles_by_name = await self._load_names()
+        profiles = self._profiles_by_name.get(normalize_employee_name(name), {})
+        if len(profiles) != 1:
+            return [
+                Employee(
+                    id=profile.id,
+                    given_name=profile.given_name,
+                    surname=profile.surname,
+                    account_enabled=profile.account_enabled,
+                )
+                for profile in profiles.values()
+            ]
+        employee_source = EmployeeSourceMsGraph(self._client, "")
+        return [
+            await employee_source.fetch_employee(
+                next(iter(profiles)), include_account_enabled=True
+            )
+        ]

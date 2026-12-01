@@ -21,14 +21,14 @@ from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeW
 from domain.ports.operation_run_store import OperationRunReader
 from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
 from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
+from domain.use_cases.employee_resolution import EmployeeResolver
 from infrastructure.excel.ubwfris.ib_parser import UbwfrisIbExcelParser
 from infrastructure.excel.ubwfris.rha_parser import UbwfrisRhaExcelParser
-from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
+from infrastructure.msgraph.employee_source import EmployeeNameSourceMsGraph
 from infrastructure.postgres.operation_run_store import OperationRunReaderPostgres
-from infrastructure.postgres.ubwfris_writer import (
-    IbWriterPostgres,
-    RhaWriterPostgres,
-)
+from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
+from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
+from infrastructure.typedb.ubwfris_writer import UbwfrisWriterTypeDb
 
 
 class ApplicationState(Protocol):
@@ -41,6 +41,7 @@ class ApplicationState(Protocol):
     document_vector_store: DocumentVectorStore
     ingested_document_store: IngestedDocumentStore
     document_ingestion_store: DocumentWriter
+    knowledge_graph: KnowledgeGraphTypeDb
 
 
 def _state(request: Request) -> ApplicationState:
@@ -63,14 +64,16 @@ def get_operation_run_reader(
 
 def get_employee_store(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> EmployeeWriter:
-    return EmployeeWriterPostgres(pool)
+    return EmployeeWriterTypeDb(pool, _state(request).knowledge_graph)
 
 
 def get_employee_data_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> EmployeeDataDeleter:
-    return EmployeeWriterPostgres(pool)
+    return EmployeeWriterTypeDb(pool, _state(request).knowledge_graph)
 
 
 def get_ubwfris_ib_parser() -> UbwfrisParser[IbRow]:
@@ -83,26 +86,62 @@ def get_ubwfris_rha_parser() -> UbwfrisParser[RhaRow]:
 
 def get_ubwfris_ib_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> UbwfrisWriter[IbRow]:
-    return IbWriterPostgres(pool)
+    state = _state(request)
+    return UbwfrisWriterTypeDb(
+        pool,
+        state.knowledge_graph,
+        EmployeeResolver(
+            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
+        ),
+        "ib",
+    )
 
 
 def get_ubwfris_rha_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> UbwfrisWriter[RhaRow]:
-    return RhaWriterPostgres(pool)
+    state = _state(request)
+    return UbwfrisWriterTypeDb(
+        pool,
+        state.knowledge_graph,
+        EmployeeResolver(
+            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
+        ),
+        "rha",
+    )
 
 
 def get_ubwfris_ib_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    return IbWriterPostgres(pool)
+    state = _state(request)
+    return UbwfrisWriterTypeDb[IbRow](
+        pool,
+        state.knowledge_graph,
+        EmployeeResolver(
+            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
+        ),
+        "ib",
+    )
 
 
 def get_ubwfris_rha_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+    request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    return RhaWriterPostgres(pool)
+    state = _state(request)
+    return UbwfrisWriterTypeDb[RhaRow](
+        pool,
+        state.knowledge_graph,
+        EmployeeResolver(
+            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
+        ),
+        "rha",
+    )
 
 
 def get_document_source(request: Request) -> DocumentSource:

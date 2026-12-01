@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from domain.models.base import PersistedRecord
+from domain.models.base import PersistedRecord, ValueObject
 
 
 @dataclass(frozen=True)
-class Employee:
+class Employee(ValueObject):
     """Represent an employee profile with optional employment and self-reported details."""
 
     id: str
@@ -16,10 +16,11 @@ class Employee:
     mail: str | None = None
     employment_details: EmploymentDetails | None = None
     self_reported_details: EmployeeSelfReportedDetails | None = None
+    account_enabled: bool | None = None
 
 
 @dataclass(frozen=True)
-class EmploymentDetails:
+class EmploymentDetails(ValueObject):
     """Represent organization supplied company, department, and role details."""
 
     company_name: str | None = None
@@ -28,7 +29,7 @@ class EmploymentDetails:
 
 
 @dataclass(frozen=True)
-class EmployeeSelfReportedDetails:
+class EmployeeSelfReportedDetails(ValueObject):
     """Represent skills, responsibilities, and interests supplied by an employee."""
 
     skills: list[str] | None = None

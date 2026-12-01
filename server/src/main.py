@@ -24,14 +24,15 @@ from infrastructure.msgraph.employee_source import (
     EmployeeSourceMsGraph,
 )
 from infrastructure.postgres.document_writer import DocumentWriterPostgres
-from infrastructure.postgres.employee_writer import EmployeeWriterPostgres
-from infrastructure.postgres.ubwfris_writer import interrupt_ubwfris_snapshots
 from infrastructure.qdrant.base import QdrantBase
 from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
 from infrastructure.typedb.base import TypeDbBase
+from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
 from infrastructure.typedb.ingested_document_store import (
     TypeDbIngestedDocumentStore,
 )
+from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
+from infrastructure.typedb.ubwfris_writer import interrupt_ubwfris_imports
 
 
 @asynccontextmanager
@@ -95,13 +96,17 @@ async def lifespan(app: FastAPI):
             typedb_base = TypeDbBase()
             _ = cleanup.callback(typedb_base.close)
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
+            knowledge_graph = KnowledgeGraphTypeDb(typedb_base)
+            app.state.knowledge_graph = knowledge_graph
             app.state.graph_client = client
             document_writer = DocumentWriterPostgres(pool)
             app.state.document_ingestion_store = document_writer
             app.state.postgres_pool = await cleanup.enter_async_context(pool)
             await document_writer.interrupt_ingestions()
-            await EmployeeWriterPostgres(pool).interrupt_employee_sync_runs()
-            await interrupt_ubwfris_snapshots(pool)
+            await EmployeeWriterTypeDb(
+                pool, knowledge_graph
+            ).interrupt_employee_sync_runs()
+            await interrupt_ubwfris_imports(pool, knowledge_graph)
             yield
 
 

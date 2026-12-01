@@ -82,14 +82,13 @@ class EmployeeWriter(Protocol):
 
 
 class EmployeeDataDeleter(Protocol):
-    """Delete employee data when no active sync or user overrides block reset."""
+    """Delete Microsoft employee profile facts when no sync is active."""
 
     async def delete_all_employee_data(self) -> bool:
-        """Delete employee data unless an active sync or user overrides block reset.
+        """Reset employee profiles while preserving people used by other graph facts.
 
         Returns:
             ``True`` when reset succeeds, including when the data was already
-            empty; ``False`` when an employee sync is running or user overrides
-            prevent deletion.
+            empty; ``False`` when an employee sync is running.
         """
         ...

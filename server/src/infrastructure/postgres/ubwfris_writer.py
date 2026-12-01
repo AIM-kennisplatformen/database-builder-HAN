@@ -53,7 +53,7 @@ _PUBLISH_RHA_SNAPSHOT: LiteralString = """
     FROM ubwfris_rha_rows_staging
     WHERE snapshot_id = %s
 """
-_UBWFRIS_RESET_LOCKS: dict[Literal["ib", "rha"], int] = {
+UBWFRIS_RESET_LOCKS: dict[Literal["ib", "rha"], int] = {
     "ib": 7368369943385156104,
     "rha": 7368369943385156105,
 }
@@ -72,7 +72,7 @@ _DELETE_ALL_STAGING_ROWS: dict[Literal["ib", "rha"], LiteralString] = {
 
 
 @asynccontextmanager
-async def _pool_transaction(
+async def pool_transaction(
     pool: AsyncConnectionPool,
 ) -> AsyncGenerator[AsyncConnection[tuple[object, ...]]]:
     """Keep transaction SQL cancellable and shield commit/rollback teardown."""
@@ -176,10 +176,10 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
             that type is running; ``True`` means deletion succeeded, even if empty.
         """
         operation_kind = f"ubwfris.{row_type}"
-        async with _pool_transaction(self._pool) as connection:
+        async with pool_transaction(self._pool) as connection:
             _ = await connection.execute(
                 "SELECT pg_advisory_xact_lock(%s)",
-                (_UBWFRIS_RESET_LOCKS[row_type],),
+                (UBWFRIS_RESET_LOCKS[row_type],),
             )
             cursor = await connection.execute(
                 """SELECT id FROM operation_runs
@@ -218,7 +218,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
         async with self._pool.connection() as connection:
             _ = await connection.execute(
                 "SELECT pg_advisory_xact_lock(%s)",
-                (_UBWFRIS_RESET_LOCKS[self._row_type],),
+                (UBWFRIS_RESET_LOCKS[self._row_type],),
             )
             _ = await connection.execute(
                 """INSERT INTO operation_runs
@@ -316,7 +316,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
         Raises:
             RuntimeError: If the snapshot or operation is no longer running.
         """
-        async with _pool_transaction(self._pool) as connection:
+        async with pool_transaction(self._pool) as connection:
             cursor = await connection.execute(
                 """SELECT status FROM ubwfris_snapshots
                    WHERE id = %s AND row_type = %s FOR UPDATE""",

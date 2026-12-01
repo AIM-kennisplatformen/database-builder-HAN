@@ -100,3 +100,6 @@ class RhaRow:
     academy: str
     main_department_name: str
     employment_cost_center: str
+    department: str
+    department_name: str
+    team_name: str

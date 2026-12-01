@@ -30,7 +30,13 @@ class PersonId(ID[str]):
 class Person(AggregateRoot[PersonId]):
     """Represent a person by a typed ID and optional profile details."""
 
-    display_name: str
+    display_name: str | None = None
     given_name: str | None = None
     surname: str | None = None
-    mail: str | None = None
+
+    @property
+    def full_name(self) -> str | None:
+        """Return the supplied name components in their source order."""
+        if not self.given_name or not self.surname:
+            return None
+        return f"{self.given_name} {self.surname}"

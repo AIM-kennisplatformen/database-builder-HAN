@@ -1,0 +1,318 @@
+define
+# ATTRIBUTES
+attribute id @abstract;
+
+attribute person_id sub id, value string;
+
+attribute organizational_unit_id @abstract, sub id, value string;
+attribute organizational_unit_id_ubwfris 
+	@meta("source_system", "UBWFRIS"), 
+	sub organizational_unit_id;
+
+
+attribute project_id @abstract, sub id, value string;
+attribute project_id_ubwfris 
+	@meta("source_system", "UBWFRIS"), 
+	sub project_id;
+attribute cost_center_id @abstract, sub id, value string;
+attribute cost_center_id_ubwfris
+	@meta("source_system", "UBWFRIS"), 
+	sub cost_center_id;
+
+attribute external_id @abstract, sub id, value string;
+attribute microsoft_identity_id 
+	@meta("source_system", "Microsoft Graph"), 
+	sub external_id;
+attribute ubwfris_person_id 
+	@meta("source_system", "UBWFRIS"), 
+	sub external_id;
+
+
+attribute name, value string;
+
+attribute given_name sub name;
+attribute surname sub name;
+attribute display_name sub name;
+
+
+attribute contact_value @abstract, value string;
+
+attribute mail sub contact_value;
+attribute phone_number sub contact_value;
+attribute website sub contact_value;
+
+
+attribute job_title, value string;
+
+
+attribute account_enabled, value boolean;
+
+
+attribute provenance @abstract;
+
+attribute annotation_id sub provenance, value string;
+
+attribute ubwfris_workbook @abstract
+	@meta("source_system", "UBWFRIS"), 
+	sub provenance;
+attribute ubwfris_workbook_snapshot_id sub ubwfris_workbook, value string;
+attribute ubwfris_workbook_row_number sub ubwfris_workbook, value integer;
+
+
+attribute reporting_period, value integer;
+
+
+attribute hours @abstract 
+	@meta("unit", "hours"), 
+	value decimal;
+
+attribute budgeted_hours sub hours;
+attribute projected_hours sub hours;
+attribute booked_hours sub hours;
+attribute remaining_hours sub hours;
+attribute registered_hours sub hours;
+
+
+attribute registered_on, value date;
+
+
+attribute project_status, value string;
+
+
+attribute project_type, value string;
+
+
+attribute reported_as, value string @values("project", "child_project");
+
+
+# ENTITIES
+entity person;
+person owns person_id @key;
+person owns given_name;
+person owns surname;
+person owns display_name;
+
+
+entity contact_card;
+contact_card owns contact_value @card(1..);
+contact_card owns mail;
+contact_card owns phone_number;
+contact_card owns website;
+
+
+entity external_identity @abstract;
+external_identity owns external_id @card(1..);
+
+entity microsoft_identity 
+	@meta("source_system", "Microsoft Graph"), 
+	sub external_identity;
+microsoft_identity owns external_id @card(1);
+microsoft_identity owns microsoft_identity_id @key;
+microsoft_identity owns account_enabled
+	@doc("Microsoft account enabled status, used by HAN as an indicator of current employment. True means the person still works at HAN, false means they are no longer active, and an absent value means unknown.");
+
+entity ubwfris_identity 
+	@meta("source_system", "UBWFRIS"), 
+	sub external_identity;
+ubwfris_identity owns external_id @card(1);
+ubwfris_identity owns ubwfris_person_id @key;
+
+
+entity organizational_unit @abstract;
+organizational_unit owns name @card(1);
+organizational_unit owns organizational_unit_id @card(0..);
+organizational_unit owns organizational_unit_id_ubwfris @unique @card(0..1);
+
+entity organization sub organizational_unit;
+entity department sub organizational_unit;
+entity team sub organizational_unit;
+
+
+entity topic;
+topic owns name @key;
+
+
+entity project;
+project owns project_id @key;
+project owns project_id_ubwfris @unique @card(1);
+project owns name @card(1);
+
+
+entity cost_center;
+cost_center owns cost_center_id @key;
+cost_center owns cost_center_id_ubwfris @unique @card(1);
+
+
+# RELATIONS
+relation contact_association;
+contact_association relates owner @card(1) 
+	@doc("The person or organizational unit whose contact details are listed.");
+contact_association relates contact @card(1)
+	@doc("A contact card belonging to one owner. Separate cards may list the same address.");
+
+person plays contact_association:owner;
+organizational_unit plays contact_association:owner;
+contact_card plays contact_association:contact @card(1);
+
+
+relation identity_association @abstract;
+identity_association relates subject @abstract @card(1) 
+	@doc("The person identified by the external source.");
+identity_association relates identity @abstract @card(1) 
+	@doc("The external identity assigned to the person.");
+
+relation microsoft_association sub identity_association;
+microsoft_association relates microsoft_subject as subject;
+microsoft_association relates microsoft_identity as identity
+	@doc("A Microsoft account assigned to one person. HAN uses its account_enabled status to determine whether the person still works at HAN.");
+
+person plays microsoft_association:microsoft_subject;
+microsoft_identity plays microsoft_association:microsoft_identity @card(1);
+
+relation ubwfris_association sub identity_association;
+ubwfris_association relates ubwfris_subject as subject;
+ubwfris_association relates ubwfris_identity as identity
+	@doc("The UBWFRIS employee identity assigned to one person.");
+
+person plays ubwfris_association:ubwfris_subject @card(0..1);
+ubwfris_identity plays ubwfris_association:ubwfris_identity @card(1);
+
+
+relation project_structure;
+project_structure relates project_parent @card(1)
+	@doc("The containing project. IB and RHA Project codes identify the same projects.");
+project_structure relates project_child @card(1)
+	@doc("A project contained by the parent. The same child can belong to multiple parents.");
+
+project plays project_structure:project_parent;
+project plays project_structure:project_child;
+
+
+relation project_association;
+project_association relates person @card(1)
+	@doc("The associated person. The relation subtype describes participation, management, stakeholding, or consultation.");
+project_association relates project @card(1)
+	@doc("The project to which the person is connected. The association can exist independently of employment.");
+project_association owns provenance @card(0..);
+project_association owns annotation_id;
+project_association owns ubwfris_workbook_snapshot_id;
+project_association owns ubwfris_workbook_row_number;
+
+person plays project_association:person;
+project plays project_association:project;
+
+relation project_participation sub project_association;
+	relation project_management sub project_participation;
+
+relation project_stakeholding sub project_association;
+relation project_consultation sub project_association;
+
+
+relation project_observation;
+project_observation relates project @card(1)
+	@doc("The project described by a source report. reported_as distinguishes Project and Deelproject fields. Workbook provenance identifies the report while its effective date remains unspecified.");
+project_observation owns project_status @card(1);
+project_observation owns project_type;
+project_observation owns reported_as;
+project_observation owns provenance @card(1..);
+project_observation owns ubwfris_workbook_snapshot_id;
+project_observation owns ubwfris_workbook_row_number;
+
+project plays project_observation:project;
+
+
+relation organizational_structure @abstract;
+organizational_structure relates parent @abstract @card(1)
+	@doc("The containing organizational unit in the reported hierarchy.");
+organizational_structure relates child @abstract @card(1) 
+	@doc("The organizational unit contained by the parent.");
+
+relation organization_structure sub organizational_structure;
+organization_structure relates organization_parent as parent;
+organization_structure relates organization_child as child;
+
+organization plays organization_structure:organization_parent;
+organization plays organization_structure:organization_child;
+department plays organization_structure:organization_child;
+team plays organization_structure:organization_child;
+
+
+relation department_structure sub organizational_structure;
+department_structure relates department_parent as parent;
+department_structure relates department_child as child;
+
+department plays department_structure:department_parent;
+department plays department_structure:department_child;
+team plays department_structure:department_child;
+
+
+relation team_structure sub organizational_structure;
+team_structure relates team_parent as parent;
+team_structure relates team_child as child;
+
+team plays team_structure:team_parent;
+team plays team_structure:team_child;
+
+
+relation employment;
+employment relates employee @card(1);
+employment relates employer @card(1)
+	@doc("The organizational unit employing the person. The person may register project hours against a different unit.");
+employment owns job_title;
+
+person plays employment:employee;
+organizational_unit plays employment:employer;
+
+
+relation topic_association @abstract;
+topic_association relates person @card(1);
+topic_association relates topic @card(1)
+	@doc("The subject of the person's competency, interest, or responsibility, as expressed by the relation subtype.");
+person plays topic_association:person;
+topic plays topic_association:topic;
+
+relation competency sub topic_association;
+relation interest sub topic_association;
+relation responsibility sub topic_association;
+
+
+relation hours_declaration @abstract @doc("A source-backed declaration of hours linking a person, a project, and a cost centre.");
+hours_declaration relates person @card(1);
+hours_declaration relates project @card(1);
+hours_declaration relates cost_center @card(1) @doc("The cost centre against which the hours are reported or booked.");
+hours_declaration owns provenance @card(1..);
+hours_declaration owns ubwfris_workbook_snapshot_id;
+hours_declaration owns ubwfris_workbook_row_number;
+
+person plays hours_declaration:person;
+project plays hours_declaration:project;
+cost_center plays hours_declaration:cost_center;
+
+relation ib_hours_declaration
+	@doc("An IB workbook row reporting budgeted, projected, booked, and remaining hours for a reporting period.")
+	@meta("source_system", "UBWFRIS")
+	@meta("workbook_type", "IB"),
+	sub hours_declaration;
+ib_hours_declaration owns reporting_period @card(1);
+ib_hours_declaration owns budgeted_hours @card(1);
+ib_hours_declaration owns projected_hours @card(1);
+ib_hours_declaration owns booked_hours @card(1);
+ib_hours_declaration owns remaining_hours @card(1);
+
+relation rha_hours_declaration
+	@doc("An RHA workbook row reporting registered hours. registered_on is the date the hours were entered. A registration can cover work from an earlier period.")
+	@meta("source_system", "UBWFRIS")
+	@meta("workbook_type", "RHA"),
+	sub hours_declaration;
+rha_hours_declaration owns registered_on @card(1);
+rha_hours_declaration owns registered_hours @card(1);
+rha_hours_declaration relates child_project @card(0..1)
+	@doc("The project identified by Deelproject when its code differs from Project in the same RHA row.");
+rha_hours_declaration relates booking_unit @card(0..1)
+	@doc("The organizational unit identified by Afdeling for this booking. It can differ from the person's employing unit.");
+rha_hours_declaration relates main_department @card(0..1)
+	@doc("The department identified by Hoofdafdeling when its code differs from Afdeling. It describes booking context independently of Project and Deelproject.");
+
+project plays rha_hours_declaration:child_project;
+organizational_unit plays rha_hours_declaration:booking_unit;
+department plays rha_hours_declaration:main_department;

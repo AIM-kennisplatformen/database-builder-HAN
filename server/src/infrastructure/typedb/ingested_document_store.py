@@ -14,36 +14,12 @@ from domain.models.documents.content_preparation import (
 from domain.ports.documents.document_vector_store import IngestedDocumentStore
 from infrastructure.typedb.base import TypeDbBase
 
-_SCHEMA = """
-define
-attribute source-file-identity, value string;
-attribute source-file-drive-id, value string;
-attribute source-file-item-id, value string;
-attribute source-file-title, value string;
-attribute source-file-active-generation, value string;
-attribute source-file-content-version, value string;
-attribute source-file-processing-policy, value string;
-attribute source-file-chunk-count, value integer;
-entity source-file-ingestion,
-  owns source-file-identity @key,
-  owns source-file-drive-id,
-  owns source-file-item-id,
-  owns source-file-title,
-  owns source-file-active-generation,
-  owns source-file-content-version,
-  owns source-file-processing-policy,
-  owns source-file-chunk-count;
-"""
-
 
 class TypeDbIngestedDocumentStore(IngestedDocumentStore):
     """Create/update TypeDB document identity after a Qdrant generation is ready."""
 
     def __init__(self, base: TypeDbBase) -> None:
         self._base: TypeDbBase = base
-        with self._base.transaction(TransactionType.SCHEMA) as transaction:
-            _ = transaction.query(_SCHEMA).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            transaction.commit()
 
     @override
     async def get_active_generation(
@@ -55,12 +31,12 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
         with self._base.transaction(TransactionType.READ) as transaction:
             answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 """given $identity: string;
-                match $document isa source-file-ingestion,
-                  has source-file-identity == $identity,
-                  has source-file-active-generation $generation,
-                  has source-file-content-version $content,
-                  has source-file-processing-policy $policy,
-                  has source-file-chunk-count $chunks;
+                match $document isa source_file_ingestion,
+                  has source_file_identity == $identity,
+                  has source_file_active_generation $generation,
+                  has source_file_content_version $content,
+                  has source_file_processing_policy $policy,
+                  has source_file_chunk_count $chunks;
                 select $generation, $content, $policy, $chunks;""",
                 given_rows=[{"identity": identity}],
             ).resolve()
@@ -99,8 +75,8 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
         with self._base.transaction(TransactionType.WRITE) as transaction:
             _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 """given $identity: string;
-                put $document isa source-file-ingestion,
-                  has source-file-identity == $identity;""",
+                put $document isa source_file_ingestion,
+                  has source_file_identity == $identity;""",
                 given_rows=[{"identity": identity}],
             ).resolve()
             _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
@@ -113,15 +89,15 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
                   $content: string,
                   $policy: string,
                   $chunks: integer;
-                match $document isa source-file-ingestion,
-                  has source-file-identity == $identity;
-                update $document has source-file-drive-id == $drive,
-                  has source-file-item-id == $item,
-                  has source-file-title == $title,
-                  has source-file-active-generation == $generation,
-                  has source-file-content-version == $content,
-                  has source-file-processing-policy == $policy,
-                  has source-file-chunk-count == $chunks;""",
+                match $document isa source_file_ingestion,
+                  has source_file_identity == $identity;
+                update $document has source_file_drive_id == $drive,
+                  has source_file_item_id == $item,
+                  has source_file_title == $title,
+                  has source_file_active_generation == $generation,
+                  has source_file_content_version == $content,
+                  has source_file_processing_policy == $policy,
+                  has source_file_chunk_count == $chunks;""",
                 given_rows=[
                     {
                         "identity": identity,

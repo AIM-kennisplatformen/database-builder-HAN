@@ -6,6 +6,7 @@ from uuid import UUID
 
 import anyio
 
+from domain.exceptions.employee_resolution_errors import EmployeeLookupUnavailable
 from domain.exceptions.error import DomainError
 from domain.exceptions.ubwfris_ingest_errors import (
     DuplicateUpload,
@@ -51,7 +52,7 @@ async def _stage_ubwfris_rows[T: UbwfrisRow](
     """Stage validated workbook rows, preserving domain errors."""
     try:
         return await writer.stage_ubwfris_rows(snapshot_id, rows)
-    except DuplicateUpload, InvalidWorkbook:
+    except DuplicateUpload, InvalidWorkbook, EmployeeLookupUnavailable:
         raise
     except Exception as exc:
         raise UbwfrisStoreUnavailable(
@@ -167,6 +168,9 @@ def _validate_rha_row(row: RhaRow) -> tuple[RhaRow, bool]:
         subproject_name=row.subproject_name.strip(),
         cost_center=row.cost_center.strip(),
         project_type=row.project_type.strip(),
+        department=row.department.strip(),
+        department_name=row.department_name.strip(),
+        team_name=row.team_name.strip(),
         main_department=row.main_department.strip(),
         academy=row.academy.strip(),
         main_department_name=row.main_department_name.strip(),
@@ -187,6 +191,9 @@ def _validate_rha_row(row: RhaRow) -> tuple[RhaRow, bool]:
                 normalized.subproject_name,
                 normalized.cost_center,
                 normalized.project_type,
+                normalized.department,
+                normalized.department_name,
+                normalized.team_name,
                 normalized.main_department,
                 normalized.academy,
                 normalized.main_department_name,
@@ -370,6 +377,8 @@ def _ubwfris_failure(exc: BaseException, interrupted: bool) -> tuple[str, str]:
         return "ubwfris.duplicate_upload", "This workbook was already imported"
     if isinstance(exc, ParserFailure):
         return "ubwfris.parser_failure", "Workbook parsing failed"
+    if isinstance(exc, EmployeeLookupUnavailable):
+        return "ubwfris.employee_lookup_unavailable", "Employee lookup is unavailable"
     if isinstance(exc, UbwfrisStoreUnavailable):
         return "ubwfris.store_unavailable", "UBWFRIS store is unavailable"
     return "ubwfris.ingest_failed", "UBWFRIS upload failed"

@@ -20,6 +20,7 @@ from dependencies import (
     get_ubwfris_rha_writer,
     require_ubwfris_delete_enabled,
 )
+from domain.exceptions.employee_resolution_errors import EmployeeLookupUnavailable
 from domain.exceptions.error import DomainError
 from domain.exceptions.ubwfris_ingest_errors import (
     DuplicateUpload,
@@ -138,6 +139,12 @@ class UbwfrisErrorMapper:
                 code="ubwfris.parser_failure",
                 http_status=500,
                 detail="Workbook parsing failed",
+            )
+        if isinstance(exc, EmployeeLookupUnavailable):
+            return PublicError(
+                code="ubwfris.employee_lookup_unavailable",
+                http_status=503,
+                detail="Employee lookup is unavailable",
             )
         if isinstance(exc, UbwfrisStoreUnavailable):
             return PublicError(
