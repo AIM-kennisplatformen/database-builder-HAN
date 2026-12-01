@@ -50,7 +50,7 @@ PostgreSQL retains source records and refresh state, while TypeDB stores modeled
 
 Prefer guard clauses when they reduce nesting. Leave a blank line after each guard clause before the main flow continues.
 
-Use the [naming conventions](naming-conventions.md) for classes, functions, variables, and modules. They define the target naming style for future work and the later naming refactor.
+Use the [naming conventions](08-code.naming-conventions.md) for classes, functions, variables, and modules. They define the target naming style for future work and the later naming refactor.
 
 ## Current Microsoft Graph integration
 
@@ -58,4 +58,4 @@ In the current [server application setup](../../server/src/main.py), Azure Ident
 
 ## Testing
 
-The [testing strategy](testing-strategy.md) defines the expected API, domain, and outbound adapter tests, along with the test layout and recording rules.
+The [testing strategy](08-code.testing-strategy.md) defines the expected API, domain, and outbound adapter tests, along with the test layout and recording rules.

@@ -37,7 +37,7 @@ This behaviour is only allowed when you are asked to make changes.
 
 ### CODER
 
-- Follow the [naming conventions](docs/software-guidebook/naming-conventions.md)
+- Follow the [naming conventions](docs/software-guidebook/08-code.naming-conventions.md)
 - Do NOT write any code not relevant to the requirements
 - Do NOT write any tests
 - Keep the same style as the rest of the code base
@@ -45,8 +45,8 @@ This behaviour is only allowed when you are asked to make changes.
 
 ### TESTER
 
-- Follow the [naming conventions](docs/software-guidebook/naming-conventions.md)
-- Follow the [testing strategy](docs/software-guidebook/testing-strategy.md)
+- Follow the [naming conventions](docs/software-guidebook/08-code.naming-conventions.md)
+- Follow the [testing strategy](docs/software-guidebook/08-code.testing-strategy.md)
 - Do not write any tests not relevant to the requirement
 - Do NOT write any source code
 - Prefer using API tests over unit tests
@@ -63,3 +63,19 @@ This behaviour is only allowed when you are asked to make changes.
 - Breaking changes are fine. 
 - Do NOT create ways to update legacy data
 - Do NOT keep a compatability layer when making breaking changes.
+
+## TQL SCHEMA FORMATTING
+
+- Things are `attribute`, `entity`, `relation`
+- Instance is e.g. `attribute source` where `source` is the instance
+- Statements are `owns`, `plays`, `relates`
+
+- When the next instance is not the same as the previous use 2 white lines
+- When the next instance is the same
+  - If the thing is different use 1 white lines
+  - Else use 1
+
+- `@doc` and `@meta` annotations must be on new lines
+- Statements must be seperate lines disconnected for the thing
+  - ALLOWED: `relation provenance; \n provenance owns source`
+  - NOT ALLOWED: `relation provenance, owns source`
