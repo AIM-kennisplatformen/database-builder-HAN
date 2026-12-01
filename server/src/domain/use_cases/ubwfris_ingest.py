@@ -305,7 +305,9 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
 
         await _begin_snapshot(writer, snapshot_id)
         snapshot_started = True
-        parsed_rows = _parse_ubwfris_parser(parser, req.workbook)
+        parsed_rows = await anyio.to_thread.run_sync(
+            _parse_ubwfris_parser, parser, req.workbook
+        )
         total_rows = parsed_rows[-1].total_rows if parsed_rows else 0
         processed_rows = len(parsed_rows)
         seen_row_numbers: set[int] = set()

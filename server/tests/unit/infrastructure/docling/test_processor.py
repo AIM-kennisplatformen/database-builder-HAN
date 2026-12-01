@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from threading import get_ident
 from unittest.mock import NonCallableMagicMock, create_autospec
 
 import pytest
@@ -18,6 +19,7 @@ from domain.models.documents.content_preparation import (
     SourceFile,
     TableSection,
 )
+from infrastructure.docling.normalization import normalize_source
 from infrastructure.docling.processor import DoclingContentProcessor
 
 
@@ -141,6 +143,36 @@ def _markdown_with_table(long_cell: str) -> bytes:
 
 def _build_markdown_processor() -> DoclingContentProcessor:
     return DoclingContentProcessor()
+
+
+@pytest.mark.anyio
+async def test_processor_normalizes_source_on_worker_thread(
+    monkeypatch: pytest.MonkeyPatch,
+    processor_factory: Callable[
+        [DoclingDocument | None], tuple[DoclingContentProcessor, NonCallableMagicMock]
+    ],
+) -> None:
+    processor, converter = processor_factory(None)
+    source = SourceFile("guide.docx", b"synthetic document")
+    event_loop_thread = get_ident()
+    normalization_threads: list[int] = []
+
+    def normalize(
+        source: SourceFile, converter: DocumentConverter
+    ) -> tuple[ProseSection, ...]:
+        _ = source, converter
+        normalization_threads.append(get_ident())
+        return (ProseSection(filename=source.filename, markdown="Synthetic text."),)
+
+    normalizer = create_autospec(normalize_source, side_effect=normalize, spec_set=True)
+    monkeypatch.setattr("infrastructure.docling.processor.normalize_source", normalizer)
+
+    processed = await processor.process(source, 32)
+
+    normalizer.assert_called_once_with(source, converter)
+    assert len(normalization_threads) == 1
+    assert normalization_threads[0] != event_loop_thread
+    assert processed.chunks[0].markdown == "Synthetic text."
 
 
 @pytest.mark.anyio

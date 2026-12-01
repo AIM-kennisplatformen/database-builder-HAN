@@ -15,7 +15,7 @@ http:
     type: json
     data: |-
       {
-        "limit": null
+        "limit_count": null
       }
   auth: inherit
 

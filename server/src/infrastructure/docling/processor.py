@@ -2,6 +2,7 @@
 
 from typing import override
 
+from anyio import Lock, to_thread
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import (
     HeadingHierarchyOptions,
@@ -23,18 +24,22 @@ from infrastructure.docling.normalization import file_suffix, normalize_source
 class DoclingContentProcessor(ContentProcessor):
     """Convert sources with Docling, then chunk the normalized content.
 
-    Docling conversion is synchronous and can block the event loop for large
-    documents. The processor keeps the required async port while that limitation
-    remains visible to callers.
+    Run synchronous conversion and chunking in a worker thread to keep the event
+    loop responsive. Serialize processing because callers share one converter.
     """
 
     _converter: DocumentConverter
 
     def __init__(self) -> None:
         self._converter = _build_document_converter()
+        self._processing_lock: Lock = Lock()
 
     @override
     async def process(self, source: SourceFile, max_tokens: int) -> ProcessedContent:
+        async with self._processing_lock:
+            return await to_thread.run_sync(self._process, source, max_tokens)
+
+    def _process(self, source: SourceFile, max_tokens: int) -> ProcessedContent:
         sections = normalize_source(source, self._converter)
         chunks = chunk_sections(
             sections,
