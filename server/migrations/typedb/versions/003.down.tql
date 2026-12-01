@@ -1,7 +1,55 @@
 undefine
-owns ubwfris_workbook_snapshot_id from organizational_structure;
-owns ubwfris_workbook_snapshot_id from project_structure;
-owns microsoft_profile_source from topic_association;
-owns microsoft_profile_source from employment;
-owns microsoft_profile_source from contact_association;
-microsoft_profile_source;
+owns organizational_unit_id_ubwfris from organizational_unit;
+
+
+owns project_id_ubwfris from project;
+
+
+owns cost_center_id_ubwfris from cost_center;
+
+
+plays hours_declaration:person from person;
+plays hours_declaration:project from project;
+plays hours_declaration:cost_center from cost_center;
+
+
+plays project_name_observation:project from project;
+
+
+project_name_observation;
+
+
+ib_hours_declaration;
+
+
+hours_declaration;
+
+
+reported_as;
+
+
+remaining_hours;
+
+
+booked_hours;
+
+
+projected_hours;
+
+
+budgeted_hours;
+
+
+hours;
+
+
+reporting_period;
+
+
+cost_center_id_ubwfris;
+
+
+project_id_ubwfris;
+
+
+organizational_unit_id_ubwfris;

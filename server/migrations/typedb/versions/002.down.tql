@@ -1,10 +1,15 @@
 undefine
-source_file_ingestion;
-source_file_chunk_count;
-source_file_processing_policy;
-source_file_content_version;
-source_file_active_generation;
-source_file_title;
-source_file_item_id;
-source_file_drive_id;
-source_file_identity;
+plays microsoft_association:microsoft_subject from person;
+plays microsoft_association:microsoft_identity from microsoft_identity;
+
+
+microsoft_association;
+
+
+microsoft_identity;
+
+
+account_enabled;
+
+
+microsoft_identity_id;

@@ -2,6 +2,7 @@ import json
 from collections.abc import Iterator
 from contextlib import closing
 from typing import cast
+from unittest.mock import create_autospec
 from uuid import UUID, uuid4
 
 import httpx
@@ -12,8 +13,14 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
+import infrastructure.typedb.employee_writer as employee_writer_module
 import main
-from domain.models.employee import Employee
+from domain.models.employee import (
+    Employee,
+    EmployeeSelfReportedDetails,
+    EmploymentDetails,
+)
+from infrastructure.postgres.graph_provenance import finalize_publication
 from infrastructure.typedb.base import TypeDbBase
 from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
 from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
@@ -85,9 +92,6 @@ async def test_employee_sync_publishes_records(
         ),
         ("employee-2", "Redacted Employee 2", "employee-2@example.test", None),
     ]
-    cursor = await postgres.execute("SELECT COUNT(*) FROM user_ms_graph_sources")
-    assert await cursor.fetchone() == (0,)
-
     cursor = await postgres.execute("SELECT COUNT(*) FROM employee_sync_staging")
     assert await cursor.fetchone() == (0,)
 
@@ -99,6 +103,7 @@ async def test_employee_sync_publishes_records(
 @pytest.mark.default_cassette("me.yaml")
 async def test_employee_sync_preserves_unchanged_records(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
     vcr: Cassette,
 ) -> None:
     first = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
@@ -113,6 +118,13 @@ async def test_employee_sync_preserves_unchanged_records(
     )
     assert len(identifiers_before) == 2
     assert all(UUID(identifier) for identifier in identifiers_before)
+
+    provenance_query = """SELECT source_type, source_id, row_number, fact_type, fact_id
+                          FROM graph_provenance ORDER BY source_type, source_id,
+                            row_number, fact_type, fact_id"""
+    cursor = await postgres.execute(provenance_query)
+    provenance_before = await cursor.fetchall()
+    assert provenance_before
 
     second = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
     assert second.status_code == 200
@@ -129,6 +141,9 @@ async def test_employee_sync_preserves_unchanged_records(
         == identifiers_before
     )
     assert [employee.id for employee in records_after] == ["employee-1", "employee-2"]
+
+    cursor = await postgres.execute(provenance_query)
+    assert await cursor.fetchall() == provenance_before
 
     assert vcr.play_count == 8
 
@@ -234,9 +249,6 @@ async def test_employee_sync_rejects_invalid_limit_without_creating_run(
     response = await api_client.post("/api/v1/employees/sync", json={"limit_count": 0})
     assert response.status_code == 422
 
-    cursor = await postgres.execute("SELECT COUNT(*) FROM employee_sync_runs")
-    assert await cursor.fetchone() == (0,)
-
     cursor = await postgres.execute("SELECT COUNT(*) FROM operation_runs")
     assert await cursor.fetchone() == (0,)
 
@@ -258,18 +270,43 @@ async def test_employee_delete_removes_records(
     assert events[-1][1]["created_count"] == 2
 
     annotated_person_id = str(uuid4())
+    annotated_card_id = str(uuid4())
+    annotated_contact_id = str(uuid4())
+    annotation_id = str(uuid4())
     with (
         closing(TypeDbBase()) as base,
-        base.transaction(TransactionType.WRITE) as transaction,
+        base.sync_transaction(TransactionType.WRITE) as transaction,
     ):
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            "given $id: string, $mail: string; insert "
+            "given $id: string, $mail: string, $card_id: string, $contact_id: string; insert "
             + "$person isa person, has person_id == $id; "
-            + "$card isa contact_card, has mail == $mail; "
-            + "(owner: $person, contact: $card) isa contact_association;",
-            given_rows=[{"id": annotated_person_id, "mail": "annotated@example.test"}],
+            + "$card isa contact_card, has graph_fact_id == $card_id, has mail == $mail; "
+            + "$association isa contact_association, has graph_fact_id == $contact_id, links (owner: $person, contact: $card);",
+            given_rows=[
+                {
+                    "id": annotated_person_id,
+                    "mail": "annotated@example.test",
+                    "card_id": annotated_card_id,
+                    "contact_id": annotated_contact_id,
+                }
+            ],
         ).resolve()
         transaction.commit()
+    await postgres.execute(
+        """INSERT INTO graph_provenance
+             (source_type, source_id, row_number, fact_type, fact_id)
+           VALUES ('annotation', %s, 0, 'person', %s),
+                  ('annotation', %s, 0, 'contact_card', %s),
+                  ('annotation', %s, 0, 'contact_association', %s)""",
+        (
+            annotation_id,
+            annotated_person_id,
+            annotation_id,
+            annotated_card_id,
+            annotation_id,
+            annotated_contact_id,
+        ),
+    )
     response = await api_client.delete("/api/v1/employees/sync")
 
     assert response.status_code == 200
@@ -286,13 +323,21 @@ async def test_employee_delete_removes_records(
         {"id": annotated_person_id},
     ) == {"annotated@example.test"}
 
-    cursor = await postgres.execute("SELECT COUNT(*) FROM user_ms_graph_sources")
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM graph_provenance WHERE source_type = 'microsoft_graph'"
+    )
     assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        "SELECT fact_id FROM graph_provenance WHERE source_type = 'annotation' AND source_id = %s",
+        (annotation_id,),
+    )
+    assert {row[0] for row in await cursor.fetchall()} == {
+        annotated_person_id,
+        annotated_card_id,
+        annotated_contact_id,
+    }
 
     cursor = await postgres.execute("SELECT COUNT(*) FROM employee_sync_staging")
-    assert await cursor.fetchone() == (0,)
-
-    cursor = await postgres.execute("SELECT COUNT(*) FROM employee_sync_runs")
     assert await cursor.fetchone() == (0,)
 
     cursor = await postgres.execute(
@@ -311,10 +356,6 @@ async def test_employee_delete_rejects_active_sync(
     run_id = uuid4()
     async with postgres.transaction():
         await postgres.execute(
-            "INSERT INTO employee_sync_runs (id, status) VALUES (%s, 'running')",
-            (run_id,),
-        )
-        await postgres.execute(
             """
             INSERT INTO operation_runs (id, principal_id, kind, status)
             VALUES (%s, 'operator', 'employee.sync', 'running')
@@ -329,7 +370,7 @@ async def test_employee_delete_rejects_active_sync(
     )
 
     cursor = await postgres.execute(
-        "SELECT status FROM employee_sync_runs WHERE id = %s",
+        "SELECT status FROM operation_runs WHERE kind = 'employee.sync' AND id = %s",
         (run_id,),
     )
     assert await cursor.fetchone() == ("running",)
@@ -339,39 +380,110 @@ async def test_employee_delete_rejects_active_sync(
 @pytest.mark.vcr("employee_source_limit_2.yaml", allow_playback_repeats=True)
 @pytest.mark.default_cassette("me.yaml")
 async def test_employee_sync_preserves_graph_after_interrupted_completion(
-    api_client: httpx.AsyncClient, postgres: AsyncConnection
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    first = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
-    assert parse_sse(first.text)[-1][1]["created_count"] == 2
-    completed = parse_sse(first.text)[-1][1]
-    operation_id = UUID(str(completed["operation_id"]))
-    employees_before = await published_employees()
-    async with postgres.transaction():
-        await postgres.execute(
-            "UPDATE employee_sync_runs SET status = 'running', finished_at = NULL WHERE id = %s",
-            (operation_id,),
+    failed_finalize = create_autospec(
+        finalize_publication,
+        spec_set=True,
+        side_effect=RuntimeError("Synthetic PostgreSQL finalization failure"),
+    )
+    with monkeypatch.context() as failure:
+        failure.setattr(employee_writer_module, "finalize_publication", failed_finalize)
+        response = await api_client.post(
+            "/api/v1/employees/sync", json={"limit_count": 2}
         )
-        await postgres.execute(
-            "UPDATE operation_runs SET status = 'running', finished_at = NULL, summary = '{}'::jsonb WHERE id = %s",
-            (operation_id,),
-        )
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    assert events[-1][0] == "error"
+    failed_finalize.assert_awaited_once()
+    operation_id = UUID(str(events[0][1]["operation_id"]))
+    person_ids_before = graph_values(
+        "match $person isa person, has person_id $id; select $id;", "id"
+    )
+    assert len(person_ids_before) == 2
+    fact_ids_before = graph_values(
+        "match $fact has graph_fact_id $id; select $id;", "id"
+    )
+    assert fact_ids_before
+    cursor = await postgres.execute(
+        "SELECT publish_requested, publication_counts FROM operation_runs WHERE kind = 'employee.sync' AND id = %s",
+        (operation_id,),
+    )
+    assert await cursor.fetchone() == (
+        True,
+        {"created": 2, "updated": 0, "unchanged": 0},
+    )
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM graph_provenance WHERE source_type = 'microsoft_graph'"
+    )
+    assert await cursor.fetchone() == (0,)
+
     pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base)
-        await EmployeeWriterTypeDb(pool, graph).interrupt_employee_sync_runs()
+        writer = EmployeeWriterTypeDb(pool, KnowledgeGraphTypeDb(base, pool))
+        await writer.interrupt_employee_sync_runs()
+        cursor = await postgres.execute(
+            """SELECT source_id, row_number, fact_type, fact_id FROM graph_provenance
+               WHERE source_type = 'microsoft_graph'
+               ORDER BY source_id, row_number, fact_type, fact_id"""
+        )
+        evidence = await cursor.fetchall()
+        assert evidence
+        assert {row[0] for row in evidence} == {"employee-1", "employee-2"}
+        assert all(row[1] == 0 for row in evidence)
+        assert len(evidence) == len(set(evidence))
+        await writer.interrupt_employee_sync_runs()
     operation = await api_client.get(f"/api/v1/operations/{operation_id}")
     assert operation.status_code == 200
-    assert operation.json()["status"] == "interrupted"
-    assert operation.json()["failure_code"] == "process_interrupted"
-    assert operation.json()["summary"] == {}
-    assert await published_employees() == employees_before
-
-    retried = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
-    retried_result = parse_sse(retried.text)[-1][1]
-    assert retried_result["created_count"] == 0
-    assert retried_result["updated_count"] == 0
-    assert retried_result["unchanged_count"] == 2
-    assert await published_employees() == employees_before
+    assert operation.json()["status"] == "complete"
+    assert operation.json()["failure_code"] is None
+    assert operation.json()["summary"] == {
+        "created_count": 2,
+        "updated_count": 0,
+        "unchanged_count": 0,
+    }
+    assert await published_employees() == [
+        Employee(
+            id=f"employee-{index}",
+            display_name=f"Redacted Employee {index}",
+            given_name=f"Redacted Given Name {index}",
+            surname="Redacted Surname",
+            mail=f"employee-{index}@example.test",
+            employment_details=EmploymentDetails(
+                company_name="Redacted Company",
+                department="Redacted Department",
+                job_title=title,
+            ),
+            self_reported_details=EmployeeSelfReportedDetails(),
+            account_enabled=True,
+        )
+        for index, title in ((1, "Redacted Role"), (2, None))
+    ]
+    assert (
+        graph_values("match $person isa person, has person_id $id; select $id;", "id")
+        == person_ids_before
+    )
+    assert (
+        graph_values("match $fact has graph_fact_id $id; select $id;", "id")
+        == fact_ids_before
+    )
+    cursor = await postgres.execute(
+        """SELECT source_id, row_number, fact_type, fact_id FROM graph_provenance
+           WHERE source_type = 'microsoft_graph'
+           ORDER BY source_id, row_number, fact_type, fact_id"""
+    )
+    assert await cursor.fetchall() == evidence
+    cursor = await postgres.execute(
+        "SELECT status, publish_requested FROM operation_runs WHERE kind = 'employee.sync' AND id = %s",
+        (operation_id,),
+    )
+    assert await cursor.fetchone() == ("complete", False)
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM employee_sync_staging WHERE run_id = %s", (operation_id,)
+    )
+    assert await cursor.fetchone() == (0,)
 
 
 def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
@@ -394,8 +506,10 @@ def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
 
 async def published_employees() -> list[Employee]:
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base)
-        with base.transaction(TransactionType.READ) as transaction:
+        graph = KnowledgeGraphTypeDb(
+            base, cast(AsyncConnectionPool, main.app.state.postgres_pool)
+        )
+        with base.sync_transaction(TransactionType.READ) as transaction:
             answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;"
             ).resolve()
@@ -418,6 +532,7 @@ async def published_employees() -> list[Employee]:
 @pytest.mark.default_cassette("me.yaml")
 async def test_employee_sync_publishes_person_identity_contacts_and_topics(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
 ) -> None:
     response = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
     assert parse_sse(response.text)[-1][0] == "complete"
@@ -434,7 +549,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
         "given $id: string; match $identity isa microsoft_identity, "
         + "has microsoft_identity_id == $id; "
         + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-        + "(owner: $person, contact: $card) isa contact_association, has microsoft_profile_source == $id; "
+        + "$association isa contact_association, links (owner: $person, contact: $card); "
         + "$card isa contact_card, has mail $mail; select $mail;",
         "mail",
         {"id": "employee-1"},
@@ -443,7 +558,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
         "given $id: string; match $identity isa microsoft_identity, "
         + "has microsoft_identity_id == $id; "
         + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-        + "(employee: $person, employer: $unit) isa employment, has job_title $title, has microsoft_profile_source == $id; "
+        + "$employment isa employment, links (employee: $person, employer: $unit), has job_title $title; "
         + "$unit isa department, has name $name; select $name;",
         "name",
         {"id": "employee-1"},
@@ -479,7 +594,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
                 "given $id: string; match $identity isa microsoft_identity, "
                 + "has microsoft_identity_id == $id; "
                 + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-                + f"(person: $person, topic: $topic) isa {relation}, has microsoft_profile_source == $id; "
+                + f"$association isa {relation}, links (person: $person, topic: $topic); "
                 + "$topic isa topic, has name $name; select $name;",
                 "name",
                 {"id": "employee-1"},
@@ -491,6 +606,20 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
         + "let $name = label($type); select $name;",
         "name",
     ) == {"person_id", "given_name", "surname", "display_name"}
+    cursor = await postgres.execute(
+        """SELECT fact_type FROM graph_provenance
+           WHERE source_type = 'microsoft_graph' AND source_id = 'employee-1'
+             AND row_number = 0"""
+    )
+    assert {row[0] for row in await cursor.fetchall()} >= {
+        "person",
+        "microsoft_identity",
+        "contact_card",
+        "employment",
+        "competency",
+        "responsibility",
+        "interest",
+    }
 
 
 def graph_values(
@@ -498,7 +627,7 @@ def graph_values(
 ) -> set[str]:
     with (
         closing(TypeDbBase()) as base,
-        base.transaction(TransactionType.READ) as transaction,
+        base.sync_transaction(TransactionType.READ) as transaction,
     ):
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             query, given_rows=[parameters] if parameters is not None else None

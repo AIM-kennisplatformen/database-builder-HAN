@@ -112,7 +112,7 @@ async def _reset_qdrant(_verify_test_database: None) -> None:
 def _reset_typedb(_verify_test_database: None) -> None:
     with closing(TypeDbBase()) as base:
         _ = migrate(base, "up")
-        with base.transaction(TransactionType.WRITE) as transaction:
+        with base.sync_transaction(TransactionType.WRITE) as transaction:
             _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 "match $instance isa! $type; not { $instance isa typedb_migration; }; "
                 + "not { $instance isa typedb_migration_revision; }; delete $instance;"
@@ -298,6 +298,16 @@ def pause_embedding_request(
     )
 
     return reached, resume
+
+
+@pytest.fixture
+async def postgres_pool(
+    _reset_postgres: None,
+    postgres_conninfo: str,
+) -> AsyncIterator[AsyncConnectionPool]:
+    pool: AsyncConnectionPool = AsyncConnectionPool(postgres_conninfo, open=False)
+    async with pool:
+        yield pool
 
 
 @pytest.fixture

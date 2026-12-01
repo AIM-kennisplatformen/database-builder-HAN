@@ -19,7 +19,8 @@ class OperationRunReaderPostgres(OperationRunReader):
             cursor = await connection.execute(
                 """SELECT id, kind, status, started_at, finished_at, summary,
                           failure_code, domain_ids
-                   FROM operation_runs WHERE id = %s AND principal_id = %s""",
+                   FROM operation_runs WHERE id = %s AND principal_id = %s
+                     AND kind <> 'document.discovery'""",
                 (operation_id, principal_id),
             )
             row = await cursor.fetchone()

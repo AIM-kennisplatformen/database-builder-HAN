@@ -2,103 +2,162 @@ undefine
 plays contact_association:owner from person;
 plays contact_association:owner from organizational_unit;
 plays contact_association:contact from contact_card;
-plays microsoft_association:microsoft_subject from person;
-plays microsoft_association:microsoft_identity from microsoft_identity;
-plays ubwfris_association:ubwfris_subject from person;
-plays ubwfris_association:ubwfris_identity from ubwfris_identity;
+
+
 plays project_structure:project_parent from project;
 plays project_structure:project_child from project;
+
+
 plays project_association:person from person;
 plays project_association:project from project;
-plays project_observation:project from project;
+
+
 plays organization_structure:organization_parent from organization;
 plays organization_structure:organization_child from organization;
 plays organization_structure:organization_child from department;
 plays organization_structure:organization_child from team;
+
+
 plays department_structure:department_parent from department;
 plays department_structure:department_child from department;
 plays department_structure:department_child from team;
+
 plays team_structure:team_parent from team;
 plays team_structure:team_child from team;
+
+
 plays employment:employee from person;
 plays employment:employer from organizational_unit;
+
+
 plays topic_association:person from person;
 plays topic_association:topic from topic;
-plays hours_declaration:person from person;
-plays hours_declaration:project from project;
-plays hours_declaration:cost_center from cost_center;
-plays rha_hours_declaration:child_project from project;
-plays rha_hours_declaration:booking_unit from organizational_unit;
-plays rha_hours_declaration:main_department from department;
-rha_hours_declaration;
-ib_hours_declaration;
-hours_declaration;
+
+
 responsibility;
+
+
 interest;
+
+
 competency;
+
+
 topic_association;
+
+
 employment;
+
+
 team_structure;
+
+
 department_structure;
+
+
 organization_structure;
+
+
 organizational_structure;
-project_observation;
+
+
 project_consultation;
+
+
 project_stakeholding;
+
+
 project_management;
+
+
 project_participation;
+
+
 project_association;
+
+
 project_structure;
-ubwfris_association;
-microsoft_association;
+
+
 identity_association;
+
+
 contact_association;
+
+
 cost_center;
+
+
 project;
+
+
 topic;
+
+
 team;
+
+
 department;
+
+
 organization;
+
+
 organizational_unit;
-ubwfris_identity;
-microsoft_identity;
+
+
 external_identity;
+
+
 contact_card;
+
+
 person;
-reported_as;
-project_type;
-project_status;
-registered_on;
-registered_hours;
-remaining_hours;
-booked_hours;
-projected_hours;
-budgeted_hours;
-hours;
-reporting_period;
-ubwfris_workbook_row_number;
-ubwfris_workbook_snapshot_id;
-ubwfris_workbook;
-annotation_id;
-provenance;
-account_enabled;
+
+
 job_title;
+
+
 website;
+
+
 phone_number;
+
+
 mail;
+
+
 contact_value;
+
+
 display_name;
+
+
 surname;
+
+
 given_name;
+
+
 name;
-ubwfris_person_id;
-microsoft_identity_id;
+
+
 external_id;
-cost_center_id_ubwfris;
+
+
 cost_center_id;
-project_id_ubwfris;
+
+
 project_id;
-organizational_unit_id_ubwfris;
+
+
 organizational_unit_id;
+
+
 person_id;
+
+
+graph_fact_id;
+
+
 id;

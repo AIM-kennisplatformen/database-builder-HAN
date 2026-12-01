@@ -67,7 +67,7 @@ def migrations_dir(tmp_path: Path) -> Path:
 
 
 def revisions(base: TypeDbBase) -> set[str]:
-    with base.transaction(TransactionType.READ) as transaction:
+    with base.sync_transaction(TransactionType.READ) as transaction:
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "match $migration isa typedb_migration, has typedb_migration_revision $revision; "
             + 'fetch { "revision": $revision };'
@@ -95,7 +95,7 @@ def test_up_orders_migrations_and_applies_only_pending_files(
     )
     assert migrate(migration_database, "up", migrations_dir=migrations_dir) == ["003"]
     assert revisions(migration_database) == {"001", "002", "003"}
-    with migration_database.transaction(TransactionType.WRITE) as transaction:
+    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "given $label: string, $score: integer, $enabled: boolean; insert "
             + "$entity isa probe_entity, has probe_label == $label, "
@@ -133,7 +133,7 @@ def test_failed_up_rolls_back_schema_and_pending_revisions(
         migrate(migration_database, "up", migrations_dir=migrations_dir)
     assert revisions(migration_database) == {"001"}
     # A leaked integer definition from 002 would make this conflicting definition fail.
-    with migration_database.transaction(TransactionType.SCHEMA) as transaction:
+    with migration_database.sync_transaction(TransactionType.SCHEMA) as transaction:
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "define attribute probe_score, value string;"
         ).resolve()
@@ -147,7 +147,7 @@ def test_down_with_stored_data_preserves_data_and_revision(
         "001",
         "002",
     ]
-    with migration_database.transaction(TransactionType.WRITE) as transaction:
+    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "given $label: string, $score: integer; insert "
             + "$entity isa probe_entity, has probe_label == $label, has probe_score == $score;",
@@ -157,7 +157,7 @@ def test_down_with_stored_data_preserves_data_and_revision(
     with pytest.raises(TypeDBDriverException):
         migrate(migration_database, "down", migrations_dir=migrations_dir)
     assert revisions(migration_database) == {"001", "002"}
-    with migration_database.transaction(TransactionType.READ) as transaction:
+    with migration_database.sync_transaction(TransactionType.READ) as transaction:
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "given $label: string; match $entity isa probe_entity, "
             + 'has probe_label == $label, has probe_score $score; fetch { "score": $score };',

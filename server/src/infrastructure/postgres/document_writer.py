@@ -129,8 +129,9 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                     """INSERT INTO document_ingest_file_runs (
                          operation_id, drive_id, item_id, relative_path,
                          source_content_version, processing_policy_version,
-                         statuses, selection_reasons, outcome
-                       ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                         statuses, selection_reasons, outcome, processing_state_recorded_at
+                       ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                         CASE WHEN %s THEN clock_timestamp() ELSE NULL END)""",
                     (
                         operation_id,
                         selection.drive_id,
@@ -141,16 +142,9 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                         Jsonb([status.value for status in selection.statuses]),
                         Jsonb(list(selection.selection_reasons)),
                         selection.outcome,
+                        selection.outcome == "deferred",
                     ),
                 )
-                if selection.outcome == "deferred":
-                    _ = await connection.execute(
-                        """INSERT INTO document_processing_state
-                             (drive_id, item_id, deferred) VALUES (%s, %s, TRUE)
-                           ON CONFLICT (drive_id, item_id) DO UPDATE SET
-                             deferred = TRUE, updated_at = now()""",
-                        (selection.drive_id, selection.item_id),
-                    )
             summary.update(record_to_json(discovery_summary))
             summary["content_ingestion"] = {
                 "selected_count": sum(
@@ -216,19 +210,16 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
         async with staging_transaction(self._pool) as connection:
             summary = await self._lock_ingestion(connection, operation_id)
             cursor = await connection.execute(
-                """SELECT source_content_version, processing_policy_version, outcome,
-                          generation_id
+                """SELECT outcome, generation_id
                    FROM document_ingest_file_runs
                    WHERE operation_id = %s AND drive_id = %s AND item_id = %s
                    FOR UPDATE""",
                 (operation_id, drive_id, item_id),
             )
-            row = cast(
-                tuple[str | None, str, str, str | None] | None, await cursor.fetchone()
-            )
+            row = cast(tuple[str, str | None] | None, await cursor.fetchone())
             if row is None:
                 raise ValueError("Document ingestion file was not selected")
-            content_version, policy_version, previous_outcome, previous_generation = row
+            previous_outcome, previous_generation = row
             is_conflict = (
                 previous_outcome == "selected"
                 and outcome == ProcessingOutcome.FAILED
@@ -245,22 +236,21 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                 )
             _ = await connection.execute(
                 """UPDATE document_ingest_file_runs
-                   SET outcome = %s, generation_id = %s, updated_at = now()
+                   SET outcome = %s, generation_id = %s,
+                     processing_state_recorded_at = CASE WHEN %s THEN clock_timestamp() ELSE NULL END,
+                     updated_at = now()
                    WHERE operation_id = %s AND drive_id = %s AND item_id = %s""",
-                (outcome.value, generation_id, operation_id, drive_id, item_id),
-            )
-            if update_processing_state and not is_conflict:
-                await self._record_processing_state(
-                    connection,
+                (
+                    outcome.value,
+                    generation_id,
+                    update_processing_state
+                    and not is_conflict
+                    and failure_stage not in {"source_changed", "processing_conflict"},
+                    operation_id,
                     drive_id,
                     item_id,
-                    content_version,
-                    policy_version,
-                    outcome,
-                    generation_id,
-                    failure_stage,
-                    failure_detail,
-                )
+                ),
+            )
             _record_file_summary(
                 summary,
                 drive_id,
@@ -275,55 +265,6 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                 "UPDATE operation_runs SET summary = %s WHERE id = %s",
                 (Jsonb(summary), operation_id),
             )
-
-    async def _record_processing_state(
-        self,
-        connection: AsyncConnection[tuple[object, ...]],
-        drive_id: str,
-        item_id: str,
-        content_version: str | None,
-        policy_version: str,
-        outcome: ProcessingOutcome,
-        generation_id: str | None,
-        failure_stage: str | None,
-        failure_detail: str | None,
-    ) -> None:
-        succeeded = outcome == ProcessingOutcome.SUCCEEDED
-        _ = await connection.execute(
-            """INSERT INTO document_processing_state (
-                 drive_id, item_id, active_content_version, active_policy_version,
-                 active_generation_id, last_attempt_content_version,
-                 last_attempt_policy_version, last_outcome, deferred,
-                 failure_stage, failure_detail, updated_at
-               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, now())
-               ON CONFLICT (drive_id, item_id) DO UPDATE SET
-                 active_content_version = CASE WHEN %s THEN EXCLUDED.active_content_version
-                   ELSE document_processing_state.active_content_version END,
-                 active_policy_version = CASE WHEN %s THEN EXCLUDED.active_policy_version
-                   ELSE document_processing_state.active_policy_version END,
-                 active_generation_id = CASE WHEN %s THEN EXCLUDED.active_generation_id
-                   ELSE document_processing_state.active_generation_id END,
-                 last_attempt_content_version = EXCLUDED.last_attempt_content_version,
-                 last_attempt_policy_version = EXCLUDED.last_attempt_policy_version,
-                 last_outcome = EXCLUDED.last_outcome, deferred = FALSE,
-                 failure_stage = EXCLUDED.failure_stage,
-                 failure_detail = EXCLUDED.failure_detail, updated_at = now()""",
-            (
-                drive_id,
-                item_id,
-                content_version if succeeded else None,
-                policy_version if succeeded else None,
-                generation_id if succeeded else None,
-                content_version,
-                policy_version,
-                outcome.value,
-                failure_stage,
-                failure_detail,
-                succeeded,
-                succeeded,
-                succeeded,
-            ),
-        )
 
     @override
     async def finish_ingestion(

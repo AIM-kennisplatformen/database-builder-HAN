@@ -3,16 +3,22 @@ from contextlib import closing
 from datetime import date
 from io import BytesIO
 from typing import cast
+from unittest.mock import create_autospec
 
 import httpx
 import pytest
-from openpyxl import Workbook
-from psycopg import AsyncConnection
+from openpyxl import Workbook, load_workbook
+from psycopg import AsyncConnection, sql
+from psycopg_pool import AsyncConnectionPool
 from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
+import infrastructure.typedb.ubwfris_writer as workbook_writer_module
+import main
 from infrastructure.typedb.base import TypeDbBase
+from infrastructure.typedb.graph_ids import stable_graph_id
+from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
 
 
 @pytest.mark.anyio
@@ -30,7 +36,12 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
 
     ib = await api_client.post(
         "/api/v1/ubwfris/snapshots/ib",
-        files={"file": ("ib.xlsx", ib_workbook("  NOOR  Vries de  "))},
+        files={
+            "file": (
+                "ib.xlsx",
+                ib_workbook("  NOOR  Vries de  ", project_name="IB project title"),
+            )
+        },
     )
     assert ib.status_code == 200
     assert ib.json()["created_rows"] == 1
@@ -73,26 +84,76 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
         assert operation.json()["status"] == "complete"
 
     cursor = await postgres.execute("SELECT COUNT(*) FROM ubwfris_ib_rows")
-    assert await cursor.fetchone() == (0,)
+    assert await cursor.fetchone() == (1,)
     cursor = await postgres.execute("SELECT COUNT(*) FROM ubwfris_rha_rows")
-    assert await cursor.fetchone() == (0,)
+    assert await cursor.fetchone() == (1,)
 
     assert graph_values(
         "match $project isa project, has project_id_ubwfris $id; select $id;", "id"
     ) == {"P-1", "SP-1"}
-    for response, declaration in (
-        (ib, "ib_hours_declaration"),
-        (rha, "rha_hours_declaration"),
+    assert graph_values(
+        "given $project_code: string; match $project isa project, has project_id_ubwfris == $project_code; "
+        + "$observation isa project_name_observation, links (project: $project), has name $name; "
+        + "select $name;",
+        "name",
+        {"project_code": "P-1"},
+    ) == {"IB project title", "Research project"}
+    for response, declaration, table in (
+        (ib, "ib_hours_declaration", "ubwfris_ib_rows"),
+        (rha, "rha_hours_declaration", "ubwfris_rha_rows"),
     ):
-        assert graph_values(
-            "given $snapshot: string, $row: integer; match $fact isa "
-            + declaration
-            + ", has ubwfris_workbook_snapshot_id == $snapshot, "
-            + "has ubwfris_workbook_row_number == $row; "
-            + "$fact links (project: $project); $project has project_id_ubwfris $id; select $id;",
-            "id",
-            {"snapshot": response.json()["snapshot_id"], "row": 2},
-        ) == {"P-1"}
+        cursor = await postgres.execute(
+            """SELECT fact_id FROM workbook_fact_support
+               WHERE source_type = %s AND source_id = %s
+                 AND row_number = 2 AND fact_type = %s""",
+            (
+                f"ubwfris.{response.json()['row_type']}",
+                response.json()["snapshot_id"],
+                declaration,
+            ),
+        )
+        assert {row[0] for row in await cursor.fetchall()} == graph_values(
+            f"match $fact isa {declaration}, has graph_fact_id $id; select $id;", "id"
+        )
+        cursor = await postgres.execute(
+            sql.SQL(
+                "SELECT resolution FROM {} WHERE snapshot_id = %s AND row_number = 2"
+            ).format(sql.Identifier(table)),
+            (response.json()["snapshot_id"],),
+        )
+        row = await cursor.fetchone()
+        assert row is not None
+        resolution = row[0]
+        assert resolution["employee"] == {
+            "status": "matched",
+            "person_id": stable_graph_id("person", "microsoft_graph", "employee-1"),
+        }
+        if declaration == "rha_hours_declaration":
+            assert resolution["manager"] == {
+                "status": "matched",
+                "person_id": stable_graph_id("person", "microsoft_graph", "employee-2"),
+            }
+        else:
+            assert "manager" not in resolution
+        assert {
+            "type": declaration,
+            "id": stable_graph_id(
+                declaration,
+                response.json()["row_type"],
+                response.json()["snapshot_id"],
+                2,
+            ),
+        } in resolution["facts"]
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM graph_provenance WHERE source_type LIKE 'ubwfris.%'"
+    )
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        """SELECT to_regclass('ubwfris_ib_rows_staging'),
+                  to_regclass('ubwfris_rha_rows_staging'),
+                  to_regclass('graph_publication_intents')"""
+    )
+    assert await cursor.fetchone() == (None, None, None)
     person_ids = graph_values(
         "match $person isa person, has person_id $id; select $id;", "id"
     )
@@ -103,6 +164,15 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
         graph_values("match $person isa person, has person_id $id; select $id;", "id")
         == person_ids
     )
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM graph_provenance WHERE source_type = 'microsoft_graph'"
+    )
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        """SELECT DISTINCT fact_id FROM workbook_fact_support
+           WHERE source_type IN ('ubwfris.ib', 'ubwfris.rha') AND fact_type = 'person'"""
+    )
+    assert {row[0] for row in await cursor.fetchall()} == person_ids
     registered_person_ids = graph_values(
         "match $fact isa rha_hours_declaration, links ($person); "
         + "$person isa person, has person_id $id; select $id;",
@@ -185,11 +255,16 @@ async def test_workbook_import_fetches_inactive_employee_once_and_reuses_stored_
 @pytest.mark.anyio
 @pytest.mark.vcr("employee_lookup_ambiguous.yaml")
 @pytest.mark.default_cassette("me.yaml")
-@pytest.mark.parametrize("employee_name", ["Unknown Person", "Noor Vries de"])
+@pytest.mark.parametrize(
+    ("employee_name", "resolution_status"),
+    [("Unknown Person", "unmatched"), ("Noor Vries de", "ambiguous")],
+)
 async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
     vcr: Cassette,
     employee_name: str,
+    resolution_status: str,
 ) -> None:
     response = await api_client.post(
         "/api/v1/ubwfris/snapshots/rha",
@@ -221,6 +296,30 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
         "match $identity isa ubwfris_identity, has ubwfris_person_id $id; select $id;",
         "id",
     ) == {"E-1"}
+    cursor = await postgres.execute(
+        "SELECT resolution FROM ubwfris_rha_rows WHERE snapshot_id = %s AND row_number = 2",
+        (response.json()["snapshot_id"],),
+    )
+    stored = await cursor.fetchone()
+    assert stored is not None
+    resolution = stored[0]
+    person_ids = graph_values(
+        "match $declaration isa rha_hours_declaration, links (person: $person); "
+        + "$person has person_id $id; select $id;",
+        "id",
+    )
+    assert len(person_ids) == 1
+    assert resolution["employee"] == {
+        "status": resolution_status,
+        "person_id": next(iter(person_ids)),
+    }
+    assert resolution["manager"] == {"status": "ambiguous"}
+    assert {
+        "type": "rha_hours_declaration",
+        "id": stable_graph_id(
+            "rha_hours_declaration", "rha", response.json()["snapshot_id"], 2
+        ),
+    } in resolution["facts"]
     assert vcr.play_count == 2
 
 
@@ -229,6 +328,7 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
 @pytest.mark.default_cassette("me.yaml")
 async def test_lookup_failure_preserves_retry_of_same_workbook(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
 ) -> None:
     contents = ib_workbook("Noor Vries de")
     failed = await api_client.post(
@@ -244,6 +344,11 @@ async def test_lookup_failure_preserves_retry_of_same_workbook(
         )
         == set()
     )
+
+    cursor = await postgres.execute("SELECT COUNT(*) FROM ubwfris_ib_rows")
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute("SELECT COUNT(*) FROM workbook_fact_support")
+    assert await cursor.fetchone() == (0,)
 
     retried = await api_client.post(
         "/api/v1/ubwfris/snapshots/ib",
@@ -371,6 +476,17 @@ async def test_project_and_organizational_hierarchies_are_independent(
             "id",
             {"role": role, "status": status},
         ) == ({"P-1"} if role == "project" else {child_project_code})
+    for role, name in (
+        ("project", "Research project"),
+        ("child_project", "Research subproject"),
+    ):
+        assert graph_values(
+            "given $role: string, $name: string; "
+            + "match $observation isa project_name_observation, has reported_as == $role, has name == $name; "
+            + "$observation links (project: $project); $project has project_id_ubwfris $id; select $id;",
+            "id",
+            {"role": role, "name": name},
+        ) == ({"P-1"} if role == "project" else {child_project_code})
     assert graph_values(
         "match $registration isa rha_hours_declaration, has $attribute; $attribute isa! $type; "
         + "let $name = label($type); select $name;",
@@ -378,8 +494,7 @@ async def test_project_and_organizational_hierarchies_are_independent(
     ) == {
         "registered_on",
         "registered_hours",
-        "ubwfris_workbook_snapshot_id",
-        "ubwfris_workbook_row_number",
+        "graph_fact_id",
     }
 
 
@@ -388,6 +503,7 @@ async def test_project_and_organizational_hierarchies_are_independent(
 @pytest.mark.default_cassette("me.yaml")
 async def test_workbook_deletion_preserves_independent_project_facts(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
 ) -> None:
     synced = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
     assert "event: complete" in synced.text
@@ -396,28 +512,48 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         files={"file": ("ib.xlsx", ib_workbook("Noor Vries de"))},
     )
     assert ib.status_code == 200
+    manager_ids = graph_values(
+        'match $identity isa microsoft_identity, has microsoft_identity_id "employee-2"; '
+        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        + "$person has person_id $id; select $id;",
+        "id",
+    )
+    assert len(manager_ids) == 1
+    structure_id = stable_graph_id("project_structure", "P-1", "SP-1")
+    management_id = stable_graph_id(
+        "project_management", next(iter(manager_ids)), "P-1"
+    )
     with (
         closing(TypeDbBase()) as base,
-        base.transaction(TransactionType.WRITE) as transaction,
+        base.sync_transaction(TransactionType.WRITE) as transaction,
     ):
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            "given $parent: string, $child: string, $manager: string, $annotation: string; "
+            "given $parent: string, $child: string, $manager: string, $structure_id: string, $management_id: string; "
             + "match $parent_project isa project, has project_id_ubwfris == $parent; "
             + "$identity isa microsoft_identity, has microsoft_identity_id == $manager; "
             + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
             + "insert $child_project isa project, has project_id_ubwfris == $child, has name == $child; "
-            + "(project_parent: $parent_project, project_child: $child_project) isa project_structure; "
-            + "(person: $person, project: $parent_project) isa project_management, has annotation_id == $annotation;",
+            + "$structure isa project_structure, has graph_fact_id == $structure_id, links (project_parent: $parent_project, project_child: $child_project); "
+            + "$management isa project_management, has graph_fact_id == $management_id, links (person: $person, project: $parent_project);",
             given_rows=[
                 {
                     "parent": "P-1",
                     "child": "SP-1",
                     "manager": "employee-2",
-                    "annotation": "manual-manager",
+                    "structure_id": structure_id,
+                    "management_id": management_id,
                 }
             ],
         ).resolve()
         transaction.commit()
+    await postgres.execute(
+        """INSERT INTO graph_provenance
+             (source_type, source_id, row_number, fact_type, fact_id)
+           VALUES ('annotation', 'manual-manager', 0, 'project', 'SP-1'),
+                  ('annotation', 'manual-manager', 0, 'project_structure', %s),
+                  ('annotation', 'manual-manager', 0, 'project_management', %s)""",
+        (structure_id, management_id),
+    )
     rha = await api_client.post(
         "/api/v1/ubwfris/snapshots/rha",
         files={"file": ("rha.xlsx", rha_workbook("Noor Vries de", "Sam Vries de"))},
@@ -426,11 +562,9 @@ async def test_workbook_deletion_preserves_independent_project_facts(
     deleted = await api_client.delete("/api/v1/ubwfris/snapshots/rha")
     assert deleted.status_code == 200
     assert graph_values(
-        "given $snapshot: string; match $fact isa ib_hours_declaration, "
-        + "has ubwfris_workbook_snapshot_id == $snapshot; $fact links (project: $project); "
+        "match $fact isa ib_hours_declaration, links (project: $project); "
         + "$project has project_id_ubwfris $id; select $id;",
         "id",
-        {"snapshot": ib.json()["snapshot_id"]},
     ) == {"P-1"}
     assert (
         graph_values(
@@ -441,10 +575,10 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         == set()
     )
     assert graph_values(
-        "given $annotation: string; match $fact isa project_management, has annotation_id == $annotation; "
+        "given $fact_id: string; match $fact isa project_management, has graph_fact_id == $fact_id; "
         + "$fact links (project: $project); $project has project_id_ubwfris $id; select $id;",
         "id",
-        {"annotation": "manual-manager"},
+        {"fact_id": management_id},
     ) == {"P-1"}
     assert graph_values(
         "match (project_parent: $parent, project_child: $child) isa project_structure; "
@@ -453,17 +587,196 @@ async def test_workbook_deletion_preserves_independent_project_facts(
     ) == {"SP-1"}
     assert (
         graph_values(
-            "given $snapshot: string; match $observation isa project_observation, "
-            + "has ubwfris_workbook_snapshot_id == $snapshot; $observation links (project: $project); "
+            "match $observation isa project_observation, links (project: $project); "
             + "$project has project_id_ubwfris $id; select $id;",
             "id",
-            {"snapshot": rha.json()["snapshot_id"]},
+        )
+        == set()
+    )
+
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM workbook_fact_support WHERE source_type = 'ubwfris.rha'"
+    )
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        "SELECT fact_id FROM graph_provenance WHERE source_type = 'annotation' AND source_id = 'manual-manager'"
+    )
+    assert {row[0] for row in await cursor.fetchall()} == {
+        "SP-1",
+        structure_id,
+        management_id,
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("employee_source_name_matching.yaml", allow_playback_repeats=True)
+@pytest.mark.default_cassette("me.yaml")
+async def test_duplicate_workbook_import_preserves_first_family_provenance(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+) -> None:
+    synced = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
+    assert "event: complete" in synced.text
+    source = Workbook()
+    initial = source.active
+    assert initial is not None
+    source.remove(initial)
+    for sheet_name, contents in (
+        ("IB", ib_workbook("Noor Vries de", project_name="IB project title")),
+        ("RHA", rha_workbook("Noor Vries de", "Sam Vries de")),
+    ):
+        parsed = load_workbook(BytesIO(contents))
+        source_sheet = parsed.active
+        assert source_sheet is not None
+        target = source.create_sheet(sheet_name)
+        for values in source_sheet.iter_rows(values_only=True):
+            target.append(values)
+        parsed.close()
+    output = BytesIO()
+    source.save(output)
+    source.close()
+    contents = output.getvalue()
+    ib = await api_client.post(
+        "/api/v1/ubwfris/snapshots/ib", files={"file": ("mixed.xlsx", contents)}
+    )
+    rha = await api_client.post(
+        "/api/v1/ubwfris/snapshots/rha", files={"file": ("mixed.xlsx", contents)}
+    )
+    assert ib.status_code == 200
+    assert rha.status_code == 409
+    assert rha.json()["error"]["code"] == "ubwfris.duplicate_upload"
+    cursor = await postgres.execute(
+        """SELECT fact_id FROM workbook_fact_support
+           WHERE source_type = 'ubwfris.ib' AND source_id = %s
+             AND fact_type = 'ib_hours_declaration'""",
+        (ib.json()["snapshot_id"],),
+    )
+    assert {row[0] for row in await cursor.fetchall()} == graph_values(
+        "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;", "id"
+    )
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM workbook_fact_support WHERE source_type = 'ubwfris.rha'"
+    )
+    assert await cursor.fetchone() == (0,)
+    assert graph_values(
+        "match $observation isa project_name_observation, has name $name; "
+        + "select $name;",
+        "name",
+    ) == {"IB project title"}
+    assert (
+        graph_values(
+            "match $fact isa rha_hours_declaration, links (project: $project); "
+            + "$project has project_id_ubwfris $id; select $id;",
+            "id",
         )
         == set()
     )
 
 
-def ib_workbook(employee_name: str) -> bytes:
+@pytest.mark.anyio
+@pytest.mark.vcr("employee_source_name_matching.yaml", allow_playback_repeats=True)
+@pytest.mark.default_cassette("me.yaml")
+async def test_workbook_startup_recovers_graph_commit_before_postgres_completion(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    synced = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
+    assert "event: complete" in synced.text
+    failed_completion = create_autospec(
+        workbook_writer_module._complete_workbook,  # pyright: ignore[reportPrivateUsage]
+        spec_set=True,
+        side_effect=RuntimeError("Synthetic PostgreSQL finalization failure"),
+    )
+    with monkeypatch.context() as failure:
+        failure.setattr(workbook_writer_module, "_complete_workbook", failed_completion)
+        response = await api_client.post(
+            "/api/v1/ubwfris/snapshots/ib",
+            files={"file": ("ib.xlsx", ib_workbook("Noor Vries de"))},
+        )
+    assert response.status_code == 503
+    assert failed_completion.await_count == 2
+    snapshot_id = response.json()["snapshot_id"]
+    operation_id = response.json()["operation_id"]
+    declaration_ids = graph_values(
+        "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;", "id"
+    )
+    assert declaration_ids == {
+        stable_graph_id("ib_hours_declaration", "ib", snapshot_id, 2)
+    }
+    cursor = await postgres.execute(
+        "SELECT summary FROM operation_runs WHERE id = %s", (operation_id,)
+    )
+    pending = await cursor.fetchone()
+    assert pending is not None
+    summary = pending[0]
+    assert summary["created_rows"] == 1
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM graph_provenance WHERE source_type = 'ubwfris.ib' AND source_id = %s",
+        (snapshot_id,),
+    )
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        """SELECT row_number, resolution FROM ubwfris_ib_rows
+           WHERE snapshot_id = %s ORDER BY row_number""",
+        (snapshot_id,),
+    )
+    stored_plan = await cursor.fetchall()
+    assert len(stored_plan) == 1
+    assert stored_plan[0][0] == 2
+    assert stored_plan[0][1] is not None
+    assert {"type": "ib_hours_declaration", "id": next(iter(declaration_ids))} in (
+        stored_plan[0][1]["facts"]
+    )
+
+    pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
+    with closing(TypeDbBase()) as base:
+        graph = KnowledgeGraphTypeDb(base, pool)
+        await workbook_writer_module.interrupt_ubwfris_imports(pool, graph)
+        cursor = await postgres.execute(
+            """SELECT row_number, fact_type, fact_id FROM workbook_fact_support
+               WHERE source_type = 'ubwfris.ib' AND source_id = %s
+               ORDER BY row_number, fact_type, fact_id""",
+            (snapshot_id,),
+        )
+        evidence = await cursor.fetchall()
+        assert len(evidence) == 5
+        assert all(row[0] == 2 for row in evidence)
+        assert len(evidence) == len(set(evidence))
+        await workbook_writer_module.interrupt_ubwfris_imports(pool, graph)
+    operation = await api_client.get(f"/api/v1/operations/{operation_id}")
+    assert operation.status_code == 200
+    assert operation.json()["status"] == "complete"
+    assert operation.json()["failure_code"] is None
+    assert operation.json()["summary"] == summary
+    assert (
+        graph_values(
+            "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;",
+            "id",
+        )
+        == declaration_ids
+    )
+    cursor = await postgres.execute(
+        """SELECT row_number, fact_type, fact_id FROM workbook_fact_support
+           WHERE source_type = 'ubwfris.ib' AND source_id = %s
+           ORDER BY row_number, fact_type, fact_id""",
+        (snapshot_id,),
+    )
+    assert await cursor.fetchall() == evidence
+    cursor = await postgres.execute(
+        "SELECT status FROM ubwfris_snapshots WHERE row_type = 'ib' AND id = %s",
+        (snapshot_id,),
+    )
+    assert await cursor.fetchone() == ("complete",)
+    cursor = await postgres.execute(
+        """SELECT row_number, resolution FROM ubwfris_ib_rows
+           WHERE snapshot_id = %s ORDER BY row_number""",
+        (snapshot_id,),
+    )
+    assert await cursor.fetchall() == stored_plan
+
+
+def ib_workbook(employee_name: str, *, project_name: str = "Research project") -> bytes:
     return workbook(
         [
             "Project",
@@ -476,7 +789,7 @@ def ib_workbook(employee_name: str) -> bytes:
             "Resterende uren",
             "Kpl",
         ],
-        [["P-1", "Research project", employee_name, 120, 100, 12, 202611, 108, "CC-1"]],
+        [["P-1", project_name, employee_name, 120, 100, 12, 202611, 108, "CC-1"]],
     )
 
 
@@ -560,7 +873,7 @@ def graph_values(
 ) -> set[str]:
     with (
         closing(TypeDbBase()) as base,
-        base.transaction(TransactionType.READ) as transaction,
+        base.sync_transaction(TransactionType.READ) as transaction,
     ):
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             query, given_rows=[parameters] if parameters is not None else None

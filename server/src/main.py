@@ -96,7 +96,7 @@ async def lifespan(app: FastAPI):
             typedb_base = TypeDbBase()
             _ = cleanup.callback(typedb_base.close)
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
-            knowledge_graph = KnowledgeGraphTypeDb(typedb_base)
+            knowledge_graph = KnowledgeGraphTypeDb(typedb_base, pool)
             app.state.knowledge_graph = knowledge_graph
             app.state.graph_client = client
             document_writer = DocumentWriterPostgres(pool)

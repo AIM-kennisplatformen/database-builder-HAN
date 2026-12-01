@@ -1,9 +1,10 @@
 """Shared TypeDB driver, database, and transaction lifecycle."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import cast
 
+from anyio import to_thread
 from typedb.driver import (
     Credentials,
     Driver,
@@ -46,8 +47,27 @@ class TypeDbBase:
             self._driver = None
             raise
 
+    async def transaction[Result](
+        self,
+        transaction_type: TransactionType,
+        operation: Callable[[Transaction], Result],
+    ) -> Result:
+        """Run a complete synchronous transaction without blocking the event loop.
+
+        The callback must consume query results before returning and explicitly
+        commit writes. Cancellation waits for the transaction to finish.
+        """
+
+        def run_operation() -> Result:
+            with self.sync_transaction(transaction_type) as transaction:
+                return operation(transaction)
+
+        return await to_thread.run_sync(run_operation)
+
     @contextmanager
-    def transaction(self, transaction_type: TransactionType) -> Generator[Transaction]:
+    def sync_transaction(
+        self, transaction_type: TransactionType
+    ) -> Generator[Transaction]:
         """Open a transaction against the configured database."""
         driver = self._driver
         if driver is None:

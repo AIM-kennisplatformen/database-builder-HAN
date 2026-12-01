@@ -23,36 +23,8 @@ from domain.models.ubwfris import (
 from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
 from infrastructure.postgres.json_serialization import record_to_json
 
-_PUBLISH_IB_SNAPSHOT: LiteralString = """
-    INSERT INTO ubwfris_ib_rows (
-        snapshot_id, row_number, project_id, project_name, employee_name,
-        budgeted_hours, projected_hours, booked_hours, period,
-        remaining_hours, cost_center
-    )
-    SELECT snapshot_id, row_number, project_id, project_name, employee_name,
-           budgeted_hours, projected_hours, booked_hours, period,
-           remaining_hours, cost_center
-    FROM ubwfris_ib_rows_staging
-    WHERE snapshot_id = %s
-"""
-_PUBLISH_RHA_SNAPSHOT: LiteralString = """
-    INSERT INTO ubwfris_rha_rows (
-        snapshot_id, row_number, employee_number, employee_name,
-        project_manager, project_id, project_status, project_name,
-        subproject_id, subproject_status, subproject_name, cost_center,
-        registration_date, hours, project_type, parttime_percentage,
-        main_department, academy, main_department_name,
-        employment_cost_center
-    )
-    SELECT snapshot_id, row_number, employee_number, employee_name,
-           project_manager, project_id, project_status, project_name,
-           subproject_id, subproject_status, subproject_name, cost_center,
-           registration_date, hours, project_type, parttime_percentage,
-           main_department, academy, main_department_name,
-           employment_cost_center
-    FROM ubwfris_rha_rows_staging
-    WHERE snapshot_id = %s
-"""
+_SNAPSHOT_NOT_RUNNING = "UBWFRIS snapshot is not running"
+
 UBWFRIS_RESET_LOCKS: dict[Literal["ib", "rha"], int] = {
     "ib": 7368369943385156104,
     "rha": 7368369943385156105,
@@ -60,14 +32,6 @@ UBWFRIS_RESET_LOCKS: dict[Literal["ib", "rha"], int] = {
 _DELETE_SNAPSHOT_ROWS: dict[Literal["ib", "rha"], LiteralString] = {
     "ib": "DELETE FROM ubwfris_ib_rows",
     "rha": "DELETE FROM ubwfris_rha_rows",
-}
-_DELETE_STAGING_ROWS: dict[Literal["ib", "rha"], LiteralString] = {
-    "ib": "DELETE FROM ubwfris_ib_rows_staging WHERE snapshot_id = %s",
-    "rha": "DELETE FROM ubwfris_rha_rows_staging WHERE snapshot_id = %s",
-}
-_DELETE_ALL_STAGING_ROWS: dict[Literal["ib", "rha"], LiteralString] = {
-    "ib": "DELETE FROM ubwfris_ib_rows_staging",
-    "rha": "DELETE FROM ubwfris_rha_rows_staging",
 }
 
 
@@ -99,13 +63,22 @@ async def pool_transaction(
 
 @asynccontextmanager
 async def _copy_transaction(
-    pool: AsyncConnectionPool, query: LiteralString
+    pool: AsyncConnectionPool,
+    query: LiteralString,
+    snapshot_id: str,
+    row_type: Literal["ib", "rha"],
 ) -> AsyncGenerator[AsyncCopy]:
     """Keep row writes cancellable and shield COPY/transaction/pool teardown."""
     stack = AsyncExitStack()
     try:
         connection = await stack.enter_async_context(pool.connection())
         _ = await stack.enter_async_context(connection.transaction())
+        cursor = await connection.execute(
+            "SELECT status FROM ubwfris_snapshots WHERE id = %s AND row_type = %s FOR UPDATE",
+            (snapshot_id, row_type),
+        )
+        if await cursor.fetchone() != ("running",):
+            raise RuntimeError(_SNAPSHOT_NOT_RUNNING)
         cursor = await stack.enter_async_context(connection.cursor())
         copy = await stack.enter_async_context(cursor.copy(query))
     except BaseException as exc:
@@ -126,18 +99,18 @@ async def _copy_transaction(
 
 
 async def interrupt_ubwfris_snapshots(pool: AsyncConnectionPool) -> None:
-    """Discard staging data and mark UBW FRIS operations interrupted at startup."""
+    """Discard unfinished rows and mark UBW FRIS operations interrupted at startup."""
     with anyio.CancelScope(shield=True):
         async with pool.connection() as connection, connection.transaction():
             _ = await connection.execute(
-                """DELETE FROM ubwfris_ib_rows_staging AS rows
+                """DELETE FROM ubwfris_ib_rows AS rows
                    USING ubwfris_snapshots AS snapshot
                    WHERE rows.snapshot_id = snapshot.id
                      AND snapshot.row_type = 'ib'
                      AND snapshot.status = 'running'"""
             )
             _ = await connection.execute(
-                """DELETE FROM ubwfris_rha_rows_staging AS rows
+                """DELETE FROM ubwfris_rha_rows AS rows
                    USING ubwfris_snapshots AS snapshot
                    WHERE rows.snapshot_id = snapshot.id
                      AND snapshot.row_type = 'rha'
@@ -157,10 +130,6 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
     @property
     @abstractmethod
     def _row_type(self) -> Literal["ib", "rha"]: ...
-
-    @property
-    @abstractmethod
-    def _publish_query(self) -> LiteralString: ...
 
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool: AsyncConnectionPool = pool
@@ -196,7 +165,6 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
             if await cursor.fetchone() is not None:
                 return False
             _ = await connection.execute(_DELETE_SNAPSHOT_ROWS[row_type])
-            _ = await connection.execute(_DELETE_ALL_STAGING_ROWS[row_type])
             _ = await connection.execute(
                 "DELETE FROM ubwfris_snapshots WHERE row_type = %s", (row_type,)
             )
@@ -283,7 +251,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
             ) from exc
 
     async def discard_snapshot(self, snapshot_id: str) -> None:
-        """Delete staging rows and the snapshot only while it is still running."""
+        """Delete accepted rows and the snapshot only while it is still running."""
         with anyio.CancelScope(shield=True):
             async with self._pool.connection() as connection, connection.transaction():
                 cursor = await connection.execute(
@@ -294,7 +262,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 if await cursor.fetchone() != ("running",):
                     return
                 _ = await connection.execute(
-                    _DELETE_STAGING_ROWS[self._row_type],
+                    _DELETE_SNAPSHOT_ROWS[self._row_type] + " WHERE snapshot_id = %s",
                     (snapshot_id,),
                 )
                 _ = await connection.execute(
@@ -306,7 +274,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
     async def publish_snapshot(
         self, snapshot_id: str, operation_id: UUID, summary: UbwfrisSuccessSummary
     ) -> None:
-        """Atomically publish staged rows and complete the snapshot and operation.
+        """Atomically expose accepted rows and complete the snapshot and operation.
 
         Args:
             snapshot_id: Running snapshot whose staged rows should become current.
@@ -323,12 +291,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 (snapshot_id, self._row_type),
             )
             if await cursor.fetchone() != ("running",):
-                raise RuntimeError("UBWFRIS snapshot is not running")
-            _ = await connection.execute(self._publish_query, (snapshot_id,))
-            _ = await connection.execute(
-                _DELETE_STAGING_ROWS[self._row_type],
-                (snapshot_id,),
-            )
+                raise RuntimeError(_SNAPSHOT_NOT_RUNNING)
             cursor = await connection.execute(
                 """UPDATE ubwfris_snapshots SET status = 'complete'
                    WHERE id = %s AND row_type = %s AND status = 'running'
@@ -336,7 +299,7 @@ class _UbwfrisWriterPostgres[T: IbRow | RhaRow](ABC):
                 (snapshot_id, self._row_type),
             )
             if await cursor.fetchone() is None:
-                raise RuntimeError("UBWFRIS snapshot is not running")
+                raise RuntimeError(_SNAPSHOT_NOT_RUNNING)
             cursor = await connection.execute(
                 """UPDATE operation_runs SET status = 'complete', finished_at = now(),
                    summary = %s::jsonb WHERE id = %s AND status = 'running'
@@ -360,11 +323,6 @@ class IbWriterPostgres(_UbwfrisWriterPostgres[IbRow], UbwfrisWriter[IbRow]):
     def _row_type(self) -> Literal["ib"]:
         return "ib"
 
-    @property
-    @override
-    def _publish_query(self) -> LiteralString:
-        return _PUBLISH_IB_SNAPSHOT
-
     @override
     async def stage_ubwfris_rows(self, snapshot_id: str, rows: Sequence[IbRow]) -> int:
         """Stage parsed IB rows and return the number written.
@@ -386,7 +344,7 @@ class IbWriterPostgres(_UbwfrisWriterPostgres[IbRow], UbwfrisWriter[IbRow]):
         try:
             async with _copy_transaction(
                 self._pool,
-                """COPY ubwfris_ib_rows_staging (
+                """COPY ubwfris_ib_rows (
                         snapshot_id,
                         row_number,
                         project_id,
@@ -399,6 +357,8 @@ class IbWriterPostgres(_UbwfrisWriterPostgres[IbRow], UbwfrisWriter[IbRow]):
                         remaining_hours,
                         cost_center
                     ) FROM STDIN""",
+                snapshot_id,
+                self._row_type,
             ) as copy:
                 for row in rows:
                     await copy.write_row(
@@ -429,11 +389,6 @@ class RhaWriterPostgres(_UbwfrisWriterPostgres[RhaRow], UbwfrisWriter[RhaRow]):
     def _row_type(self) -> Literal["rha"]:
         return "rha"
 
-    @property
-    @override
-    def _publish_query(self) -> LiteralString:
-        return _PUBLISH_RHA_SNAPSHOT
-
     @override
     async def stage_ubwfris_rows(self, snapshot_id: str, rows: Sequence[RhaRow]) -> int:
         """Stage parsed RHA rows and return the number written.
@@ -455,7 +410,7 @@ class RhaWriterPostgres(_UbwfrisWriterPostgres[RhaRow], UbwfrisWriter[RhaRow]):
         try:
             async with _copy_transaction(
                 self._pool,
-                """COPY ubwfris_rha_rows_staging (
+                """COPY ubwfris_rha_rows (
                         snapshot_id,
                         row_number,
                         employee_number,
@@ -475,8 +430,13 @@ class RhaWriterPostgres(_UbwfrisWriterPostgres[RhaRow], UbwfrisWriter[RhaRow]):
                         main_department,
                         academy,
                         main_department_name,
-                        employment_cost_center
+                        employment_cost_center,
+                        department,
+                        department_name,
+                        team_name
                     ) FROM STDIN""",
+                snapshot_id,
+                self._row_type,
             ) as copy:
                 for row in rows:
                     await copy.write_row(
@@ -501,6 +461,9 @@ class RhaWriterPostgres(_UbwfrisWriterPostgres[RhaRow], UbwfrisWriter[RhaRow]):
                             row.academy,
                             row.main_department_name,
                             row.employment_cost_center,
+                            row.department,
+                            row.department_name,
+                            row.team_name,
                         )
                     )
             return len(rows)

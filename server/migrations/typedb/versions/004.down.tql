@@ -1,0 +1,37 @@
+undefine
+plays ubwfris_association:ubwfris_subject from person;
+plays ubwfris_association:ubwfris_identity from ubwfris_identity;
+
+
+plays project_observation:project from project;
+
+plays rha_hours_declaration:child_project from project;
+plays rha_hours_declaration:booking_unit from organizational_unit;
+plays rha_hours_declaration:main_department from department;
+
+
+rha_hours_declaration;
+
+
+project_observation;
+
+
+ubwfris_association;
+
+
+ubwfris_identity;
+
+
+project_type;
+
+
+project_status;
+
+
+registered_on;
+
+
+registered_hours;
+
+
+ubwfris_person_id;

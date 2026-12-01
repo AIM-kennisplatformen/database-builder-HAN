@@ -1,5 +1,7 @@
 import json
-from uuid import UUID
+from contextlib import closing
+from typing import cast
+from uuid import UUID, uuid4
 
 import anyio
 import httpx
@@ -7,16 +9,28 @@ import pytest
 from anyio.abc import TaskStatus
 from psycopg import AsyncConnection
 from qdrant_client import models
+from typedb.driver import Transaction, TransactionType
 from vcr.cassette import Cassette
 
+import main
+from domain.models.documents.document_ingestion import (
+    DocumentFileIngestSelection,
+    ProcessingStatus,
+)
+from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
 from domain.ports.documents.document_vector_store import IngestedDocumentStore
+from infrastructure.postgres.document_writer import DocumentWriterPostgres
 from infrastructure.qdrant.base import QdrantBase
+from infrastructure.typedb.base import TypeDbBase
+from infrastructure.typedb.query import rows
 
 pytestmark = pytest.mark.usefixtures("_document_ingestion_http")
 
 
 @pytest.mark.anyio
-@pytest.mark.vcr("document_ingestion_success.yaml")
+@pytest.mark.vcr(
+    "document_ingestion_success.yaml", "document_ingestion_private_child_auth.yaml"
+)
 @pytest.mark.default_cassette("me.yaml")
 async def test_successful_content_ingestion_completes_operation(
     api_client: httpx.AsyncClient,
@@ -64,7 +78,7 @@ async def test_successful_content_ingestion_completes_operation(
     cursor = await postgres.execute(
         """SELECT active_content_version, active_policy_version,
                   active_generation_id, last_outcome
-           FROM document_processing_state WHERE drive_id = %s AND item_id = %s""",
+           FROM document_current_processing WHERE drive_id = %s AND item_id = %s""",
         ("drive-1", "item-1"),
     )
     state = await cursor.fetchone()
@@ -77,6 +91,16 @@ async def test_successful_content_ingestion_completes_operation(
     assert active.generation_id == state[2]
     assert active.content_version == "c-tag-1"
     assert active.chunk_count == 1
+
+    cursor = await postgres.execute(
+        """SELECT drive_id, item_id, generation_id, source_content_version
+           FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL"""
+    )
+    assert await cursor.fetchall() == [
+        ("drive-1", "item-1", active.generation_id, "c-tag-1")
+    ]
 
     points, _ = await qdrant_base.client.scroll(
         collection_name=qdrant_base.collection,
@@ -95,12 +119,103 @@ async def test_successful_content_ingestion_completes_operation(
     assert points[0].payload["item_id"] == "item-1"
 
     cursor = await postgres.execute(
-        "SELECT outcome FROM document_ingest_file_runs WHERE operation_id = %s",
+        """SELECT outcome, processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs WHERE operation_id = %s""",
         (operation_id,),
     )
-    assert await cursor.fetchall() == [("succeeded",)]
+    assert await cursor.fetchall() == [("succeeded", True)]
+
+    cursor = await postgres.execute(
+        "SELECT to_regclass('document_processing_state'), to_regclass('document_provenance')"
+    )
+    assert await cursor.fetchone() == (None, None)
+
+    cursor = await postgres.execute(
+        """SELECT id, domain_ids FROM operation_runs
+           WHERE kind = 'document.discovery' AND domain_ids->>'operation_id' = %s""",
+        (str(operation_id),),
+    )
+    children = await cursor.fetchall()
+    assert len(children) == 1
+    child_id, child_domain = children[0]
+    assert child_domain["drive_id"] == "drive-1"
+    assert child_domain["operation_id"] == str(operation_id)
+    assert child_domain["delta_link"].endswith("$deltatoken=cursor-1")
+    selection = json.loads(child_domain["selection"])
+    assert selection["root_item_id"] == "root"
+    assert json.dumps(selection, sort_keys=True) == child_domain["selection"]
+    private_operation = await api_client.get(f"/api/v1/operations/{child_id}")
+    assert private_operation.status_code == 404
 
     assert vcr.all_played
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_ingestion_success.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_discovery_reads_exclude_pending_and_other_principal_records(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+) -> None:
+    response = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json={}
+    )
+    assert response.status_code == 200
+    assert parse_sse(response.text)[-1][1]["succeeded_count"] == 1
+    cursor = await postgres.execute(
+        """SELECT published_run_id FROM document_current_discovery
+           WHERE principal_id = 'operator' AND drive_id = 'drive-1'"""
+    )
+    completed = await cursor.fetchone()
+    assert completed is not None
+    published_id = completed[0]
+    cursor = await postgres.execute(
+        "SELECT domain_ids FROM operation_runs WHERE id = %s", (published_id,)
+    )
+    completed_child = await cursor.fetchone()
+    assert completed_child is not None
+    pending_parent = uuid4()
+    pending_child = uuid4()
+    pending_domain = {
+        key: value for key, value in completed_child[0].items() if key != "delta_link"
+    }
+    pending_domain["operation_id"] = str(pending_parent)
+    await postgres.execute(
+        """INSERT INTO operation_runs (id, principal_id, kind, status, domain_ids)
+           VALUES (%s, 'operator', 'document.ingest', 'running', '{"group_id":"group-1"}'::jsonb),
+                  (%s, 'operator', 'document.discovery', 'running', %s::jsonb)""",
+        (pending_parent, pending_child, json.dumps(pending_domain)),
+    )
+    await postgres.execute(
+        """INSERT INTO document_source_records
+             (run_id, item_id, visible, relative_path, name, content_version, document_metadata)
+           VALUES (%s, 'pending-item', TRUE, '', 'pending.docx', 'pending-version', '{}'::jsonb)""",
+        (pending_child,),
+    )
+    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    candidates = await writer.inventory.query_visible_document_candidates(
+        "operator", "drive-1", published_id
+    )
+    assert [
+        (candidate.item_id, candidate.content_version) for candidate in candidates
+    ] == [("item-1", "c-tag-1")]
+    with pytest.raises(ValueError):
+        await writer.inventory.query_visible_document_candidates(
+            "operator", "drive-1", pending_child
+        )
+    with pytest.raises(ValueError):
+        await writer.inventory.query_visible_document_candidates(
+            "other-operator", "drive-1", published_id
+        )
+    cursor = await postgres.execute(
+        "SELECT item_id FROM document_current_sources WHERE drive_id = 'drive-1'"
+    )
+    assert await cursor.fetchall() == [("item-1",)]
+    cursor = await postgres.execute(
+        """SELECT published_run_id FROM document_current_discovery
+           WHERE principal_id = 'operator' AND drive_id = 'drive-1'"""
+    )
+    assert await cursor.fetchone() == (published_id,)
 
 
 @pytest.mark.anyio
@@ -137,6 +252,13 @@ async def test_ingestion_without_selected_content_completes_operation(
     }
 
     cursor = await postgres.execute("SELECT COUNT(*) FROM document_ingest_file_runs")
+    assert await cursor.fetchone() == (0,)
+
+    cursor = await postgres.execute(
+        """SELECT COUNT(*) FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL"""
+    )
     assert await cursor.fetchone() == (0,)
 
     assert vcr.all_played
@@ -205,11 +327,14 @@ async def test_failed_content_ingestion_is_durable_and_visible_on_operation(
     }
 
     cursor = await postgres.execute(
-        """SELECT item_id, outcome FROM document_ingest_file_runs
+        """SELECT item_id, outcome, processing_state_recorded_at IS NOT NULL FROM document_ingest_file_runs
            WHERE operation_id = %s ORDER BY item_id""",
         (operation_id,),
     )
-    assert await cursor.fetchall() == [("item-1", "succeeded"), ("item-2", "failed")]
+    assert await cursor.fetchall() == [
+        ("item-1", "succeeded", True),
+        ("item-2", "failed", True),
+    ]
     assert (
         await ingested_document_store.get_active_generation("drive-1", "item-1")
         is not None
@@ -217,6 +342,13 @@ async def test_failed_content_ingestion_is_durable_and_visible_on_operation(
     assert (
         await ingested_document_store.get_active_generation("drive-1", "item-2") is None
     )
+
+    cursor = await postgres.execute(
+        """SELECT item_id, source_content_version FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL ORDER BY item_id"""
+    )
+    assert await cursor.fetchall() == [("item-1", "c-tag-1")]
 
     assert vcr.all_played
 
@@ -264,7 +396,7 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     assert second_events[-1][1]["failed_count"] == 1
 
     cursor = await postgres.execute(
-        """SELECT delta_link FROM document_metadata_cursors
+        """SELECT delta_link FROM document_current_discovery
            WHERE principal_id = 'operator' AND drive_id = 'drive-1'"""
     )
     assert await cursor.fetchone() == (
@@ -300,7 +432,7 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     assert retry_generation is not None
 
     cursor = await postgres.execute(
-        """SELECT delta_link FROM document_metadata_cursors
+        """SELECT delta_link FROM document_current_discovery
            WHERE principal_id = 'operator' AND drive_id = 'drive-1'"""
     )
     assert await cursor.fetchone() == (
@@ -315,7 +447,7 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     assert await cursor.fetchall() == [("item-3", "succeeded")]
 
     cursor = await postgres.execute(
-        """SELECT item_id, visible FROM document_metadata_observations
+        """SELECT item_id, visible FROM document_current_observations
            WHERE principal_id = 'operator' AND drive_id = 'drive-1'
            ORDER BY item_id"""
     )
@@ -325,7 +457,9 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
         ("item-3", True),
     ]
 
-    cursor = await postgres.execute("SELECT COUNT(*) FROM document_metadata_staging")
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM operation_runs WHERE kind = 'document.discovery' AND status = 'running'"
+    )
     assert await cursor.fetchone() == (0,)
 
     assert vcr.all_played
@@ -385,13 +519,24 @@ async def test_cancelled_ingestion_records_failures_for_selected_files(
     }
 
     cursor = await postgres.execute(
-        "SELECT outcome FROM document_ingest_file_runs WHERE operation_id = %s",
+        """SELECT outcome, processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs WHERE operation_id = %s""",
         (operation_id,),
     )
-    assert await cursor.fetchall() == [("failed",)]
+    assert await cursor.fetchall() == [("failed", False)]
     assert (
         await ingested_document_store.get_active_generation("drive-1", "item-1") is None
     )
+
+    cursor = await postgres.execute(
+        """SELECT COUNT(*) FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL"""
+    )
+    assert await cursor.fetchone() == (0,)
+
+    cursor = await postgres.execute("SELECT COUNT(*) FROM document_current_processing")
+    assert await cursor.fetchone() == (0,)
 
 
 @pytest.mark.anyio
@@ -427,10 +572,14 @@ async def test_startup_interruption_records_failures_for_selected_files(
     }
 
     cursor = await postgres.execute(
-        "SELECT outcome FROM document_ingest_file_runs WHERE operation_id = %s",
+        """SELECT outcome, processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs WHERE operation_id = %s""",
         (orphan_document_operation,),
     )
-    assert await cursor.fetchall() == [("failed",)]
+    assert await cursor.fetchall() == [("failed", False)]
+
+    cursor = await postgres.execute("SELECT COUNT(*) FROM document_current_processing")
+    assert await cursor.fetchone() == (0,)
 
 
 @pytest.mark.anyio
@@ -472,7 +621,7 @@ async def test_file_claim_conflict_preserves_other_operation_state(
             assert second_events[-1][1]["failed_count"] == 1
 
             cursor = await postgres.execute(
-                "SELECT COUNT(*) FROM document_processing_state"
+                "SELECT COUNT(*) FROM document_current_processing"
             )
             assert await cursor.fetchone() == (0,)
             release_embedding.set()
@@ -497,10 +646,17 @@ async def test_file_claim_conflict_preserves_other_operation_state(
     assert active is not None
 
     cursor = await postgres.execute(
-        """SELECT active_generation_id, last_outcome FROM document_processing_state
+        """SELECT active_generation_id, last_outcome FROM document_current_processing
            WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
     )
     assert await cursor.fetchone() == (active.generation_id, "succeeded")
+
+    cursor = await postgres.execute(
+        """SELECT outcome, processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs WHERE operation_id = %s""",
+        (second_id,),
+    )
+    assert await cursor.fetchone() == ("failed", False)
 
     assert vcr.all_played
 
@@ -562,7 +718,7 @@ async def test_same_content_ingestion_preserves_published_generation(
     assert points_after == points_before
 
     cursor = await postgres.execute(
-        """SELECT active_generation_id, last_outcome FROM document_processing_state
+        """SELECT active_generation_id, last_outcome FROM document_current_processing
            WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
     )
     assert await cursor.fetchone() == (published.generation_id, "succeeded")
@@ -573,7 +729,245 @@ async def test_same_content_ingestion_preserves_published_generation(
     )
     assert await cursor.fetchone() == (0,)
 
+    cursor = await postgres.execute(
+        """SELECT drive_id, item_id, generation_id, source_content_version
+           FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL"""
+    )
+    assert await cursor.fetchall() == [
+        ("drive-1", "item-1", published.generation_id, "c-tag-1")
+    ]
+
     assert vcr.all_played
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_ingestion_success.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_deferred_file_run_preserves_active_generation(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    ingested_document_store: IngestedDocumentStore,
+) -> None:
+    response = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json={}
+    )
+    assert response.status_code == 200
+    assert parse_sse(response.text)[-1][1]["succeeded_count"] == 1
+    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    assert published is not None
+    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    selection = DocumentFileIngestSelection(
+        "drive-1",
+        "item-1",
+        "",
+        "c-tag-1",
+        "content-v2",
+        (ProcessingStatus.UNCHANGED,),
+        ("selected",),
+        outcome="deferred",
+    )
+    deferred_operation = await writer.begin_ingestion("operator", "group-1")
+    await writer.start_processing(
+        deferred_operation, (selection,), DocumentDiscoverySummary(processed_count=1)
+    )
+    await writer.finish_ingestion(deferred_operation, 0, 0, 0)
+    state_query = """SELECT active_generation_id, active_content_version,
+                             last_attempt_content_version, last_outcome, deferred
+                      FROM document_current_processing
+                      WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
+    cursor = await postgres.execute(state_query)
+    assert await cursor.fetchone() == (
+        published.generation_id,
+        "c-tag-1",
+        "c-tag-1",
+        "succeeded",
+        True,
+    )
+
+    cursor = await postgres.execute(
+        """SELECT outcome, generation_id, processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs
+           WHERE drive_id = 'drive-1' AND item_id = 'item-1'
+           ORDER BY processing_state_recorded_at, operation_id"""
+    )
+    assert await cursor.fetchall() == [
+        ("succeeded", published.generation_id, True),
+        ("deferred", None, True),
+    ]
+    assert (
+        await ingested_document_store.get_active_generation("drive-1", "item-1")
+        == published
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_ingestion_later_failure.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_failed_new_content_keeps_latest_successful_generation(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    ingested_document_store: IngestedDocumentStore,
+) -> None:
+    first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
+    assert first.status_code == 200
+    assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
+    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    assert published is not None
+
+    second = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json={}
+    )
+    assert second.status_code == 200
+    events = parse_sse(second.text)
+    assert events[2][0] == "failed"
+    assert events[2][1]["stage"] == "vectorization"
+    assert events[-1][1]["failed_count"] == 1
+    cursor = await postgres.execute(
+        """SELECT active_generation_id, active_content_version,
+                  last_attempt_content_version, last_outcome, deferred
+           FROM document_current_processing
+           WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
+    )
+    assert await cursor.fetchone() == (
+        published.generation_id,
+        "c-tag-1",
+        "c-tag-2",
+        "failed",
+        False,
+    )
+    cursor = await postgres.execute(
+        """SELECT outcome, source_content_version, generation_id,
+                  processing_state_recorded_at IS NOT NULL
+           FROM document_ingest_file_runs
+           WHERE drive_id = 'drive-1' AND item_id = 'item-1'
+           ORDER BY processing_state_recorded_at, operation_id"""
+    )
+    assert await cursor.fetchall() == [
+        ("succeeded", "c-tag-1", published.generation_id, True),
+        ("failed", "c-tag-2", None, True),
+    ]
+    assert (
+        await ingested_document_store.get_active_generation("drive-1", "item-1")
+        == published
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_ingestion_reconcile.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_ingestion_reconciles_unrecorded_generation(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    ingested_document_store: IngestedDocumentStore,
+) -> None:
+    first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
+    assert first.status_code == 200
+    assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
+    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    assert published is not None
+
+    await postgres.execute(
+        """DELETE FROM document_ingest_file_runs
+           WHERE drive_id = 'drive-1' AND item_id = 'item-1'
+             AND outcome = 'succeeded'"""
+    )
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM document_current_processing WHERE drive_id = 'drive-1' AND item_id = 'item-1'"
+    )
+    assert await cursor.fetchone() == (0,)
+
+    second = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json={}
+    )
+    assert second.status_code == 200
+    events = parse_sse(second.text)
+    assert [name for name, _ in events] == [
+        "started",
+        "processing",
+        "processed",
+        "complete",
+    ]
+    assert events[-1][1]["succeeded_count"] == 1
+    assert events[-1][1]["failed_count"] == 0
+    assert (
+        await ingested_document_store.get_active_generation("drive-1", "item-1")
+        == published
+    )
+    cursor = await postgres.execute(
+        """SELECT provenance.generation_id, provenance.source_content_version,
+                  state.active_generation_id, state.last_outcome
+           FROM document_ingest_file_runs AS provenance
+           JOIN document_current_processing AS state USING (drive_id, item_id)
+           WHERE provenance.outcome = 'succeeded'
+             AND provenance.processing_state_recorded_at IS NOT NULL
+             AND provenance.drive_id = 'drive-1' AND provenance.item_id = 'item-1'"""
+    )
+    assert await cursor.fetchall() == [
+        (published.generation_id, "c-tag-1", published.generation_id, "succeeded")
+    ]
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("document_ingestion_version_update.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_new_content_preserves_document_identity_and_generation_provenance(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    ingested_document_store: IngestedDocumentStore,
+) -> None:
+    def read_document_identity(transaction: Transaction) -> str:
+        documents = list(
+            rows(
+                transaction,
+                """given $identity: string;
+                match $document isa source_file_ingestion,
+                  has source_file_identity == $identity;
+                select $document;""",
+                [{"identity": '["drive-1","item-1"]'}],
+            )
+        )
+        assert len(documents) == 1
+        document = documents[0].get("document")
+        assert document is not None
+        return document.as_entity().get_iid()
+
+    first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
+    assert first.status_code == 200
+    assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
+    previous = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    assert previous is not None
+    with closing(TypeDbBase()) as base:
+        document_id = await base.transaction(
+            TransactionType.READ, read_document_identity
+        )
+
+    second = await api_client.post(
+        "/api/v1/documents/groups/group-1/ingestion", json={}
+    )
+    assert second.status_code == 200
+    assert parse_sse(second.text)[-1][1]["succeeded_count"] == 1
+    current = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    assert current is not None
+    assert current.generation_id != previous.generation_id
+    assert current.content_version == "c-tag-2"
+    with closing(TypeDbBase()) as base:
+        assert (
+            await base.transaction(TransactionType.READ, read_document_identity)
+            == document_id
+        )
+
+    cursor = await postgres.execute(
+        """SELECT generation_id, source_content_version FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL AND drive_id = 'drive-1' AND item_id = 'item-1'
+           ORDER BY source_content_version"""
+    )
+    assert await cursor.fetchall() == [
+        (previous.generation_id, "c-tag-1"),
+        (current.generation_id, "c-tag-2"),
+    ]
 
 
 @pytest.mark.anyio
@@ -648,16 +1042,24 @@ async def test_changed_source_rejects_stale_content_and_preserves_published_gene
 
     cursor = await postgres.execute(
         """SELECT active_content_version, active_generation_id, last_outcome
-           FROM document_processing_state WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
+           FROM document_current_processing WHERE drive_id = 'drive-1' AND item_id = 'item-1'"""
     )
     assert await cursor.fetchone() == ("c-tag-1", published.generation_id, "succeeded")
 
     cursor = await postgres.execute(
-        """SELECT outcome, source_content_version, generation_id FROM document_ingest_file_runs
+        """SELECT outcome, source_content_version, generation_id,
+                  processing_state_recorded_at IS NOT NULL FROM document_ingest_file_runs
            WHERE operation_id = %s""",
         (operation_id,),
     )
-    assert await cursor.fetchall() == [("failed", "c-tag-2", None)]
+    assert await cursor.fetchall() == [("failed", "c-tag-2", None, False)]
+
+    cursor = await postgres.execute(
+        """SELECT generation_id, source_content_version FROM document_ingest_file_runs
+           WHERE outcome = 'succeeded' AND processing_state_recorded_at IS NOT NULL
+             AND generation_id IS NOT NULL AND drive_id = 'drive-1' AND item_id = 'item-1'"""
+    )
+    assert await cursor.fetchall() == [(published.generation_id, "c-tag-1")]
 
     assert vcr.all_played
 

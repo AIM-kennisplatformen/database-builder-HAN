@@ -1,0 +1,68 @@
+define
+attribute ubwfris_person_id
+	@meta("source_system", "UBWFRIS"),
+	sub external_id;
+
+
+attribute registered_hours sub hours;
+
+
+attribute registered_on, value date;
+
+
+attribute project_status, value string;
+
+
+attribute project_type, value string;
+
+
+entity ubwfris_identity
+	@meta("source_system", "UBWFRIS"),
+	sub external_identity;
+
+ubwfris_identity owns external_id @card(1);
+ubwfris_identity owns ubwfris_person_id @key;
+
+
+relation ubwfris_association sub identity_association;
+
+ubwfris_association relates ubwfris_subject as subject;
+ubwfris_association relates ubwfris_identity as identity
+	@doc("The UBWFRIS employee identity assigned to one person.");
+
+person plays ubwfris_association:ubwfris_subject @card(0..1);
+ubwfris_identity plays ubwfris_association:ubwfris_identity @card(1);
+
+
+relation project_observation;
+
+project_observation owns graph_fact_id @key;
+
+project_observation relates project @card(1)
+	@doc("The project described by a source report. reported_as distinguishes Project and Deelproject fields. Workbook provenance identifies the report while its effective date remains unspecified.");
+project_observation owns project_status @card(1);
+project_observation owns project_type;
+project_observation owns reported_as;
+
+
+project plays project_observation:project;
+
+
+relation rha_hours_declaration
+	@doc("An RHA workbook row reporting registered hours. registered_on is the date the hours were entered. A registration can cover work from an earlier period.")
+	@meta("source_system", "UBWFRIS")
+	@meta("workbook_type", "RHA"),
+	sub hours_declaration;
+
+rha_hours_declaration owns registered_on @card(1);
+rha_hours_declaration owns registered_hours @card(1);
+rha_hours_declaration relates child_project @card(0..1)
+	@doc("The project identified by Deelproject when its code differs from Project in the same RHA row.");
+rha_hours_declaration relates booking_unit @card(0..1)
+	@doc("The organizational unit identified by Afdeling for this booking. It can differ from the person's employing unit.");
+rha_hours_declaration relates main_department @card(0..1)
+	@doc("The department identified by Hoofdafdeling when its code differs from Afdeling. It describes booking context independently of Project and Deelproject.");
+
+project plays rha_hours_declaration:child_project;
+organizational_unit plays rha_hours_declaration:booking_unit;
+department plays rha_hours_declaration:main_department;

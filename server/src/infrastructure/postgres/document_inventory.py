@@ -1,4 +1,4 @@
-"""Persist document inventory runs, observations, and per-principal cursors."""
+"""Persist document source observations on private discovery operations."""
 
 from dataclasses import asdict
 from json import dumps
@@ -126,20 +126,23 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
                     connection, operation_id, principal_id=principal_id
                 )
                 _ = await connection.execute(
-                    """INSERT INTO document_metadata_runs
-                       (id, principal_id, drive_id, selection, status, operation_id)
-                       VALUES (%s, %s, %s, %s, 'running', %s)""",
+                    """INSERT INTO operation_runs (id, principal_id, kind, status, domain_ids)
+                       VALUES (%s, %s, 'document.discovery', 'running', %s)""",
                     (
                         run_id,
                         principal_id,
-                        drive_id,
-                        serialized_selection,
-                        operation_id,
+                        Jsonb(
+                            {
+                                "operation_id": str(operation_id),
+                                "drive_id": drive_id,
+                                "selection": serialized_selection,
+                            }
+                        ),
                     ),
                 )
                 cursor = await connection.execute(
                     """SELECT cursors.selection, cursors.delta_link
-                       FROM document_metadata_cursors AS cursors
+                       FROM document_current_discovery AS cursors
                        WHERE cursors.principal_id = %s AND cursors.drive_id = %s""",
                     (principal_id, drive_id),
                 )
@@ -161,6 +164,8 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
                     (str(run_id), operation_id),
                 )
         except UniqueViolation as exc:
+            if exc.diag.constraint_name != "document_discovery_one_active_run":
+                raise
             raise MetadataRunAlreadyActive(
                 "A metadata run is already active for this operator and drive"
             ) from exc
@@ -187,12 +192,12 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
         async with staging_transaction(self._pool) as connection:
             _ = await self._lock_ingestion(connection, operation_id)
             cursor = await connection.execute(
-                """SELECT drive_id, operation_id FROM document_metadata_runs
-                   WHERE id = %s AND status = 'running' FOR UPDATE""",
+                """SELECT domain_ids->>'drive_id', domain_ids->>'operation_id' FROM operation_runs
+                   WHERE id = %s AND kind = 'document.discovery' AND status = 'running' FOR UPDATE""",
                 (publication.run_id,),
             )
             row = await cursor.fetchone()
-            if row is None or row != (drive_id, operation_id):
+            if row is None or row != (drive_id, str(operation_id)):
                 raise ValueError(
                     "Metadata run does not belong to this combined drive operation"
                 )
@@ -209,8 +214,9 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
         """Stage a visible document, replacing an earlier staged version of its item."""
         file = document.file_metadata
         async with staging_transaction(self._pool) as connection:
+            _ = await self._lock_discovery_run(connection, run_id)
             _ = await connection.execute(
-                """INSERT INTO document_metadata_staging (
+                """INSERT INTO document_source_records (
                      run_id, item_id, visible, relative_path, name, mime_type, size_bytes,
                      content_version, source_url, sha1, sha256, quick_xor,
                      document_metadata
@@ -247,12 +253,27 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
     async def stage_deleted_item(self, run_id: UUID, item_id: str) -> None:
         """Stage an item as invisible in the next published snapshot."""
         async with staging_transaction(self._pool) as connection:
+            _ = await self._lock_discovery_run(connection, run_id)
             _ = await connection.execute(
-                """INSERT INTO document_metadata_staging (run_id, item_id, visible)
+                """INSERT INTO document_source_records (run_id, item_id, visible)
                    VALUES (%s, %s, FALSE)
                    ON CONFLICT (run_id, item_id) DO UPDATE SET visible = FALSE""",
                 (run_id, item_id),
             )
+
+    async def _lock_discovery_run(
+        self, connection: AsyncConnection[tuple[object, ...]], run_id: UUID
+    ) -> tuple[str, str, str]:
+        cursor = await connection.execute(
+            """SELECT principal_id, domain_ids->>'drive_id', domain_ids->>'selection'
+               FROM operation_runs WHERE id = %s AND kind = 'document.discovery'
+                 AND status = 'running' FOR UPDATE""",
+            (run_id,),
+        )
+        row = cast(tuple[str, str, str] | None, await cursor.fetchone())
+        if row is None:
+            raise ValueError("Metadata run is not active")
+        return row
 
     async def _apply_drive_publication(
         self,
@@ -260,99 +281,51 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
         publication: MetadataDriveRunPublication,
     ) -> None:
         run_id = publication.run_id
-        delta_link = publication.delta_link
-        baseline = publication.baseline
-        reconcile = publication.reconcile
-        # The source records, observations, cursor, and run status commit together.
-        cursor = await connection.execute(
-            """SELECT principal_id, drive_id, selection FROM document_metadata_runs
-               WHERE id = %s AND status = 'running' FOR UPDATE""",
-            (run_id,),
+        principal_id, drive_id, selection = await self._lock_discovery_run(
+            connection, run_id
         )
-        row = await cursor.fetchone()
-        if row is None:
-            raise ValueError("Metadata run is not active")
-        principal_id, drive_id, selection = cast(tuple[str, str, str], row)
         _ = await connection.execute(
-            """INSERT INTO document_ms_graph_sources (
-                 drive_id, item_id, name, mime_type, size_bytes,
-                 content_version, source_url, sha1, sha256, quick_xor,
-                 document_metadata
-               ) SELECT %s, item_id, name, mime_type, size_bytes,
-                 content_version, source_url, sha1, sha256, quick_xor,
-                 document_metadata
-               FROM document_metadata_staging
-               WHERE run_id = %s AND visible
-               ON CONFLICT (drive_id, item_id) DO UPDATE SET
-                 name = EXCLUDED.name, mime_type = EXCLUDED.mime_type,
-                 size_bytes = EXCLUDED.size_bytes,
-                 content_version = EXCLUDED.content_version,
-                 source_url = EXCLUDED.source_url, sha1 = EXCLUDED.sha1,
-                 sha256 = EXCLUDED.sha256, quick_xor = EXCLUDED.quick_xor,
-                 document_metadata = EXCLUDED.document_metadata,
-                 updated_at = now()""",
-            (drive_id, run_id),
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"document.discovery:{drive_id}",),
         )
-        if baseline and reconcile:
+        if publication.baseline and publication.reconcile:
             _ = await connection.execute(
-                """UPDATE document_metadata_observations AS observation
-                   SET visible = FALSE, observed_run_id = %s,
-                       observed_at = now()
-                   WHERE principal_id = %s AND drive_id = %s
-                     AND selection = %s
-                     AND visible AND NOT EXISTS (
-                       SELECT 1 FROM document_metadata_staging AS staged
-                       WHERE staged.run_id = %s
-                         AND staged.item_id = observation.item_id
-                         AND staged.visible
-                     )""",
+                """INSERT INTO document_source_records (run_id, item_id, visible)
+                   SELECT %s, observation.item_id, FALSE
+                   FROM document_current_observations AS observation
+                   WHERE observation.principal_id = %s AND observation.drive_id = %s
+                     AND observation.selection = %s AND observation.visible
+                     AND NOT EXISTS (SELECT 1 FROM document_source_records AS source
+                       WHERE source.run_id = %s AND source.item_id = observation.item_id
+                         AND source.visible)
+                   ON CONFLICT (run_id, item_id) DO NOTHING""",
                 (run_id, principal_id, drive_id, selection, run_id),
             )
         _ = await connection.execute(
-            """INSERT INTO document_metadata_observations
-               (principal_id, drive_id, item_id, selection, visible, observed_run_id,
-                relative_path, name, content_version)
-               SELECT %s, %s, item_id, %s, visible, %s, relative_path, name, content_version
-               FROM document_metadata_staging WHERE run_id = %s
-               ON CONFLICT (principal_id, drive_id, item_id) DO UPDATE SET
-                 selection = EXCLUDED.selection,
-                 visible = EXCLUDED.visible,
-                 observed_run_id = EXCLUDED.observed_run_id,
-                 relative_path = EXCLUDED.relative_path,
-                 name = EXCLUDED.name,
-                 content_version = EXCLUDED.content_version,
-                 observed_at = now()""",
-            (principal_id, drive_id, selection, run_id, run_id),
-        )
-        _ = await connection.execute(
-            """INSERT INTO document_metadata_cursors
-               (principal_id, drive_id, selection, delta_link, published_run_id)
-               VALUES (%s, %s, %s, %s, %s)
-               ON CONFLICT (principal_id, drive_id) DO UPDATE SET
-                 selection = EXCLUDED.selection,
-                 delta_link = EXCLUDED.delta_link,
-                 published_run_id = EXCLUDED.published_run_id""",
-            (principal_id, drive_id, selection, delta_link, run_id),
-        )
-        _ = await connection.execute(
-            "UPDATE document_metadata_runs SET status = 'complete', finished_at = now() WHERE id = %s",
-            (run_id,),
-        )
-        _ = await connection.execute(
-            "DELETE FROM document_metadata_staging WHERE run_id = %s", (run_id,)
+            """UPDATE operation_runs SET status = 'complete', finished_at = clock_timestamp(),
+                 domain_ids = jsonb_set(domain_ids, '{delta_link}', to_jsonb(%s::text), TRUE)
+               WHERE id = %s AND kind = 'document.discovery' AND status = 'running'""",
+            (publication.delta_link, run_id),
         )
 
     @override
     async def discard_metadata_run(self, run_id: UUID) -> None:
-        """Discard provisional rows while preserving the previous durable cursor."""
+        """Discard pending records while retaining earlier discovery checkpoints."""
         with anyio.CancelScope(shield=True):
             async with staging_transaction(self._pool) as connection:
+                cursor = await connection.execute(
+                    """SELECT status FROM operation_runs WHERE id = %s
+                       AND kind = 'document.discovery' FOR UPDATE""",
+                    (run_id,),
+                )
+                if await cursor.fetchone() != ("running",):
+                    return
                 _ = await connection.execute(
-                    "DELETE FROM document_metadata_staging WHERE run_id = %s", (run_id,)
+                    "DELETE FROM document_source_records WHERE run_id = %s", (run_id,)
                 )
                 _ = await connection.execute(
-                    """UPDATE document_metadata_runs SET status = 'failed',
-                       finished_at = now() WHERE id = %s AND status = 'running'""",
+                    """UPDATE operation_runs SET status = 'failed', finished_at = clock_timestamp()
+                       WHERE id = %s AND kind = 'document.discovery' AND status = 'running'""",
                     (run_id,),
                 )
 
@@ -403,47 +376,33 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
                 """SELECT observation.drive_id, observation.item_id, observation.name,
                           observation.relative_path, observation.content_version,
                           state.active_content_version, state.active_policy_version,
-                          state.last_attempt_content_version,
-                          state.last_attempt_policy_version, state.last_outcome,
-                          state.drive_id,
+                          state.last_attempt_content_version, state.last_attempt_policy_version,
+                          state.last_outcome, state.drive_id,
                           COALESCE(state.deferred, FALSE), state.active_generation_id
-                   FROM document_metadata_cursors AS cursor
-                   JOIN document_metadata_runs AS run
-                     ON run.id = cursor.published_run_id
-                    AND run.principal_id = cursor.principal_id
-                    AND run.drive_id = cursor.drive_id
-                    AND run.selection = cursor.selection
-                   JOIN document_metadata_observations AS observation
-                     ON observation.principal_id = cursor.principal_id
-                    AND observation.drive_id = cursor.drive_id
-                    AND observation.selection = cursor.selection
-                    AND observation.visible
-                   JOIN document_ms_graph_sources AS source
-                     ON source.drive_id = observation.drive_id
-                    AND source.item_id = observation.item_id
-                   LEFT JOIN document_processing_state AS state
-                     ON state.drive_id = source.drive_id
-                    AND state.item_id = source.item_id
+                   FROM document_current_discovery AS cursor
+                   JOIN LATERAL (
+                     SELECT * FROM document_current_observations
+                     WHERE principal_id = cursor.principal_id AND drive_id = cursor.drive_id
+                   ) AS observation ON observation.selection = cursor.selection AND observation.visible
+                   JOIN LATERAL (
+                     SELECT * FROM document_current_sources
+                     WHERE drive_id = observation.drive_id AND item_id = observation.item_id
+                   ) AS source ON TRUE
+                   LEFT JOIN LATERAL (
+                     SELECT * FROM document_current_processing
+                     WHERE drive_id = source.drive_id AND item_id = source.item_id
+                   ) AS state ON TRUE
                    WHERE cursor.principal_id = %s AND cursor.drive_id = %s
                      AND cursor.published_run_id = %s AND cursor.delta_link <> ''
-                     AND run.status = 'complete'
                    ORDER BY observation.item_id""",
                 (principal_id, drive_id, published_run_id),
             )
             rows = cast(list[tuple[object, ...]], await cursor.fetchall())
             if not rows:
                 cursor = await connection.execute(
-                    """SELECT EXISTS (
-                           SELECT 1 FROM document_metadata_cursors AS cursor
-                           JOIN document_metadata_runs AS run
-                             ON run.id = cursor.published_run_id
-                            AND run.principal_id = cursor.principal_id
-                            AND run.drive_id = cursor.drive_id
-                            AND run.selection = cursor.selection
-                           WHERE cursor.principal_id = %s AND cursor.drive_id = %s
-                             AND cursor.published_run_id = %s
-                             AND cursor.delta_link <> '' AND run.status = 'complete'
-                       )""",
+                    """SELECT EXISTS (SELECT 1 FROM document_current_discovery
+                       WHERE principal_id = %s AND drive_id = %s
+                         AND published_run_id = %s AND delta_link <> '')""",
                     (principal_id, drive_id, published_run_id),
                 )
                 validity_row = cast(tuple[bool] | None, await cursor.fetchone())
@@ -475,33 +434,46 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
         *,
         interrupted: bool,
     ) -> None:
-        """Discard unfinished inventory within the caller's lifecycle transaction."""
+        """Finish pending children within their parent's lifecycle transaction."""
         _finish_unfinished_drive_outcomes(operation_summary, interrupted=interrupted)
-        _ = await connection.execute(
-            """DELETE FROM document_metadata_staging AS staging
-               USING document_metadata_runs AS run
-               WHERE staging.run_id = run.id AND run.operation_id = %s
-                 AND run.status = 'running'""",
-            (operation_id,),
-        )
-        _ = await connection.execute(
-            """UPDATE document_metadata_runs SET status = %s, finished_at = now()
-               WHERE operation_id = %s AND status = 'running'""",
-            ("interrupted" if interrupted else "failed", operation_id),
+        await self._discard_pending_runs(
+            connection, operation_id, interrupted=interrupted
         )
 
     async def interrupt_orphaned_runs(
         self, connection: AsyncConnection[tuple[object, ...]]
     ) -> None:
-        """Clean legacy unowned inventory runs within startup's transaction."""
+        """Finish remaining private discovery runs during startup cleanup."""
+        await self._discard_pending_runs(connection, None, interrupted=True)
+
+    async def _discard_pending_runs(
+        self,
+        connection: AsyncConnection[tuple[object, ...]],
+        operation_id: UUID | None,
+        *,
+        interrupted: bool,
+    ) -> None:
+        cursor = await connection.execute(
+            """SELECT id FROM operation_runs WHERE kind = 'document.discovery'
+               AND status = 'running' AND (%s::text IS NULL OR domain_ids->>'operation_id' = %s)
+               FOR UPDATE""",
+            (
+                str(operation_id) if operation_id is not None else None,
+                str(operation_id) if operation_id is not None else None,
+            ),
+        )
+        run_ids = [
+            run_id for (run_id,) in cast(list[tuple[UUID]], await cursor.fetchall())
+        ]
+        if not run_ids:
+            return
         _ = await connection.execute(
-            """DELETE FROM document_metadata_staging AS staging
-               USING document_metadata_runs AS run
-               WHERE staging.run_id = run.id AND run.status = 'running'"""
+            "DELETE FROM document_source_records WHERE run_id = ANY(%s)", (run_ids,)
         )
         _ = await connection.execute(
-            """UPDATE document_metadata_runs SET status = 'interrupted',
-               finished_at = now() WHERE status = 'running'"""
+            """UPDATE operation_runs SET status = %s, finished_at = clock_timestamp()
+               WHERE id = ANY(%s) AND kind = 'document.discovery' AND status = 'running'""",
+            ("interrupted" if interrupted else "failed", run_ids),
         )
 
     async def query_claimed_candidate(
@@ -511,7 +483,7 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
         drive_id: str,
         item_id: str,
     ) -> DocumentProcessingCandidate | None:
-        """Revalidate the selected source and read fresh state after its claim."""
+        """Revalidate source version, visibility, selection, and path after claim."""
         cursor = await connection.execute(
             """SELECT observation.drive_id, observation.item_id, observation.name,
                       observation.relative_path, observation.content_version,
@@ -521,34 +493,34 @@ class DocumentInventoryPostgres(PoolStorePostgres, DocumentInventory):
                       COALESCE(state.deferred, FALSE), state.active_generation_id
                FROM document_ingest_file_runs AS file_run
                JOIN operation_runs AS operation ON operation.id = file_run.operation_id
-               JOIN document_metadata_cursors AS cursor
-                 ON cursor.principal_id = operation.principal_id
-                AND cursor.drive_id = file_run.drive_id AND cursor.delta_link <> ''
-               JOIN document_metadata_runs AS run ON run.id = cursor.published_run_id
-                AND run.principal_id = cursor.principal_id
-                AND run.drive_id = cursor.drive_id AND run.selection = cursor.selection
-                AND run.status = 'complete'
-               JOIN document_metadata_observations AS observation
-                 ON observation.principal_id = cursor.principal_id
-                AND observation.drive_id = cursor.drive_id
-                AND observation.item_id = file_run.item_id
-                AND observation.selection = cursor.selection AND observation.visible
-                AND observation.content_version IS NOT DISTINCT FROM file_run.source_content_version
-                AND observation.relative_path IS NOT DISTINCT FROM file_run.relative_path
-               JOIN document_ms_graph_sources AS source
-                 ON source.drive_id = observation.drive_id AND source.item_id = observation.item_id
-                AND source.content_version IS NOT DISTINCT FROM file_run.source_content_version
-               LEFT JOIN document_processing_state AS state
-                 ON state.drive_id = file_run.drive_id AND state.item_id = file_run.item_id
+               JOIN LATERAL (
+                 SELECT * FROM document_current_discovery
+                 WHERE principal_id = operation.principal_id AND drive_id = file_run.drive_id
+               ) AS cursor ON cursor.delta_link <> ''
+               JOIN LATERAL (
+                 SELECT * FROM document_current_observations
+                 WHERE principal_id = operation.principal_id
+                   AND drive_id = file_run.drive_id AND item_id = file_run.item_id
+               ) AS observation ON observation.selection = cursor.selection AND observation.visible
+                 AND observation.content_version IS NOT DISTINCT FROM file_run.source_content_version
+                 AND observation.relative_path IS NOT DISTINCT FROM file_run.relative_path
+               JOIN LATERAL (
+                 SELECT * FROM document_current_sources
+                 WHERE drive_id = file_run.drive_id AND item_id = file_run.item_id
+               ) AS source ON source.content_version IS NOT DISTINCT FROM file_run.source_content_version
+               LEFT JOIN LATERAL (
+                 SELECT * FROM document_current_processing
+                 WHERE drive_id = file_run.drive_id AND item_id = file_run.item_id
+               ) AS state ON TRUE
                WHERE file_run.operation_id = %s AND file_run.drive_id = %s
                  AND file_run.item_id = %s AND file_run.outcome = 'processing'
                  AND EXISTS (
-                   SELECT 1 FROM document_metadata_runs AS selected_run
-                   WHERE selected_run.operation_id = file_run.operation_id
-                     AND selected_run.drive_id = file_run.drive_id
+                   SELECT 1 FROM operation_runs AS selected_run
+                   WHERE selected_run.kind = 'document.discovery' AND selected_run.status = 'complete'
                      AND selected_run.principal_id = operation.principal_id
-                     AND selected_run.status = 'complete'
-                     AND selected_run.selection = cursor.selection
+                     AND selected_run.domain_ids->>'operation_id' = file_run.operation_id::text
+                     AND selected_run.domain_ids->>'drive_id' = file_run.drive_id
+                     AND selected_run.domain_ids->>'selection' = cursor.selection
                  )""",
             (operation_id, drive_id, item_id),
         )

@@ -76,7 +76,7 @@ def migrate(
         ),
         key=lambda path: int(path.stem),
     )
-    with base.transaction(TransactionType.SCHEMA) as transaction:
+    with base.sync_transaction(TransactionType.SCHEMA) as transaction:
         _ = transaction.query(_LEDGER_SCHEMA).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         applied = _read_applied_revisions(transaction)
         _validate_revisions(migrations, applied)

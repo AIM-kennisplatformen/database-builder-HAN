@@ -1,24 +1,27 @@
 define
-attribute source_file_active_generation sub id, value string;
-attribute source_file_drive_id sub id, value string;
-attribute source_file_identity sub id, value string;
-attribute source_file_item_id sub id, value string;
-
-attribute source_file_title sub name;
-
-attribute source_file_content_version, value string;
-
-attribute source_file_processing_policy, value string;
-
-attribute source_file_chunk_count, value integer;
+attribute microsoft_identity_id
+	@meta("source_system", "Microsoft Graph"),
+	sub external_id;
 
 
-entity source_file_ingestion,
-  owns source_file_identity @key,
-  owns source_file_drive_id,
-  owns source_file_item_id,
-  owns source_file_title,
-  owns source_file_active_generation,
-  owns source_file_content_version,
-  owns source_file_processing_policy,
-  owns source_file_chunk_count;
+attribute account_enabled, value boolean;
+
+
+entity microsoft_identity
+	@meta("source_system", "Microsoft Graph"),
+	sub external_identity;
+
+microsoft_identity owns external_id @card(1);
+microsoft_identity owns microsoft_identity_id @key;
+microsoft_identity owns account_enabled
+	@doc("Microsoft account enabled status, used by HAN as an indicator of current employment. True means the person still works at HAN, false means they are no longer active, and an absent value means unknown.");
+
+
+relation microsoft_association sub identity_association;
+
+microsoft_association relates microsoft_subject as subject;
+microsoft_association relates microsoft_identity as identity
+	@doc("A Microsoft account assigned to one person. HAN uses its account_enabled status to determine whether the person still works at HAN.");
+
+person plays microsoft_association:microsoft_subject;
+microsoft_identity plays microsoft_association:microsoft_identity @card(1);

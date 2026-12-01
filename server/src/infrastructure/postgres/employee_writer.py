@@ -64,10 +64,6 @@ class EmployeeSyncRunStorePostgres:
                     dumps(record_to_json(EmployeeSyncDomainIds(str(run_id)))),
                 ),
             )
-            _ = await connection.execute(
-                "INSERT INTO employee_sync_runs (id, status) VALUES (%s, 'running')",
-                (run_id,),
-            )
         return run_id
 
     async def discard_sync(
@@ -85,7 +81,7 @@ class EmployeeSyncRunStorePostgres:
                 _ = await cursor.execute(
                     """UPDATE operation_runs SET status = %s, finished_at = now(),
                        failure_code = %s, summary = COALESCE(%s::jsonb, summary)
-                       WHERE id = %s AND status = 'running'""",
+                       WHERE id = %s AND kind = 'employee.sync' AND status = 'running'""",
                     (
                         status,
                         code,
@@ -93,20 +89,10 @@ class EmployeeSyncRunStorePostgres:
                         run_id,
                     ),
                 )
-                _ = await cursor.execute(
-                    """UPDATE employee_sync_runs
-                       SET status = %s, finished_at = now()
-                       WHERE id = %s AND status = 'running'""",
-                    (status, run_id),
-                )
 
     async def interrupt_employee_sync_runs(self) -> None:
         """Mark unfinished run coordination as interrupted after a process restart."""
         async with employee_transaction(self._pool) as (_, cursor):
-            _ = await cursor.execute(
-                """UPDATE employee_sync_runs SET status = 'interrupted',
-                   finished_at = now() WHERE status = 'running'"""
-            )
             _ = await cursor.execute(
                 """UPDATE operation_runs SET status = 'interrupted', finished_at = now(),
                    failure_code = 'process_interrupted'

@@ -1,10 +1,74 @@
 define
-attribute microsoft_profile_source
-	@meta("source_system", "Microsoft Graph"), 
-	sub provenance, value string;
-	
-contact_association owns microsoft_profile_source;
-employment owns microsoft_profile_source;
-topic_association owns microsoft_profile_source;
-project_structure owns ubwfris_workbook_snapshot_id @card(0..);
-organizational_structure owns ubwfris_workbook_snapshot_id @card(0..);
+attribute organizational_unit_id_ubwfris
+	@meta("source_system", "UBWFRIS"),
+	sub organizational_unit_id;
+attribute project_id_ubwfris
+	@meta("source_system", "UBWFRIS"),
+	sub project_id;
+attribute cost_center_id_ubwfris
+	@meta("source_system", "UBWFRIS"),
+	sub cost_center_id;
+
+
+attribute reporting_period, value integer;
+
+
+attribute hours @abstract
+	@meta("unit", "hours"),
+	value decimal;
+attribute budgeted_hours sub hours;
+attribute projected_hours sub hours;
+attribute booked_hours sub hours;
+attribute remaining_hours sub hours;
+
+
+attribute reported_as, value string @values("project", "child_project");
+
+
+organizational_unit owns organizational_unit_id_ubwfris @unique @card(0..1);
+
+
+project owns project_id_ubwfris @unique @card(1);
+
+
+cost_center owns cost_center_id_ubwfris @unique @card(1);
+
+
+relation hours_declaration @abstract
+	@doc("A source-backed declaration of hours linking a person, a project, and a cost centre.");
+
+hours_declaration owns graph_fact_id @key;
+
+hours_declaration relates person @card(1);
+hours_declaration relates project @card(1);
+hours_declaration relates cost_center @card(1)
+	@doc("The cost centre against which the hours are reported or booked.");
+
+person plays hours_declaration:person;
+project plays hours_declaration:project;
+cost_center plays hours_declaration:cost_center;
+
+
+relation ib_hours_declaration
+	@doc("An IB workbook row reporting budgeted, projected, booked, and remaining hours for a reporting period.")
+	@meta("source_system", "UBWFRIS")
+	@meta("workbook_type", "IB"),
+	sub hours_declaration;
+
+ib_hours_declaration owns reporting_period @card(1);
+ib_hours_declaration owns budgeted_hours @card(1);
+ib_hours_declaration owns projected_hours @card(1);
+ib_hours_declaration owns booked_hours @card(1);
+ib_hours_declaration owns remaining_hours @card(1);
+
+
+relation project_name_observation;
+
+project_name_observation owns graph_fact_id @key;
+
+project_name_observation relates project @card(1);
+project_name_observation owns name @card(1);
+project_name_observation owns reported_as @card(1);
+
+
+project plays project_name_observation:project;
