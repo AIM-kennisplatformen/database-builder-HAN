@@ -25,13 +25,13 @@ Its request and response contracts, transport, failure responses, and service gu
 
 ### Microsoft Graph API
 
-- **Purpose**: The planned pipeline needs colleague identity and work contact data for discovery results. The [Microsoft Graph employee source reference](../data-sources/msgraph/employees/index.md) lists the fields used for employee sync and workbook name matching.
+- **Purpose**: The planned pipeline needs colleague identity and work contact data for discovery results. The [Microsoft Graph employee source reference](../data-sources/msgraph/employees.md) lists the fields used for employee sync and workbook name matching.
 - **Fallback behavior**: Not defined for unavailable Graph data. Pipeline and graph refresh behavior remain under [issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16).
 - **Timeout policy**: Not defined.
 - **Retry policy**: Not defined. A future extractor must handle HTTP `429` and honor `Retry-After`.
 - **Circuit breaker**: Not defined.
 
-The current delegated scopes are listed with the [employee profile calls](../data-sources/msgraph/employees/index.md#delegated-scopes) and the [Teams and SharePoint file calls](../data-sources/msgraph/documents/index.md#graph-endpoints-and-delegated-scopes).
+The current delegated scopes are listed with the [employee profile calls](../data-sources/msgraph/employees.md#delegated-scopes) and the [Teams and SharePoint file calls](../data-sources/msgraph/documents.md#graph-endpoints-and-delegated-scopes).
 
 ## Events/Messages
 

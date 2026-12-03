@@ -17,7 +17,7 @@ The [employee sync requests](https://github.com/AIM-kennisplatformen/database-bu
 
 ## Name matching for UBW FRIS
 
-When an employee or project manager name from a workbook has no match in HAN's employee directory, the importer can look it up through Graph's `GET /users`. This lookup reads `id`, `givenName`, `surname`, and `accountEnabled` for users of type `Member`. A unique match on the combined given name and surname supplies the Microsoft identity and profile. Unmatched or ambiguous names stay unresolved. [UBW FRIS workbook fields](../../ubwfris.md)
+When an employee or project manager name from a workbook has no match in HAN's employee directory, the importer can look it up through Graph's `GET /users`. This lookup reads `id`, `givenName`, `surname`, and `accountEnabled` for users of type `Member`. A unique match on the combined given name and surname supplies the Microsoft identity and profile. Unmatched or ambiguous names stay unresolved. [UBW FRIS workbook fields](../ubwfris.md)
 
 ## Delegated scopes
 

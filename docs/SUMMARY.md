@@ -22,6 +22,6 @@
 - [Data sources](data-sources/index.md)
   - [UBW FRIS](data-sources/ubwfris.md)
   - [Microsoft Graph](data-sources/msgraph/index.md)
-    - [Documents](data-sources/msgraph/documents/index.md)
-    - [Employees](data-sources/msgraph/employees/index.md)
+    - [Documents](data-sources/msgraph/documents.md)
+    - [Employees](data-sources/msgraph/employees.md)
   - [Publications](data-sources/publications.md)

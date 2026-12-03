@@ -28,7 +28,7 @@ Their exact fields, coverage, and joining keys have not been verified.
 [issue-6]: https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/6
 [issue-7]: https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/7
 [issue-9]: https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9
-[graph-assessment]: ../data-sources/msgraph/employees/index.md
+[graph-assessment]: ../data-sources/msgraph/employees.md
 
 ## Database Model
 

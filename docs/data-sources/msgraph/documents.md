@@ -33,4 +33,4 @@ HAN currently discovers group drives, inventories files, and extracts and indexe
 
 Microsoft lists `Files.Read` as the minimum for the individual drive and drive item calls. The full HAN workflow uses `Files.Read.All` to resolve channel folders and covers the other file calls with that same scope. The operator's own SharePoint and Teams access still limits which files Graph returns. [Channel folder permissions](https://learn.microsoft.com/en-us/graph/api/channel-get-filesfolder?view=graph-rest-1.0#permissions) · [Delegated file permission](https://learn.microsoft.com/en-us/graph/permissions-reference#filesreadall)
 
-See the [SharePoint document ingestion guide](../../../software-guidebook/sharepoint-documents/ingestion.md) for the application workflow.
+See the [SharePoint document ingestion guide](../../software-guidebook/sharepoint-documents/ingestion.md) for the application workflow.

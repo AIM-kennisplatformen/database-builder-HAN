@@ -1,7 +1,7 @@
 # Microsoft Graph
 
-- [Documents](documents/index.md) describes the Teams and SharePoint metadata and file content HAN imports and uses to prepare searchable passages.
-- [Employees](employees/index.md) describes the profile fields HAN imports for colleague discovery and uses to match names from UBW FRIS.
+- [Documents](documents.md) describes the Teams and SharePoint metadata and file content HAN imports and uses to prepare searchable passages.
+- [Employees](employees.md) describes the profile fields HAN imports for colleague discovery and uses to match names from UBW FRIS.
 
 ## Delegated permissions
 
