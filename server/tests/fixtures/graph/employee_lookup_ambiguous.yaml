@@ -1,19 +1,19 @@
 interactions:
-- request:
-    body: ''
-    headers:
-      accept:
-      - application/json
-    method: GET
-    uri: https://graph.microsoft.com/v1.0/users?%24filter=userType+eq+%27Member%27&%24select=id%2CgivenName%2Csurname%2CaccountEnabled&%24top=999
-  response:
-    body:
-      string: '{"value": [{"id": "one", "givenName": "Noor", "surname": "Vries de"},
-        {"id": "two", "givenName": "Noor", "surname": "Vries de"}]}'
-    headers:
-      content-type:
-      - application/json
-    status:
-      code: 200
-      message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users?%24filter=userType+eq+%27Member%27&%24select=id%2CgivenName%2Csurname%2CaccountEnabled&%24top=999
+    response:
+      body:
+        string: '{"value": [{"id": "one", "givenName": "Noor", "surname": "Vries de"},
+          {"id": "two", "givenName": "Noor", "surname": "Vries de"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
 version: 1

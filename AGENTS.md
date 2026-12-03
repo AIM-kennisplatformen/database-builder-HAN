@@ -60,7 +60,7 @@ This behaviour is only allowed when you are asked to make changes.
 
 ## BREAKING CHANGES
 
-- Breaking changes are fine. 
+- Breaking changes are fine.
 - Do NOT create ways to update legacy data
 - Do NOT keep a compatability layer when making breaking changes.
 

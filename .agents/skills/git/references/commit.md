@@ -6,6 +6,7 @@ Create a commit that describes the staged change and its purpose, using the conv
 
 ## Workflow
 
+0. Run `dprint fmt`
 1. Inspect `git status`, `git diff`, and `git diff --staged`. Stage only the intended changes, including relevant new files; check the staged diff for unrelated files, generated artifacts, logs, and secrets.
 2. Check the current branch's related issues as directed by [SKILL.md](../SKILL.md). If the branch is linked to one or more issues, list their issue numbers in the commit description (the message body), for example `Related: #123`.
 3. Follow documented repository commit conventions when present. Otherwise, use a concise imperative subject with a suitable type prefix when it helps. Add a body when context is needed. Explain the rationale for every breaking change or functional refactor in the body.
