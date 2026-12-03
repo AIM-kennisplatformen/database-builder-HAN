@@ -1,86 +1,94 @@
 # Functional Overview
 
-The initial demonstration centers on colleague and project discovery through a locally run Studio instance.
-A functional management API and developer-only UI proof of concept support manual correction of source links.
+The current priorities for the local Studio demonstration are SharePoint project and passage search and expert discovery.
 The [Context chapter](01-context.md) shows the actors and system boundaries.
-These are planned capabilities; this repository does not yet implement them.
+
+## Data Scope
+
+External data is limited to the fields and content the current ingestion code already reads.
+
+- [Microsoft Graph employee profiles](../data-sources/msgraph/employees.md) supply identity, work contact details, employment context, and self-reported skills, responsibilities, and interests.
+- [Teams and SharePoint files](../data-sources/msgraph/documents.md) supply file metadata and searchable passages from selected files.
+- [UBW FRIS workbooks](../data-sources/ubwfris.md) supply project and employee associations and reported hour figures from IB and RHA exports. Available workbooks are demo data.
+
+The planned [SharePoint project annotation interface](#sharepoint-project-annotation-journey) is the sole source of additional data. Editors enter project titles, descriptions, topic tags, and project links or exclusions for inventoried files.
 
 ## Core Capabilities
 
-1. **Find colleagues by topic**
+1. **Search SharePoint for projects and passages**
+   - The planned Studio workflow lets HAN staff ask about projects or find passages that answer a question. Results come from Teams and SharePoint files the staff member can currently access.
+   - See the [SharePoint Search Journey](#sharepoint-search-journey) and [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
+2. **Find colleagues by topic**
    - Authenticated HAN staff can find contactable colleagues with a source-backed match reason and a clear connection type. Simon reports that a talk with Marijn Siebel confirmed this user goal and its candidate data points; source coverage and match quality still need validation.
    - Key workflow: [Expert Discovery Journey](#expert-discovery-journey).
-2. **Find related HAN projects**
-   - Staff can inspect projects related to a topic to judge whether a new project in that area makes sense. Simon reports that the talk with Marijn confirmed this goal and its candidate data points. Work that HAN employees can bill hours to is a provisional criterion for a project; other criteria remain undefined. Available project data and source links still need validation under [source research issues #6](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/6), [#7](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/7), and [#9](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9).
+3. **Find related HAN projects**
+   - Staff can inspect projects related to a topic to judge whether a new project in that area makes sense. Simon reports that the talk with Marijn confirmed this goal. Project discovery uses the project information available from the workbooks and editor annotations.
    - Key workflow: [Project Discovery Journey](#project-discovery-journey).
-3. **Correct source links**
-   - A developer or designated operator can resolve ambiguous or wrong links through a functional management API and developer-only UI proof of concept, so later discovery results reflect the correction. [Pipeline issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16) must select the first supported link types and correction behavior.
-   - Key workflow: [Manual Mapping Journey](#manual-mapping-journey).
-
-## Key Screens
+4. **Annotate SharePoint projects**
+   - An authorized editor can describe a project and link it to Teams and SharePoint files so staff can find the project and its source files in Studio.
+   - See the [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
 
 ## Feature Summary
 
-| Feature                | Description                                                                          | Status      |
-| ---------------------- | ------------------------------------------------------------------------------------ | ----------- |
-| Expert discovery       | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned     |
-| Project discovery      | Find related HAN projects and inspect their context.                                 | Planned     |
-| Manual mapping         | Correct source links and see the correction in a later result.                       | Planned     |
-| Personal project hours | Review hours spent and remaining allocation on projects.                             | Unscheduled |
-| Colleague capacity     | Check a colleague's available capacity.                                              | Unscheduled |
-| Team billability       | Review billability for a team.                                                       | Unscheduled |
-
-Simon reports that a talk with Marijn confirmed the three HR-related user goals and candidate data points; all three features remain unscheduled.
-An earlier proposal to demonstrate hours spent has no scheduled implementation.
-Real UBW FRIS access is unavailable for this project, and hours spent alone cannot establish remaining allocation or weekly capacity.
-Source meaning and access rules for these features remain unresolved; any later work would need to validate them.
-The project is not defining detailed rules for who may view another person's hours, capacity, or billability from unavailable real data.
-The MCP interaction must carry the requesting user's identity so that later permission or role-based controls can be applied; access policy and enforcement remain open in [issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17).
+| Feature                       | Description                                                                          | Status      |
+| ----------------------------- | ------------------------------------------------------------------------------------ | ----------- |
+| SharePoint search             | Find project context and cited passages from files the reader can access.            | Planned     |
+| Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned     |
+| Project discovery             | Find related HAN projects and inspect their context.                                 | Planned     |
+| SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented |
+| SharePoint project annotation | Set default project links and override or exclude individual files.                  | Planned     |
+| Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled |
+| Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled |
+| Team billability              | Review billability for a team.                                                       | Unscheduled |
 
 ## User Journeys
+
+### SharePoint Search Journey
+
+1. An authenticated HAN staff member asks in Studio about a project or for passages that answer a question.
+2. Before retrieving project context or passages, the service checks the staff member's current file access through Microsoft Graph using their delegated identity.
+3. Studio returns verified project links with their source references or relevant passages with a SharePoint link and the best available source location, such as a page or worksheet.
+4. If Graph verifies only some files, Studio reports the limited coverage and uses only the verified files. A failed access check or identity mismatch returns an explicit error and withholds document data.
+
+The [document ingestion API](sharepoint-documents/ingestion.md) is implemented, with local demo validation tracked in [issue #19](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/19).
+Project links depend on the planned [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
+The delegated Graph lookup still needs validation in the HAN tenant, and the Studio integration is tracked in [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
 
 ### Expert Discovery Journey
 
 1. An authenticated HAN staff member asks in a locally run Studio instance for colleagues relevant to a topic or work problem.
 2. Studio requests graph context through the HAN MCP server and conveys which authenticated user made the request.
 3. The response presents a list of relevant colleagues. Each visible result has a name, work email address, a reason for the match, and a traceable source for its connection to the topic.
-4. The result distinguishes a recorded skill from a project association or another kind of expertise connection. Department and function are valuable additional context when available.
+4. The result identifies the evidence behind the match, such as a self-reported skill, responsibility, or interest from the employee profile or a traceable project association. Department and function are valuable additional context when available.
 5. The staff member uses the information to decide whom to contact outside the system.
 
-A source-backed explanation is required for each match; an unverified expertise label alone is insufficient.
-Richer supporting evidence, such as a publication or project history, is desirable if suitable data can be obtained.
+A source-backed explanation is required for each match.
 A colleague without enough information to contact them is omitted from staff-facing results.
 The list need not be ranked.
-The selected enrichment source may be a trusted API, dataset, or approved manual import, as investigated in [issue #7](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/7).
-No document-text extraction is planned for finding expertise.
 
-This journey is a locally run demonstration, not a claim of production deployment.
-Microsoft Graph has production access for this project, while UBW FRIS is available only as demo data.
-The actual fields, coverage, source joins, and result quality require validation under [issues #6](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/6), [#7](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/7), and [#9](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9).
+The local demonstration still needs to validate coverage, available links between records, and match quality using the data above.
 The MCP identity and authorization design remains open under [issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17).
 
 ### Project Discovery Journey
 
 1. An authenticated HAN staff member asks in Studio which projects exist related to a topic.
 2. Studio requests graph context through the HAN MCP server and conveys which authenticated staff member made the request.
-3. The response lists relevant projects. Each result has a title, a short description, important metadata such as a start date and, when applicable, an end date, a reason for the match, and a traceable source for the connection to the topic.
+3. The response lists relevant projects with a title, a reason for the match, and a traceable source for the connection to the topic. It includes a description and topic tags when supplied by an editor and relevant workbook details when available.
 4. The staff member uses the information to decide whether a new project in that topic makes sense.
 
-Project eligibility beyond billable work, source coverage, and the available metadata remain to be defined and validated.
+### SharePoint Project Annotation Journey
 
-### Manual Mapping Journey
+1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.
+2. The editor sets or updates the group's default project. For an individual file, the editor can override the default with a different project or exclude the file from project linking.
+3. Before saving, the service checks the editor's current group membership and, for individual file edits, current access to the file.
+4. The interface shows the effective project link or exclusion and indicates when a file inherits the group default. The system records who made the change and when.
 
-1. A developer or designated operator inspects an ambiguous or unmatched link between a source record and a person, project, topic, or other graph entity.
-2. They use the management API, through a developer-only UI proof of concept, to choose or create the intended link or to correct a previously accepted mapping.
-3. A subsequent expert-discovery query reflects the corrected connection.
-
-This API is not called by Studio and is not a staff-facing feedback path.
-A staff member who notices an irrelevant result would need to report it outside the initial product flow; no reporting mechanism is planned yet.
-The precise API operations and first supported link types remain for [pipeline issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16).
+The planned Studio search uses the effective project links and their source references when answering questions about projects.
+The [annotation requirements in issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20) define this workflow.
 
 ## Domain Glossary
 
 | Term                 | Definition                                                                                                                                                                                                                  |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Expertise connection | A sourced association between a colleague and a topic, such as a recorded skill or participation in a related project. A project association does not by itself establish that the colleague has a verified personal skill. |
-| Manual mapping       | A human decision that resolves an ambiguous or unmatched link between a source record and a person, project, topic, or other platform entity.                                                                               |
+| Project annotation   | An editor's project title, description, and topic tags, together with the rules that link inventoried files to the project.                                                                                                 |
