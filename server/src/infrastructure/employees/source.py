@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from domain.models.employee import (
     Employee,
 )
-from domain.ports.employees.employee_source import EmployeeSource, EmployeeStreamItem
+from domain.ports.employees.source import EmployeeSource, EmployeeStreamItem
 from infrastructure.employees.msgraph_profile import fetch_employee
 from infrastructure.shared.msgraph import (
     RepeatedGraphNextLinkError,

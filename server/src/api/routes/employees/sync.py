@@ -29,8 +29,8 @@ from domain.exceptions.employee_sync_errors import (
     InvalidLimit,
     NoEmployeesFound,
 )
-from domain.ports.employees.employee_source import EmployeeSource
-from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeWriter
+from domain.ports.employees.source import EmployeeSource
+from domain.ports.employees.store import EmployeeDataDeleter, EmployeeWriter
 from domain.use_cases.employee_sync import (
     EmployeeSyncProgress,
     EmployeeSyncRequest,

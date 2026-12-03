@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.content_preparation import SourceFile
-from domain.ports.documents.document_content_source import DocumentContentSource
+from domain.ports.documents.content_source import DocumentContentSource
 from infrastructure.shared.msgraph import raise_for_graph_error
 
 

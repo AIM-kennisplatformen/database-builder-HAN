@@ -25,8 +25,8 @@ from domain.models.ubwfris import (
     UbwfrisSuccessSummary,
     UbwfrisWorkbook,
 )
-from domain.ports.ubwfris.ubwfris_parser import ParsedUbwfrisRow, UbwfrisParser
-from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
+from domain.ports.ubwfris.parser import ParsedUbwfrisRow, UbwfrisParser
+from domain.ports.ubwfris.store import UbwfrisWriter
 
 
 def _parse_ubwfris_parser[T: UbwfrisRow](

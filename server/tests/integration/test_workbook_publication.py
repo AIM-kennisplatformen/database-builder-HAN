@@ -10,12 +10,12 @@ from typedb.driver import TransactionType
 
 from domain.models.ubwfris import IbRow
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import rows
-from infrastructure.ubwfris.ubwfris_store.workbook_graph import (
+from infrastructure.ubwfris.store.workbook_graph import (
     UbwfrisResolvedRow,
     WorkbookGraphTypeDb,
 )
@@ -47,12 +47,12 @@ async def test_workbook_publication_keeps_event_loop_responsive(
     publication_yielded = asyncio.Event()
     asyncio.get_running_loop().call_soon(publication_yielded.set)
 
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, postgres_pool)
         employee_profiles = EmployeeProfilePublicationTypeDb(
-            base, postgres_pool, directory
+            typedb_client, postgres_pool, directory
         )
-        graph = WorkbookGraphTypeDb(base, directory, employee_profiles)
+        graph = WorkbookGraphTypeDb(typedb_client, directory, employee_profiles)
         resolutions, profiles = await graph.publish_workbook(
             "ib", "responsive-workbook", [resolved]
         )
@@ -67,7 +67,7 @@ async def test_workbook_publication_keeps_event_loop_responsive(
         assert await graph.publish_workbook(
             "ib", "responsive-workbook", [resolved]
         ) == ({}, [])
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             declarations = list(
                 rows(
                     transaction,
@@ -106,12 +106,12 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
             booked_hours=Decimal(24),
         ),
     ]
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, postgres_pool)
         employee_profiles = EmployeeProfilePublicationTypeDb(
-            base, postgres_pool, directory
+            typedb_client, postgres_pool, directory
         )
-        graph = WorkbookGraphTypeDb(base, directory, employee_profiles)
+        graph = WorkbookGraphTypeDb(typedb_client, directory, employee_profiles)
         resolutions, profiles = await graph.publish_workbook(
             "ib",
             "multirow-workbook",
@@ -121,7 +121,7 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
             number: cast(list[dict[str, str]], resolution["facts"])
             for number, resolution in resolutions.items()
         }
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             declarations = list(
                 rows(
                     transaction,

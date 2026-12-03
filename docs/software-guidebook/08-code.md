@@ -35,7 +35,11 @@ The `domain` package contains both domain rules and application use cases. Its m
 
 The `api` package owns HTTP routes and Pydantic request and response models. Routes translate between HTTP data and domain values. `sync_employees.py` awaits a complete asynchronous refresh. If progress is streamed with server-sent events (SSE), the route translates progress reported by the use case into SSE messages; the use case does not know about SSE. The request remains open until the refresh finishes. See the revised [processing decision](adr/ADR-005-processing-model.md) for how this coexists with scheduled work.
 
-`infrastructure` implements ports for storage and external services. Its directories mirror `domain/ports/`. A port with one implementation file has a matching module, such as `infrastructure/documents/document_vectorizer.py`. Related implementation files can share a package, such as `infrastructure/documents/document_writer/`. Adapters across different port groups share infrastructure code such as the TypeDB client under `infrastructure/shared/`.
+`infrastructure` implements ports for storage and external services.
+Its directories mirror `domain/ports/`, and module names omit the domain prefix supplied by their parent directory.
+A port with one implementation file has a matching module, such as `infrastructure/documents/vectorizer.py`.
+Related implementation files can share a package, such as `infrastructure/documents/writer/`.
+Adapters across different port groups share infrastructure code such as the TypeDB client under `infrastructure/shared/`.
 
 `config.py` and `logger.py` hold application-wide setup at the source root. `main.py` is the composition root: it constructs adapters, supplies them to the use cases used by the API, and assembles the application. Scheduled execution can call the same use cases with the same port implementations without going through HTTP.
 

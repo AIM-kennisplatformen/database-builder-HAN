@@ -29,18 +29,18 @@ from domain.models.documents.content_preparation import (
     DocumentProcessingStarted,
     IngestionStarted,
 )
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentIngestRequest,
     IngestionDriveSelector,
 )
 from domain.ports.documents.content_processor import ContentProcessor
-from domain.ports.documents.document_source import DocumentSource
-from domain.ports.documents.document_vector_store import (
+from domain.ports.documents.source import DocumentSource
+from domain.ports.documents.vector_store import (
     DocumentVectorStore,
     IngestedDocumentStore,
 )
-from domain.ports.documents.document_vectorizer import DocumentVectorizer
-from domain.ports.documents.document_writer import DocumentWriter
+from domain.ports.documents.vectorizer import DocumentVectorizer
+from domain.ports.documents.writer import DocumentWriter
 from domain.use_cases.document_ingestion import ingest_documents
 
 router = APIRouter()

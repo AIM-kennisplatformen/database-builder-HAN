@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import ClassVar, override
 
 from domain.models.ubwfris import IbRow
-from infrastructure.ubwfris.ubwfris_parser.excel import (
+from infrastructure.ubwfris.parser.excel import (
     ExcelColumn,
     ExcelSchema,
     UbwfrisExcelParser,

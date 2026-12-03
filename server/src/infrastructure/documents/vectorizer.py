@@ -9,7 +9,7 @@ from openai import APIStatusError, AsyncOpenAI
 from openai.types import CreateEmbeddingResponse
 
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
-from domain.ports.documents.document_vectorizer import DocumentVectorizer
+from domain.ports.documents.vectorizer import DocumentVectorizer
 
 _MAX_ATTEMPTS = 5
 _INITIAL_RETRY_DELAY_SECONDS = 1.0

@@ -4,7 +4,7 @@ from threading import get_ident
 import pytest
 from typedb.driver import Transaction, TransactionType
 
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import execute, rows
 
 
@@ -24,8 +24,8 @@ async def test_typedb_transaction_runs_callback_on_worker(
             identifiers.append(identifier.as_attribute().get_string())
         return get_ident(), identifiers
 
-    with closing(TypeDbBase()) as base:
-        worker_thread, identifiers = await base.transaction(
+    with closing(TypeDbClient()) as typedb_client:
+        worker_thread, identifiers = await typedb_client.transaction(
             TransactionType.READ, read_people
         )
 
@@ -47,7 +47,7 @@ async def test_typedb_transaction_rolls_back_callback_failure(
     def read_people(transaction: Transaction) -> int:
         return len(list(rows(transaction, "match $person isa person; select $person;")))
 
-    with closing(TypeDbBase()) as base:
+    with closing(TypeDbClient()) as typedb_client:
         with pytest.raises(RuntimeError, match="Synthetic callback failure"):
-            await base.transaction(TransactionType.WRITE, fail_after_insert)
-        assert await base.transaction(TransactionType.READ, read_people) == 0
+            await typedb_client.transaction(TransactionType.WRITE, fail_after_insert)
+        assert await typedb_client.transaction(TransactionType.READ, read_people) == 0

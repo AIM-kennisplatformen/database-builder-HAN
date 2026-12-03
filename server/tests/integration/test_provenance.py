@@ -14,7 +14,7 @@ from typedb.driver import (
 )
 
 from config import config
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import execute, rows
 
 
@@ -25,15 +25,15 @@ async def test_person_accepts_multiple_postgres_provenance_sources(
 ) -> None:
     _ = api_client
     person_id = str(uuid4())
-    with closing(TypeDbBase()) as base:
-        with base.sync_transaction(TransactionType.WRITE) as transaction:
+    with closing(TypeDbClient()) as typedb_client:
+        with typedb_client.sync_transaction(TransactionType.WRITE) as transaction:
             execute(
                 transaction,
                 "given $id: string; insert $person isa person, has person_id == $id;",
                 [{"id": person_id}],
             )
             transaction.commit()
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             people = list(
                 rows(
                     transaction,

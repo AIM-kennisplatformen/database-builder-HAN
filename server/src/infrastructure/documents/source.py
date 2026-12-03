@@ -7,16 +7,16 @@ from msgraph.graph_service_client import GraphServiceClient
 
 from domain.models.documents.content_preparation import SourceFile
 from domain.models.documents.metadata_selection import MetadataSelection
-from domain.ports.documents.document_metadata_source import DocumentMetadataScan
-from domain.ports.documents.document_source import DocumentSource
 from domain.ports.documents.group_drive_source import GroupDriveLocation, UserGroup
-from infrastructure.documents.document_content_source import (
+from domain.ports.documents.metadata_source import DocumentMetadataScan
+from domain.ports.documents.source import DocumentSource
+from infrastructure.documents.content_source import (
     DocumentContentSourceMsGraph,
 )
-from infrastructure.documents.document_metadata_source.msgraph import (
+from infrastructure.documents.group_drive_source import GroupDriveSourceMsGraph
+from infrastructure.documents.metadata_source.msgraph import (
     DocumentMetadataSourceSharePoint,
 )
-from infrastructure.documents.group_drive_source import GroupDriveSourceMsGraph
 
 
 class DocumentSourceMsGraph(DocumentSource):

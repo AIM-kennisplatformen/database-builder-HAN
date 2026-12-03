@@ -12,7 +12,7 @@ from domain.models.employee import (
     EmploymentDetails,
 )
 from domain.models.person import Person, PersonId
-from domain.ports.employees.employee_store import (
+from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
 )
@@ -22,7 +22,7 @@ from infrastructure.shared.postgres.graph_provenance import (
     load_profile_facts,
     load_profiles_facts,
 )
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.shared.typedb.query import execute as _execute
 from infrastructure.shared.typedb.query import rows as _rows
@@ -52,18 +52,18 @@ def _normalize_employee(employee: Employee) -> Employee:
 class EmployeeProfilePublicationTypeDb:
     def __init__(
         self,
-        base: TypeDbBase,
+        client: TypeDbClient,
         pool: AsyncConnectionPool,
         directory: EmployeeDirectoryTypeDb,
     ) -> None:
-        self._base: TypeDbBase = base
+        self._client: TypeDbClient = client
         self._pool: AsyncConnectionPool = pool
         self._directory: EmployeeDirectoryTypeDb = directory
 
     async def employee_write_outcome(
         self, employee: Employee, owned_facts: dict[str, set[str]] | None = None
     ) -> EmployeeWriteOutcome:
-        current = await self._base.transaction(
+        current = await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self._directory.get_employee_in_transaction(
                 transaction, employee.id, owned_facts
@@ -442,7 +442,7 @@ class EmployeeProfilePublicationTypeDb:
         profile_facts = await load_profiles_facts(
             self._pool, [employee.id for employee in employees]
         )
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.WRITE,
             lambda transaction: self._publish_employees(
                 transaction,
@@ -550,7 +550,7 @@ class EmployeeProfilePublicationTypeDb:
         self, protected_fact_ids: set[str] | None = None
     ) -> None:
         profile_facts = await load_profiles_facts(self._pool)
-        await self._base.transaction(
+        await self._client.transaction(
             TransactionType.WRITE,
             lambda transaction: self._delete_employees(
                 transaction, protected_fact_ids or set(), profile_facts

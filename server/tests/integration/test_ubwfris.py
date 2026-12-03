@@ -14,16 +14,16 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
-import infrastructure.ubwfris.ubwfris_store.typedb as workbook_writer_module
+import infrastructure.ubwfris.store.typedb as workbook_writer_module
 import main
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
-from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
+from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
 
 
 @pytest.mark.anyio
@@ -529,8 +529,8 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         "project_management", next(iter(manager_ids)), "P-1"
     )
     with (
-        closing(TypeDbBase()) as base,
-        base.sync_transaction(TransactionType.WRITE) as transaction,
+        closing(TypeDbClient()) as typedb_client,
+        typedb_client.sync_transaction(TransactionType.WRITE) as transaction,
     ):
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "given $parent: string, $child: string, $manager: string, $structure_id: string, $management_id: string; "
@@ -754,10 +754,10 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
     )
 
     pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, pool)
-        profiles = EmployeeProfilePublicationTypeDb(base, pool, directory)
-        graph = WorkbookGraphTypeDb(base, directory, profiles)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, pool)
+        profiles = EmployeeProfilePublicationTypeDb(typedb_client, pool, directory)
+        graph = WorkbookGraphTypeDb(typedb_client, directory, profiles)
         employee_writer = EmployeeWriterTypeDb(pool, profiles)
         await workbook_writer_module.interrupt_ubwfris_imports(
             pool, graph, employee_writer.recover_publications
@@ -903,8 +903,8 @@ def graph_values(
     query: str, name: str, parameters: dict[str, object] | None = None
 ) -> set[str]:
     with (
-        closing(TypeDbBase()) as base,
-        base.sync_transaction(TransactionType.READ) as transaction,
+        closing(TypeDbClient()) as typedb_client,
+        typedb_client.sync_transaction(TransactionType.READ) as transaction,
     ):
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             query, given_rows=[parameters] if parameters is not None else None

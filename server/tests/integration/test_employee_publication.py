@@ -6,16 +6,16 @@ from psycopg_pool import AsyncConnectionPool
 from typedb.driver import TransactionType
 
 from domain.models.employee import Employee
-from domain.ports.employees.employee_store import EmployeeSyncCounts
+from domain.ports.employees.store import EmployeeSyncCounts
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.shared.postgres.graph_provenance import (
     GraphProvenanceRecord,
     add_records,
 )
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import execute, rows
 
 
@@ -28,9 +28,11 @@ async def test_employee_publication_keeps_event_loop_responsive(
     publication_yielded = asyncio.Event()
     asyncio.get_running_loop().call_soon(publication_yielded.set)
 
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
-        profiles = EmployeeProfilePublicationTypeDb(base, postgres_pool, directory)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, postgres_pool)
+        profiles = EmployeeProfilePublicationTypeDb(
+            typedb_client, postgres_pool, directory
+        )
         provenance: list[GraphProvenanceRecord] = []
         counts = await profiles.publish_employees([employee], provenance)
 
@@ -59,16 +61,18 @@ async def test_employee_publication_preserves_person_contact_cards(
         $card has mail $mail;
         select $id, $card, $mail;"""
 
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
-        profiles = EmployeeProfilePublicationTypeDb(base, postgres_pool, directory)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, postgres_pool)
+        profiles = EmployeeProfilePublicationTypeDb(
+            typedb_client, postgres_pool, directory
+        )
         provenance: list[GraphProvenanceRecord] = []
         assert await profiles.publish_employees(
             [first, second], provenance
         ) == EmployeeSyncCounts(created=2, updated=0, unchanged=0)
         async with postgres_pool.connection() as connection:
             await add_records(connection, provenance)
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             contacts = list(rows(transaction, contact_query))
             assert len(contacts) == 2
             original_cards: dict[str, str] = {}
@@ -82,7 +86,7 @@ async def test_employee_publication_preserves_person_contact_cards(
                 )
             assert len(set(original_cards.values())) == 2
 
-        with base.sync_transaction(TransactionType.WRITE) as transaction:
+        with typedb_client.sync_transaction(TransactionType.WRITE) as transaction:
             execute(
                 transaction,
                 """given $id: string, $phone: string;
@@ -99,7 +103,7 @@ async def test_employee_publication_preserves_person_contact_cards(
         assert await profiles.publish_employees(
             [updated, second]
         ) == EmployeeSyncCounts(created=0, updated=1, unchanged=1)
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             contacts = list(rows(transaction, contact_query))
             assert len(contacts) == 2
             published_mails: dict[str, str] = {}

@@ -13,7 +13,7 @@ from domain.exceptions.metadata_ingest_errors import (
     MetadataSourceUnavailable,
     MetadataStoreUnavailable,
 )
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
 )
@@ -26,12 +26,12 @@ from domain.models.documents.ingestion_operation import (
     SkippedDriveOutcome,
 )
 from domain.models.documents.metadata_selection import MetadataSelection
-from domain.ports.documents.document_source import DocumentSource
-from domain.ports.documents.document_writer import (
+from domain.ports.documents.group_drive_source import GroupDriveLocation
+from domain.ports.documents.source import DocumentSource
+from domain.ports.documents.writer import (
     DocumentInventory,
     MetadataDriveRunPublication,
 )
-from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.use_cases.document_ingestion.selection import build_discovery_request
 from domain.use_cases.group_drive_discovery import list_group_drives
 

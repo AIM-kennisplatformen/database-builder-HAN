@@ -207,9 +207,9 @@ shared_concept/file_responsibility.py
 This is mandatory when those conditions hold. The shared directory supplies context, so the child filenames need not repeat it. For example:
 
 ```text
-msgraph/document_metadata/source.py
-msgraph/document_metadata/scan.py
-msgraph/document_metadata/models.py
+infrastructure/documents/metadata_source/msgraph.py
+infrastructure/documents/metadata_source/scan.py
+infrastructure/documents/metadata_source/models.py
 ```
 
 The prefix alone does not establish cohesion. Group files that belong to the same feature; do not combine separate lifecycles solely to satisfy a naming pattern.
@@ -222,7 +222,7 @@ Organize names from broad architecture toward specific work:
 Layer → Domain or integration → Feature → Responsibility
 ```
 
-Examples include `infrastructure/documents/document_metadata_source/msgraph.py`, `infrastructure/documents/document_metadata_source/scan.py`, and `domain/use_cases/metadata_refresh/drive/refresh.py` or `staging.py`.
+Examples include `infrastructure/employees/store/postgres.py` and `infrastructure/ubwfris/parser/excel.py`.
 
 ### M3 — Do not repeat the parent directory name in child files
 

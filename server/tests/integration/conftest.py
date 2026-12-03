@@ -26,17 +26,17 @@ from vcr.request import Request as VcrRequest
 
 import main
 from config import config
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
     ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
-from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
-from infrastructure.documents.document_vector_store.typedb import (
+from infrastructure.documents.vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.vector_store.typedb import (
     TypeDbIngestedDocumentStore,
 )
-from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.documents.writer.postgres import DocumentWriterPostgres
+from infrastructure.shared.typedb.client import TypeDbClient
 from migrations.typedb.migrate import migrate
 
 
@@ -112,9 +112,9 @@ async def _reset_qdrant(_verify_test_database: None) -> None:
 
 @pytest.fixture
 def _reset_typedb(_verify_test_database: None) -> None:
-    with closing(TypeDbBase()) as base:
-        _ = migrate(base, "up")
-        with base.sync_transaction(TransactionType.WRITE) as transaction:
+    with closing(TypeDbClient()) as typedb_client:
+        _ = migrate(typedb_client, "up")
+        with typedb_client.sync_transaction(TransactionType.WRITE) as transaction:
             _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 "match $instance isa! $type; not { $instance isa typedb_migration; }; "
                 + "not { $instance isa typedb_migration_revision; }; delete $instance;"

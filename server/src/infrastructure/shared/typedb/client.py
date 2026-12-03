@@ -18,7 +18,7 @@ from typedb.driver import (
 from config import config
 
 
-class TypeDbBase:
+class TypeDbClient:
     """Own the configured TypeDB driver and database connection lifecycle."""
 
     def __init__(self) -> None:

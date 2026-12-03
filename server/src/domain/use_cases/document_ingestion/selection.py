@@ -3,7 +3,7 @@
 from pathlib import PurePosixPath
 
 from domain.exceptions.metadata_ingest_errors import InvalidMetadataSelection
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DEFAULT_INCLUDE_STATUSES,
     DocumentFileIngestSelection,
     DocumentIngestRequest,

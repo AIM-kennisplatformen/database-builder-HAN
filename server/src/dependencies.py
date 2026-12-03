@@ -8,31 +8,31 @@ from psycopg_pool import AsyncConnectionPool
 from config import config
 from domain.models.ubwfris import IbRow, RhaRow
 from domain.ports.documents.content_processor import ContentProcessor
-from domain.ports.documents.document_source import DocumentSource
-from domain.ports.documents.document_vector_store import (
+from domain.ports.documents.group_drive_source import GroupDriveSource
+from domain.ports.documents.source import DocumentSource
+from domain.ports.documents.vector_store import (
     DocumentVectorStore,
     IngestedDocumentStore,
 )
-from domain.ports.documents.document_vectorizer import DocumentVectorizer
-from domain.ports.documents.document_writer import DocumentWriter
-from domain.ports.documents.group_drive_source import GroupDriveSource
-from domain.ports.employees.employee_source import EmployeeSource
-from domain.ports.employees.employee_store import EmployeeDataDeleter, EmployeeWriter
+from domain.ports.documents.vectorizer import DocumentVectorizer
+from domain.ports.documents.writer import DocumentWriter
+from domain.ports.employees.source import EmployeeSource
+from domain.ports.employees.store import EmployeeDataDeleter, EmployeeWriter
 from domain.ports.operation_run_store import OperationRunReader
-from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
-from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
+from domain.ports.ubwfris.parser import UbwfrisParser
+from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.employee_resolution import EmployeeResolver
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
-from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
+from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.operation_run_store import OperationRunReaderPostgres
-from infrastructure.ubwfris.ubwfris_parser.ib_parser import UbwfrisIbExcelParser
-from infrastructure.ubwfris.ubwfris_parser.rha_parser import UbwfrisRhaExcelParser
-from infrastructure.ubwfris.ubwfris_store.typedb import UbwfrisWriterTypeDb
-from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
+from infrastructure.ubwfris.parser.ib_parser import UbwfrisIbExcelParser
+from infrastructure.ubwfris.parser.rha_parser import UbwfrisRhaExcelParser
+from infrastructure.ubwfris.store.typedb import UbwfrisWriterTypeDb
+from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
 
 
 class ApplicationState(Protocol):

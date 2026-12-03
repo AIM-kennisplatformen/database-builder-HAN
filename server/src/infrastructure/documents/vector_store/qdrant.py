@@ -9,8 +9,8 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 from config import config
 from domain.exceptions.document_ingest_errors import QdrantUploadFailure
 from domain.models.documents.content_preparation import EmbeddedChunk, IngestedDocument
-from domain.ports.documents.document_vector_store import DocumentVectorStore
-from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
+from domain.ports.documents.vector_store import DocumentVectorStore
+from infrastructure.documents.vector_store.qdrant_base import QdrantBase
 
 _POINTS_PER_BATCH = 64
 

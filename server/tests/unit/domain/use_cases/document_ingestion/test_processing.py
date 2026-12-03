@@ -13,7 +13,7 @@ from domain.models.documents.content_preparation import (
     PublishedDocumentGeneration,
     SourceFile,
 )
-from domain.models.documents.document_ingestion import DocumentProcessingCandidate
+from domain.models.documents.ingestion import DocumentProcessingCandidate
 from domain.use_cases.document_ingestion.processing import process_document
 
 

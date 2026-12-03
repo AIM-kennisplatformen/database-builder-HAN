@@ -13,7 +13,7 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
-import infrastructure.employees.employee_store.typedb as employee_writer_module
+import infrastructure.employees.store.typedb as employee_writer_module
 import main
 from domain.models.employee import (
     Employee,
@@ -21,12 +21,12 @@ from domain.models.employee import (
     EmploymentDetails,
 )
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.shared.postgres.graph_provenance import finalize_publication
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 
 
 @pytest.mark.anyio
@@ -277,8 +277,8 @@ async def test_employee_delete_removes_records(
     annotated_contact_id = str(uuid4())
     annotation_id = str(uuid4())
     with (
-        closing(TypeDbBase()) as base,
-        base.sync_transaction(TransactionType.WRITE) as transaction,
+        closing(TypeDbClient()) as typedb_client,
+        typedb_client.sync_transaction(TransactionType.WRITE) as transaction,
     ):
         _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "given $id: string, $mail: string, $card_id: string, $contact_id: string; insert "
@@ -424,9 +424,9 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
     assert await cursor.fetchone() == (0,)
 
     pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
-    with closing(TypeDbBase()) as base:
-        directory = EmployeeDirectoryTypeDb(base, pool)
-        profiles = EmployeeProfilePublicationTypeDb(base, pool, directory)
+    with closing(TypeDbClient()) as typedb_client:
+        directory = EmployeeDirectoryTypeDb(typedb_client, pool)
+        profiles = EmployeeProfilePublicationTypeDb(typedb_client, pool, directory)
         writer = EmployeeWriterTypeDb(pool, profiles)
         await writer.interrupt_employee_sync_runs()
         cursor = await postgres.execute(
@@ -510,11 +510,11 @@ def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
 
 
 async def published_employees() -> list[Employee]:
-    with closing(TypeDbBase()) as base:
+    with closing(TypeDbClient()) as typedb_client:
         directory = EmployeeDirectoryTypeDb(
-            base, cast(AsyncConnectionPool, main.app.state.postgres_pool)
+            typedb_client, cast(AsyncConnectionPool, main.app.state.postgres_pool)
         )
-        with base.sync_transaction(TransactionType.READ) as transaction:
+        with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;"
             ).resolve()
@@ -653,8 +653,8 @@ def graph_values(
     query: str, name: str, parameters: dict[str, object] | None = None
 ) -> set[str]:
     with (
-        closing(TypeDbBase()) as base,
-        base.sync_transaction(TransactionType.READ) as transaction,
+        closing(TypeDbClient()) as typedb_client,
+        typedb_client.sync_transaction(TransactionType.READ) as transaction,
     ):
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             query, given_rows=[parameters] if parameters is not None else None

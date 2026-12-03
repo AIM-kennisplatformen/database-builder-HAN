@@ -13,15 +13,15 @@ from typedb.driver import Transaction, TransactionType
 from vcr.cassette import Cassette
 
 import main
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
     ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
-from domain.ports.documents.document_vector_store import IngestedDocumentStore
-from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
-from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
-from infrastructure.shared.typedb.base import TypeDbBase
+from domain.ports.documents.vector_store import IngestedDocumentStore
+from infrastructure.documents.vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.writer.postgres import DocumentWriterPostgres
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import rows
 
 pytestmark = pytest.mark.usefixtures("_document_ingestion_http")
@@ -938,8 +938,8 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
     assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
     previous = await ingested_document_store.get_active_generation("drive-1", "item-1")
     assert previous is not None
-    with closing(TypeDbBase()) as base:
-        document_id = await base.transaction(
+    with closing(TypeDbClient()) as typedb_client:
+        document_id = await typedb_client.transaction(
             TransactionType.READ, read_document_identity
         )
 
@@ -952,9 +952,11 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
     assert current is not None
     assert current.generation_id != previous.generation_id
     assert current.content_version == "c-tag-2"
-    with closing(TypeDbBase()) as base:
+    with closing(TypeDbClient()) as typedb_client:
         assert (
-            await base.transaction(TransactionType.READ, read_document_identity)
+            await typedb_client.transaction(
+                TransactionType.READ, read_document_identity
+            )
             == document_id
         )
 

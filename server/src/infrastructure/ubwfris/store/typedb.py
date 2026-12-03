@@ -19,7 +19,7 @@ from domain.models.ubwfris import (
     UbwfrisFailureSummary,
     UbwfrisSuccessSummary,
 )
-from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
+from domain.ports.ubwfris.store import UbwfrisWriter
 from domain.use_cases.employee_resolution import (
     EmployeeResolver,
     normalize_employee_name,
@@ -30,13 +30,13 @@ from infrastructure.shared.postgres.graph_provenance import (
     graph_publication_connection,
 )
 from infrastructure.shared.postgres.json_serialization import record_to_json
-from infrastructure.ubwfris.ubwfris_store.postgres import (
+from infrastructure.ubwfris.store.postgres import (
     UBWFRIS_RESET_LOCKS,
     IbWriterPostgres,
     RhaWriterPostgres,
     interrupt_ubwfris_snapshots,
 )
-from infrastructure.ubwfris.ubwfris_store.workbook_graph import (
+from infrastructure.ubwfris.store.workbook_graph import (
     UbwfrisResolvedRow,
     WorkbookGraphTypeDb,
 )

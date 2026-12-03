@@ -21,7 +21,7 @@ from domain.models.documents.document import Document
 from domain.models.documents.metadata_selection import (
     MetadataSelection,
 )
-from infrastructure.documents.document_metadata_source.models import (
+from infrastructure.documents.metadata_source.models import (
     GraphDeltaPage,
     GraphDriveItem,
 )

@@ -28,7 +28,7 @@ from domain.models.documents.content_preparation import (
     PublishedDocumentGeneration,
     SourceFile,
 )
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
     DocumentProcessingState,
@@ -37,8 +37,8 @@ from domain.models.documents.document_ingestion import (
     ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
-from domain.ports.documents.document_writer import DocumentFileClaim
 from domain.ports.documents.group_drive_source import GroupDriveLocation
+from domain.ports.documents.writer import DocumentFileClaim
 from domain.use_cases.document_ingestion.ingest import ingest_documents
 
 

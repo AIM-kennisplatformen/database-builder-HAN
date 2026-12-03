@@ -20,7 +20,7 @@ from domain.models.ubwfris import (
     UbwfrisFailureSummary,
     UbwfrisSuccessSummary,
 )
-from domain.ports.ubwfris.ubwfris_store import UbwfrisWriter
+from domain.ports.ubwfris.store import UbwfrisWriter
 from infrastructure.shared.postgres.json_serialization import record_to_json
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction

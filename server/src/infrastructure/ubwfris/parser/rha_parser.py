@@ -6,7 +6,7 @@ from functools import partial
 from typing import ClassVar, cast, override
 
 from domain.models.ubwfris import RhaRow
-from infrastructure.ubwfris.ubwfris_parser.excel import (
+from infrastructure.ubwfris.parser.excel import (
     ExcelColumn,
     ExcelSchema,
     UbwfrisExcelParser,

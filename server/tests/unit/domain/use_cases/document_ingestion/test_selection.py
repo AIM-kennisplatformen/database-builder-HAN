@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
     DocumentProcessingState,

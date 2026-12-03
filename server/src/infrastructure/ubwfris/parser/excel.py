@@ -14,7 +14,7 @@ from openpyxl.workbook import Workbook
 
 from domain.exceptions.ubwfris_ingest_errors import InvalidWorkbook
 from domain.models.ubwfris import UbwfrisRow, UbwfrisWorkbook
-from domain.ports.ubwfris.ubwfris_parser import ParsedUbwfrisRow, UbwfrisParser
+from domain.ports.ubwfris.parser import ParsedUbwfrisRow, UbwfrisParser
 
 _MAX_HEADER_SCAN_ROWS = 20
 

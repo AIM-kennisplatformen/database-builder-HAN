@@ -10,7 +10,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-from domain.models.documents.document_ingestion import (
+from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
     ProcessingOutcome,
 )
@@ -18,12 +18,12 @@ from domain.models.documents.ingestion_operation import (
     DocumentDiscoverySummary,
     DocumentIngestionDomainIds,
 )
-from domain.ports.documents.document_writer import (
+from domain.ports.documents.writer import (
     DocumentFileClaim,
     DocumentInventory,
     DocumentWriter,
 )
-from infrastructure.documents.document_writer.inventory import DocumentInventoryPostgres
+from infrastructure.documents.writer.inventory import DocumentInventoryPostgres
 from infrastructure.shared.postgres.json_serialization import record_to_json
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction

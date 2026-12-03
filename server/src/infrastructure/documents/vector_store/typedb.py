@@ -11,21 +11,21 @@ from domain.models.documents.content_preparation import (
     IngestedDocument,
     PublishedDocumentGeneration,
 )
-from domain.ports.documents.document_vector_store import IngestedDocumentStore
-from infrastructure.shared.typedb.base import TypeDbBase
+from domain.ports.documents.vector_store import IngestedDocumentStore
+from infrastructure.shared.typedb.client import TypeDbClient
 
 
 class TypeDbIngestedDocumentStore(IngestedDocumentStore):
     """Create/update TypeDB document identity after a Qdrant generation is ready."""
 
-    def __init__(self, base: TypeDbBase) -> None:
-        self._base: TypeDbBase = base
+    def __init__(self, client: TypeDbClient) -> None:
+        self._client: TypeDbClient = client
 
     @override
     async def get_active_generation(
         self, drive_id: str, item_id: str
     ) -> PublishedDocumentGeneration | None:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self._get_active_generation(
                 transaction, drive_id, item_id
@@ -74,7 +74,7 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
 
     @override
     async def mark_ingested(self, document: IngestedDocument) -> None:
-        await self._base.transaction(
+        await self._client.transaction(
             TransactionType.WRITE,
             lambda transaction: self._mark_ingested(transaction, document),
         )

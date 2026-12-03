@@ -15,17 +15,17 @@ from domain.models.employee import (
     EmployeeSyncSuccessSummary,
     EmploymentDetails,
 )
-from domain.ports.employees.employee_store import (
+from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
     EmployeeWriter,
 )
-from infrastructure.employees.employee_store.postgres import (
+from infrastructure.employees.store.postgres import (
     EMPLOYEE_RESET_LOCK,
     EmployeeSyncRunStorePostgres,
     employee_transaction,
 )
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.shared.postgres.graph_provenance import (

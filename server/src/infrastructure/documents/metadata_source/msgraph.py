@@ -19,11 +19,11 @@ from domain.models.documents.document import (
     FileMetadata,
 )
 from domain.models.documents.metadata_selection import MetadataSelection
-from domain.ports.documents.document_metadata_source import (
+from domain.ports.documents.metadata_source import (
     DocumentMetadataScan,
     DocumentRefreshSource,
 )
-from infrastructure.documents.document_metadata_source.models import (
+from infrastructure.documents.metadata_source.models import (
     GraphDeletedFacet,
     GraphDeltaPage,
     GraphDriveItem,
@@ -35,7 +35,7 @@ from infrastructure.documents.document_metadata_source.models import (
     GraphIdentitySet,
     GraphParentReference,
 )
-from infrastructure.documents.document_metadata_source.scan import (
+from infrastructure.documents.metadata_source.scan import (
     ScanState,
     delta_path,
     read_delta,

@@ -15,13 +15,13 @@ from domain.models.person import Person, PersonId
 from domain.ports.employees.directory import EmployeeDirectory
 from domain.use_cases.employee_resolution import normalize_employee_name
 from infrastructure.shared.postgres.graph_provenance import load_profile_facts
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import rows as _rows
 
 
 class EmployeeDirectoryTypeDb(EmployeeDirectory):
-    def __init__(self, base: TypeDbBase, pool: AsyncConnectionPool) -> None:
-        self._base: TypeDbBase = base
+    def __init__(self, client: TypeDbClient, pool: AsyncConnectionPool) -> None:
+        self._client: TypeDbClient = client
         self._pool: AsyncConnectionPool = pool
 
     def _read_values(
@@ -78,13 +78,13 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         )
 
     async def get_person(self, person_id: PersonId) -> Person | None:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self.get_person_in_transaction(transaction, person_id),
         )
 
     async def get_person_for_microsoft_identity(self, graph_id: str) -> Person | None:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self.get_person_for_microsoft_identity_in_transaction(
                 transaction, graph_id
@@ -212,7 +212,7 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
 
     @override
     async def get_employee(self, employee_id: str) -> Employee | None:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self.get_employee_in_transaction(
                 transaction, employee_id
@@ -221,7 +221,7 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
 
     @override
     async def find_employees(self, name: str) -> list[Employee]:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self._find_employees(transaction, name),
         )

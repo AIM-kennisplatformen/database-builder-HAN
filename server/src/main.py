@@ -18,27 +18,27 @@ from api.routes.operations import router as operations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
-from infrastructure.documents.document_source import DocumentSourceMsGraph
-from infrastructure.documents.document_vector_store.qdrant import (
+from infrastructure.documents.source import DocumentSourceMsGraph
+from infrastructure.documents.vector_store.qdrant import (
     QdrantDocumentVectorStore,
 )
-from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
-from infrastructure.documents.document_vector_store.typedb import (
+from infrastructure.documents.vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.vector_store.typedb import (
     TypeDbIngestedDocumentStore,
 )
-from infrastructure.documents.document_vectorizer import NebiusDocumentVectorizer
-from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
+from infrastructure.documents.vectorizer import NebiusDocumentVectorizer
+from infrastructure.documents.writer.postgres import DocumentWriterPostgres
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_source import (
+from infrastructure.employees.source import (
     EmployeeSourceMsGraph,
 )
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
-from infrastructure.shared.typedb.base import TypeDbBase
-from infrastructure.ubwfris.ubwfris_store.typedb import interrupt_ubwfris_imports
-from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
+from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.shared.typedb.client import TypeDbClient
+from infrastructure.ubwfris.store.typedb import interrupt_ubwfris_imports
+from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
 
 
 @asynccontextmanager
@@ -99,15 +99,17 @@ async def lifespan(app: FastAPI):
             qdrant_base = QdrantBase()
             _ = cleanup.push_async_callback(qdrant_base.aclose)
             app.state.document_vector_store = QdrantDocumentVectorStore(qdrant_base)
-            typedb_base = TypeDbBase()
-            _ = cleanup.callback(typedb_base.close)
-            app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
-            employee_directory = EmployeeDirectoryTypeDb(typedb_base, pool)
+            typedb_client = TypeDbClient()
+            _ = cleanup.callback(typedb_client.close)
+            app.state.ingested_document_store = TypeDbIngestedDocumentStore(
+                typedb_client
+            )
+            employee_directory = EmployeeDirectoryTypeDb(typedb_client, pool)
             employee_profiles = EmployeeProfilePublicationTypeDb(
-                typedb_base, pool, employee_directory
+                typedb_client, pool, employee_directory
             )
             workbook_graph = WorkbookGraphTypeDb(
-                typedb_base, employee_directory, employee_profiles
+                typedb_client, employee_directory, employee_profiles
             )
             employee_writer = EmployeeWriterTypeDb(pool, employee_profiles)
             app.state.employee_directory = employee_directory

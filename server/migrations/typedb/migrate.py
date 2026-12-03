@@ -8,7 +8,7 @@ from typing import Literal, cast
 from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import Transaction, TransactionType
 
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parent / "versions"
 _LEDGER_SCHEMA = """define
@@ -60,7 +60,7 @@ def _validate_revisions(migrations: list[Path], applied: list[str]) -> None:
 
 
 def migrate(
-    base: TypeDbBase,
+    client: TypeDbClient,
     direction: Literal["up", "down"],
     *,
     migrations_dir: Path = _MIGRATIONS_DIR,
@@ -76,7 +76,7 @@ def migrate(
         ),
         key=lambda path: int(path.stem),
     )
-    with base.sync_transaction(TransactionType.SCHEMA) as transaction:
+    with client.sync_transaction(TransactionType.SCHEMA) as transaction:
         _ = transaction.query(_LEDGER_SCHEMA).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         applied = _read_applied_revisions(transaction)
         _validate_revisions(migrations, applied)
@@ -106,11 +106,11 @@ def main() -> None:
     _ = parser.add_argument("direction", choices=("up", "down"))
     args = parser.parse_args()
     direction = cast(Literal["up", "down"], args.direction)
-    base = TypeDbBase()
+    client = TypeDbClient()
     try:
-        revisions = migrate(base, direction)
+        revisions = migrate(client, direction)
     finally:
-        base.close()
+        client.close()
     if revisions:
         action = "Applied" if direction == "up" else "Reverted"
         print(f"{action} TypeDB migration revisions {', '.join(revisions)}")

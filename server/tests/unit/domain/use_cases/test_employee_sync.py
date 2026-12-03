@@ -13,11 +13,11 @@ from domain.exceptions.employee_sync_errors import (
     NoEmployeesFound,
 )
 from domain.models.employee import Employee, EmployeeSyncFailureSummary
-from domain.ports.employees.employee_source import (
+from domain.ports.employees.source import (
     EmployeeSource,
     EmployeeStreamItem,
 )
-from domain.ports.employees.employee_store import (
+from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
     EmployeeWriter,

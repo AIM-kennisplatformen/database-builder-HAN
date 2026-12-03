@@ -16,8 +16,8 @@ from domain.models.employee import (
     EmployeeSelfReportedDetails,
     EmploymentDetails,
 )
-from domain.ports.employees.employee_source import EmployeeStreamItem
-from infrastructure.employees.employee_source import EmployeeSourceMsGraph
+from domain.ports.employees.source import EmployeeStreamItem
+from infrastructure.employees.source import EmployeeSourceMsGraph
 from infrastructure.shared.msgraph import RepeatedGraphNextLinkError
 
 GROUP_ID = "group-example"

@@ -5,19 +5,19 @@ from uuid import UUID
 import pytest
 
 from domain.ports.documents.content_processor import ContentProcessor
-from domain.ports.documents.document_metadata_source import DocumentMetadataScan
-from domain.ports.documents.document_source import DocumentSource
-from domain.ports.documents.document_vector_store import (
+from domain.ports.documents.group_drive_source import UserGroup
+from domain.ports.documents.metadata_source import DocumentMetadataScan
+from domain.ports.documents.source import DocumentSource
+from domain.ports.documents.vector_store import (
     DocumentVectorStore,
     IngestedDocumentStore,
 )
-from domain.ports.documents.document_vectorizer import DocumentVectorizer
-from domain.ports.documents.document_writer import (
+from domain.ports.documents.vectorizer import DocumentVectorizer
+from domain.ports.documents.writer import (
     DocumentInventory,
     DocumentWriter,
     MetadataDriveIngestRun,
 )
-from domain.ports.documents.group_drive_source import UserGroup
 
 
 async def _groups(_user_id: str) -> AsyncGenerator[UserGroup]:

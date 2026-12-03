@@ -14,14 +14,14 @@ from typedb.driver import (
 )
 
 from config import config
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from migrations.typedb.migrate import migrate
 
 
 @pytest.fixture
 def migration_database(
     monkeypatch: pytest.MonkeyPatch, _verify_test_database: None
-) -> Iterator[TypeDbBase]:
+) -> Iterator[TypeDbClient]:
     settings = config.typedb
     database_name = f"han_migrations_{uuid4().hex}_test"
     monkeypatch.setattr(settings, "database", database_name)
@@ -36,8 +36,8 @@ def migration_database(
         DriverOptions(tls),
     )
     try:
-        with closing(TypeDbBase()) as base:
-            yield base
+        with closing(TypeDbClient()) as typedb_client:
+            yield typedb_client
     finally:
         if driver.databases.contains(database_name):
             driver.databases.get(database_name).delete()  # pyright: ignore[reportUnknownMemberType]
@@ -66,8 +66,8 @@ def migrations_dir(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def revisions(base: TypeDbBase) -> set[str]:
-    with base.sync_transaction(TransactionType.READ) as transaction:
+def revisions(typedb_client: TypeDbClient) -> set[str]:
+    with typedb_client.sync_transaction(TransactionType.READ) as transaction:
         answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             "match $migration isa typedb_migration, has typedb_migration_revision $revision; "
             + 'fetch { "revision": $revision };'
@@ -77,7 +77,7 @@ def revisions(base: TypeDbBase) -> set[str]:
 
 
 def test_up_orders_migrations_and_applies_only_pending_files(
-    migration_database: TypeDbBase, migrations_dir: Path
+    migration_database: TypeDbClient, migrations_dir: Path
 ) -> None:
     assert migrate(migration_database, "up", migrations_dir=migrations_dir) == [
         "001",
@@ -106,7 +106,7 @@ def test_up_orders_migrations_and_applies_only_pending_files(
 
 
 def test_down_reverts_one_revision_and_up_can_reapply_it(
-    migration_database: TypeDbBase, migrations_dir: Path
+    migration_database: TypeDbClient, migrations_dir: Path
 ) -> None:
     assert migrate(migration_database, "up", migrations_dir=migrations_dir) == [
         "001",
@@ -123,7 +123,7 @@ def test_down_reverts_one_revision_and_up_can_reapply_it(
 
 
 def test_failed_up_rolls_back_schema_and_pending_revisions(
-    migration_database: TypeDbBase, migrations_dir: Path
+    migration_database: TypeDbClient, migrations_dir: Path
 ) -> None:
     (migrations_dir / "002.tql").rename(migrations_dir / "002.pending")
     assert migrate(migration_database, "up", migrations_dir=migrations_dir) == ["001"]
@@ -141,7 +141,7 @@ def test_failed_up_rolls_back_schema_and_pending_revisions(
 
 
 def test_down_with_stored_data_preserves_data_and_revision(
-    migration_database: TypeDbBase, migrations_dir: Path
+    migration_database: TypeDbClient, migrations_dir: Path
 ) -> None:
     assert migrate(migration_database, "up", migrations_dir=migrations_dir) == [
         "001",
@@ -167,7 +167,7 @@ def test_down_with_stored_data_preserves_data_and_revision(
     assert documents == [{"score": 7}]
 
 
-def test_bundled_migrations_round_trip(migration_database: TypeDbBase) -> None:
+def test_bundled_migrations_round_trip(migration_database: TypeDbClient) -> None:
     directory = (
         Path(__file__).resolve().parents[2] / "migrations" / "typedb" / "versions"
     )

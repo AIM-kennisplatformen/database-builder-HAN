@@ -16,14 +16,14 @@ from domain.models.documents.content_preparation import (
     PreparedChunk,
     PublishedDocumentGeneration,
 )
-from domain.models.documents.document_ingestion import DocumentProcessingCandidate
+from domain.models.documents.ingestion import DocumentProcessingCandidate
 from domain.ports.documents.content_processor import ContentProcessor
-from domain.ports.documents.document_content_source import DocumentContentSource
-from domain.ports.documents.document_vector_store import (
+from domain.ports.documents.content_source import DocumentContentSource
+from domain.ports.documents.vector_store import (
     DocumentVectorStore,
     IngestedDocumentStore,
 )
-from domain.ports.documents.document_vectorizer import DocumentVectorizer
+from domain.ports.documents.vectorizer import DocumentVectorizer
 
 _MAX_EMBEDDING_BATCH_CHUNKS = 64
 _MAX_EMBEDDING_BATCH_TOKENS = 50_000

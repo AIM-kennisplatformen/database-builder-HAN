@@ -36,8 +36,8 @@ from domain.models.ubwfris import (
     UbwfrisRow,
     UbwfrisWorkbook,
 )
-from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
-from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
+from domain.ports.ubwfris.parser import UbwfrisParser
+from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.ubwfris_ingest import ingest_ubwfris_workbook
 
 router = APIRouter()

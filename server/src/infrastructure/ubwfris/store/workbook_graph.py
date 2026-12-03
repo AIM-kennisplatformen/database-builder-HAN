@@ -12,15 +12,15 @@ from domain.models.person import Person, PersonId
 from domain.models.ubwfris import IbRow, RhaRow
 from domain.use_cases.employee_resolution import normalize_employee_name
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
-from infrastructure.employees.employee_store.profile_publication import (
+from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.shared.postgres.graph_provenance import GraphProvenanceRecord
-from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.shared.typedb.query import execute as _execute
 from infrastructure.shared.typedb.query import rows as _rows
-from infrastructure.ubwfris.ubwfris_store.workbook_projection import WorkbookProjection
+from infrastructure.ubwfris.store.workbook_projection import WorkbookProjection
 
 
 @dataclass(frozen=True)
@@ -37,11 +37,11 @@ class UbwfrisResolvedRow(ValueObject):
 class WorkbookGraphTypeDb:
     def __init__(
         self,
-        base: TypeDbBase,
+        client: TypeDbClient,
         directory: EmployeeDirectoryTypeDb,
         profiles: EmployeeProfilePublicationTypeDb,
     ) -> None:
-        self._base: TypeDbBase = base
+        self._client: TypeDbClient = client
         self._directory: EmployeeDirectoryTypeDb = directory
         self._profiles: EmployeeProfilePublicationTypeDb = profiles
 
@@ -71,7 +71,7 @@ class WorkbookGraphTypeDb:
     async def get_person_for_ubwfris_identity(
         self, employee_number: str
     ) -> Person | None:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self._get_person_for_ubwfris_identity(
                 transaction, employee_number
@@ -109,7 +109,7 @@ class WorkbookGraphTypeDb:
         return people
 
     async def find_people(self, name: str) -> list[Person]:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: self._find_people(transaction, name),
         )
@@ -258,7 +258,7 @@ class WorkbookGraphTypeDb:
         | None = None,
     ) -> tuple[dict[int, dict[str, object]], list[GraphProvenanceRecord]]:
         """Run the synchronous TypeDB transaction without blocking the API event loop."""
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.WRITE,
             lambda transaction: self._publish_workbook(
                 transaction, row_type, snapshot_id, rows, before_commit
@@ -374,7 +374,7 @@ class WorkbookGraphTypeDb:
     async def has_workbook(
         self, row_type: Literal["ib", "rha"], representative_fact_id: str
     ) -> bool:
-        return await self._base.transaction(
+        return await self._client.transaction(
             TransactionType.READ,
             lambda transaction: WorkbookProjection(
                 transaction, row_type, ""
@@ -382,7 +382,7 @@ class WorkbookGraphTypeDb:
         )
 
     async def delete_workbook_facts(self, facts: Sequence[tuple[str, str]]) -> None:
-        await self._base.transaction(
+        await self._client.transaction(
             TransactionType.WRITE,
             lambda transaction: self._delete_workbook_facts(transaction, facts),
         )
