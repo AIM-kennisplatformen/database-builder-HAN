@@ -50,8 +50,8 @@ interactions:
       string: '{"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#redacted",
         "id": "employee-2", "displayName": "Sam de Vries", "givenName": "Sam", "surname":
         "Vries de", "mail": "employee-2@example.test", "companyName": null, "department":
-        "Redacted Department", "jobTitle": null, "interests": [], "responsibilities":
-        [], "skills": []}'
+        "Redacted Department", "jobTitle": null, "interests": ["Sustainability"], "responsibilities":
+        ["Project coordination"], "skills": ["Python"]}'
     headers:
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8

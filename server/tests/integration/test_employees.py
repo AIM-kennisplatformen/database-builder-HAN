@@ -601,6 +601,28 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
             )
             == expected
         )
+    for relation, name in (
+        ("competency", "Python"),
+        ("interest", "Sustainability"),
+        ("responsibility", "Project coordination"),
+    ):
+        assert (
+            len(
+                graph_values(
+                    "given $name: string; match $first_identity isa microsoft_identity, "
+                    + 'has microsoft_identity_id "employee-1"; '
+                    + '$second_identity isa microsoft_identity, has microsoft_identity_id "employee-2"; '
+                    + "(microsoft_subject: $first_person, microsoft_identity: $first_identity) isa microsoft_association; "
+                    + "(microsoft_subject: $second_person, microsoft_identity: $second_identity) isa microsoft_association; "
+                    + f"(person: $first_person, topic: $topic) isa {relation}; "
+                    + f"(person: $second_person, topic: $topic) isa {relation}; "
+                    + "$topic isa topic, has name == $name, has graph_fact_id $id; select $id;",
+                    "id",
+                    {"name": name},
+                )
+            )
+            == 1
+        )
     assert graph_values(
         "match $person isa person, has $attribute; $attribute isa! $type; "
         + "let $name = label($type); select $name;",

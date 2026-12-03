@@ -362,7 +362,7 @@ class KnowledgeGraphTypeDb(EmployeeDirectory):
                 """given $card: string, $contact: string, $person: string, $mail: string;
                 match $owner isa person, has person_id == $person;
                 put $card_entity isa contact_card, has graph_fact_id == $card;
-                $association isa contact_association, has graph_fact_id == $contact,
+                put $association isa contact_association, has graph_fact_id == $contact,
                   links (owner: $owner, contact: $card_entity);
                 insert $card_entity has mail == $mail;""",
                 [
@@ -480,7 +480,7 @@ class KnowledgeGraphTypeDb(EmployeeDirectory):
                     f"""given $person: string, $topic: string, $name: string, $association: string;
                     match $person_entity isa person, has person_id == $person;
                     put $topic_entity isa topic, has graph_fact_id == $topic, has name == $name;
-                    $association_entity isa {kind}, has graph_fact_id == $association,
+                    put $association_entity isa {kind}, has graph_fact_id == $association,
                       links (person: $person_entity, topic: $topic_entity);""",
                     [
                         {
