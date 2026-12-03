@@ -4,8 +4,8 @@ from threading import get_ident
 import pytest
 from typedb.driver import Transaction, TransactionType
 
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.query import execute, rows
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.query import execute, rows
 
 
 @pytest.mark.anyio

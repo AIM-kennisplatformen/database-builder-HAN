@@ -9,7 +9,7 @@ from kiota_abstractions.authentication.anonymous_authentication_provider import 
 from msgraph.graph_request_adapter import GraphRequestAdapter
 from msgraph.graph_service_client import GraphServiceClient
 
-from infrastructure.msgraph.employee_source import EmployeeNameSourceMsGraph
+from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
 
 
 @asynccontextmanager

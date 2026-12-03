@@ -17,8 +17,8 @@ from domain.models.employee import (
     EmploymentDetails,
 )
 from domain.ports.employees.employee_source import EmployeeStreamItem
-from infrastructure.msgraph.base import RepeatedGraphNextLinkError
-from infrastructure.msgraph.employee_source import EmployeeSourceMsGraph
+from infrastructure.employees.employee_source import EmployeeSourceMsGraph
+from infrastructure.shared.msgraph import RepeatedGraphNextLinkError
 
 GROUP_ID = "group-example"
 MEMBER_PATH = f"/v1.0/groups/{GROUP_ID}/transitiveMembers/microsoft.graph.user"

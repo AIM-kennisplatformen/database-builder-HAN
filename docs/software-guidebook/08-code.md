@@ -24,15 +24,20 @@ api/src/
 │       ├── employees/              # Employee queries and refresh workflow
 │       └── documents/              # Document workflows when needed
 └── infrastructure/
-    ├── persistence/                # PostgreSQL, TypeDB, and Qdrant adapters
-    └── services/                   # Microsoft Graph and other source adapters
+    ├── documents/                  # Adapters for domain/ports/documents
+    ├── employees/                  # Adapters for domain/ports/employees
+    ├── operation_run_store.py      # Adapter for domain/ports/operation_run_store.py
+    ├── ubwfris/                    # Adapters for domain/ports/ubwfris
+    └── shared/                     # Shared infrastructure clients and primitives
 ```
 
 The `domain` package contains both domain rules and application use cases. Its models are dataclasses and do not depend on Pydantic, HTTP, database clients, or the Microsoft Graph SDK. Use cases may be top-level functions rather than classes. They express workflows using capabilities defined by `domain/ports/`; port names describe what the use case needs, not which technology supplies it.
 
 The `api` package owns HTTP routes and Pydantic request and response models. Routes translate between HTTP data and domain values. `sync_employees.py` awaits a complete asynchronous refresh. If progress is streamed with server-sent events (SSE), the route translates progress reported by the use case into SSE messages; the use case does not know about SSE. The request remains open until the refresh finishes. See the revised [processing decision](adr/ADR-005-processing-model.md) for how this coexists with scheduled work.
 
-`infrastructure` implements ports for storage and external services. `config.py` and `logger.py` hold application-wide setup at the source root. `main.py` is the composition root: it constructs adapters, supplies them to the use cases used by the API, and assembles the application. Scheduled execution can call the same use cases with the same port implementations without going through HTTP.
+`infrastructure` implements ports for storage and external services. Its directories mirror `domain/ports/`. A port with one implementation file has a matching module, such as `infrastructure/documents/document_vectorizer.py`. Related implementation files can share a package, such as `infrastructure/documents/document_writer/`. Adapters across different port groups share infrastructure code such as the TypeDB client under `infrastructure/shared/`.
+
+`config.py` and `logger.py` hold application-wide setup at the source root. `main.py` is the composition root: it constructs adapters, supplies them to the use cases used by the API, and assembles the application. Scheduled execution can call the same use cases with the same port implementations without going through HTTP.
 
 The dependency rules are:
 
@@ -54,7 +59,7 @@ Use the [naming conventions](08-code.naming-conventions.md) for classes, functio
 
 ## Current Microsoft Graph integration
 
-In the current [server application setup](../../server/src/main.py), Azure Identity's `InteractiveBrowserCredential` is passed to the `msgraph-sdk` `GraphServiceClient` with an empty scopes list. The [Microsoft Graph adapters](../../server/src/infrastructure/msgraph/) handle source requests and pagination.
+The server passes Azure Identity's `InteractiveBrowserCredential` to the `msgraph-sdk` `GraphServiceClient` with an empty scopes list. The document and employee adapters handle source requests and pagination. [Server setup](../../server/src/main.py) · [Document adapters](../../server/src/infrastructure/documents/) · [Employee adapters](../../server/src/infrastructure/employees/)
 
 ## Testing
 

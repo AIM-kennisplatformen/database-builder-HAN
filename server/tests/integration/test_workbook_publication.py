@@ -9,12 +9,16 @@ from psycopg_pool import AsyncConnectionPool
 from typedb.driver import TransactionType
 
 from domain.models.ubwfris import IbRow
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.knowledge_graph import (
-    KnowledgeGraphTypeDb,
-    UbwfrisResolvedRow,
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.typedb.query import rows
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.query import rows
+from infrastructure.ubwfris.ubwfris_store.workbook_graph import (
+    UbwfrisResolvedRow,
+    WorkbookGraphTypeDb,
+)
 
 
 @pytest.fixture
@@ -44,7 +48,11 @@ async def test_workbook_publication_keeps_event_loop_responsive(
     asyncio.get_running_loop().call_soon(publication_yielded.set)
 
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base, postgres_pool)
+        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+        employee_profiles = EmployeeProfilePublicationTypeDb(
+            base, postgres_pool, directory
+        )
+        graph = WorkbookGraphTypeDb(base, directory, employee_profiles)
         resolutions, profiles = await graph.publish_workbook(
             "ib", "responsive-workbook", [resolved]
         )
@@ -99,7 +107,11 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
         ),
     ]
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base, postgres_pool)
+        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+        employee_profiles = EmployeeProfilePublicationTypeDb(
+            base, postgres_pool, directory
+        )
+        graph = WorkbookGraphTypeDb(base, directory, employee_profiles)
         resolutions, profiles = await graph.publish_workbook(
             "ib",
             "multirow-workbook",

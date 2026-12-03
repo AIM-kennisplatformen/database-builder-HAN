@@ -14,7 +14,7 @@ from typedb.driver import (
 )
 
 from config import config
-from infrastructure.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.base import TypeDbBase
 from migrations.typedb.migrate import migrate
 
 

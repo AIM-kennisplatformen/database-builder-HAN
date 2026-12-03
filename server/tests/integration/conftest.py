@@ -31,10 +31,12 @@ from domain.models.documents.document_ingestion import (
     ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
-from infrastructure.postgres.document_writer import DocumentWriterPostgres
-from infrastructure.qdrant.base import QdrantBase
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.ingested_document_store import TypeDbIngestedDocumentStore
+from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.document_vector_store.typedb import (
+    TypeDbIngestedDocumentStore,
+)
+from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
+from infrastructure.shared.typedb.base import TypeDbBase
 from migrations.typedb.migrate import migrate
 
 

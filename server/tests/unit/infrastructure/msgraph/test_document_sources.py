@@ -12,7 +12,7 @@ from vcr.cassette import Cassette
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.metadata_selection import MetadataSelection
 from domain.ports.documents.group_drive_source import GroupDriveLocation, UserGroup
-from infrastructure.msgraph.document_source import DocumentSourceMsGraph
+from infrastructure.documents.document_source import DocumentSourceMsGraph
 
 
 @pytest.fixture

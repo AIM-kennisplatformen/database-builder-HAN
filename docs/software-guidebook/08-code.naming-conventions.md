@@ -222,7 +222,7 @@ Organize names from broad architecture toward specific work:
 Layer → Domain or integration → Feature → Responsibility
 ```
 
-Examples include `infrastructure/msgraph/document_metadata/source.py`, `infrastructure/msgraph/document_metadata/scan.py`, and `domain/use_cases/metadata_refresh/drive/refresh.py` or `staging.py`.
+Examples include `infrastructure/documents/document_metadata_source/msgraph.py`, `infrastructure/documents/document_metadata_source/scan.py`, and `domain/use_cases/metadata_refresh/drive/refresh.py` or `staging.py`.
 
 ### M3 — Do not repeat the parent directory name in child files
 

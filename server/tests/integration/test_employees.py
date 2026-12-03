@@ -13,17 +13,20 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
-import infrastructure.typedb.employee_writer as employee_writer_module
+import infrastructure.employees.employee_store.typedb as employee_writer_module
 import main
 from domain.models.employee import (
     Employee,
     EmployeeSelfReportedDetails,
     EmploymentDetails,
 )
-from infrastructure.postgres.graph_provenance import finalize_publication
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
-from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
+from infrastructure.shared.postgres.graph_provenance import finalize_publication
+from infrastructure.shared.typedb.base import TypeDbBase
 
 
 @pytest.mark.anyio
@@ -422,7 +425,9 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
 
     pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
     with closing(TypeDbBase()) as base:
-        writer = EmployeeWriterTypeDb(pool, KnowledgeGraphTypeDb(base, pool))
+        directory = EmployeeDirectoryTypeDb(base, pool)
+        profiles = EmployeeProfilePublicationTypeDb(base, pool, directory)
+        writer = EmployeeWriterTypeDb(pool, profiles)
         await writer.interrupt_employee_sync_runs()
         cursor = await postgres.execute(
             """SELECT source_id, row_number, fact_type, fact_id FROM graph_provenance
@@ -506,7 +511,7 @@ def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
 
 async def published_employees() -> list[Employee]:
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(
+        directory = EmployeeDirectoryTypeDb(
             base, cast(AsyncConnectionPool, main.app.state.postgres_pool)
         )
         with base.sync_transaction(TransactionType.READ) as transaction:
@@ -521,7 +526,7 @@ async def published_employees() -> list[Employee]:
                 identifiers.append(concept.as_attribute().get_string())
         employees: list[Employee] = []
         for employee_id in sorted(identifiers):
-            employee = await graph.get_employee(employee_id)
+            employee = await directory.get_employee(employee_id)
             assert employee is not None
             employees.append(employee)
         return employees

@@ -1,4 +1,4 @@
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol, overload
 
 from fastapi import Depends, HTTPException
 from fastapi.requests import Request
@@ -22,13 +22,17 @@ from domain.ports.operation_run_store import OperationRunReader
 from domain.ports.ubwfris.ubwfris_parser import UbwfrisParser
 from domain.ports.ubwfris.ubwfris_store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.employee_resolution import EmployeeResolver
-from infrastructure.excel.ubwfris.ib_parser import UbwfrisIbExcelParser
-from infrastructure.excel.ubwfris.rha_parser import UbwfrisRhaExcelParser
-from infrastructure.msgraph.employee_source import EmployeeNameSourceMsGraph
-from infrastructure.postgres.operation_run_store import OperationRunReaderPostgres
-from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
-from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
-from infrastructure.typedb.ubwfris_writer import UbwfrisWriterTypeDb
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
+from infrastructure.operation_run_store import OperationRunReaderPostgres
+from infrastructure.ubwfris.ubwfris_parser.ib_parser import UbwfrisIbExcelParser
+from infrastructure.ubwfris.ubwfris_parser.rha_parser import UbwfrisRhaExcelParser
+from infrastructure.ubwfris.ubwfris_store.typedb import UbwfrisWriterTypeDb
+from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
 
 
 class ApplicationState(Protocol):
@@ -41,7 +45,9 @@ class ApplicationState(Protocol):
     document_vector_store: DocumentVectorStore
     ingested_document_store: IngestedDocumentStore
     document_ingestion_store: DocumentWriter
-    knowledge_graph: KnowledgeGraphTypeDb
+    employee_directory: EmployeeDirectoryTypeDb
+    employee_profiles: EmployeeProfilePublicationTypeDb
+    workbook_graph: WorkbookGraphTypeDb
 
 
 def _state(request: Request) -> ApplicationState:
@@ -66,14 +72,14 @@ def get_employee_store(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> EmployeeWriter:
-    return EmployeeWriterTypeDb(pool, _state(request).knowledge_graph)
+    return EmployeeWriterTypeDb(pool, _state(request).employee_profiles)
 
 
 def get_employee_data_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> EmployeeDataDeleter:
-    return EmployeeWriterTypeDb(pool, _state(request).knowledge_graph)
+    return EmployeeWriterTypeDb(pool, _state(request).employee_profiles)
 
 
 def get_ubwfris_ib_parser() -> UbwfrisParser[IbRow]:
@@ -84,64 +90,68 @@ def get_ubwfris_rha_parser() -> UbwfrisParser[RhaRow]:
     return UbwfrisRhaExcelParser()
 
 
+@overload
+def _create_ubwfris_writer(
+    pool: AsyncConnectionPool,
+    request: Request,
+    row_type: Literal["ib"],
+) -> UbwfrisWriterTypeDb[IbRow]: ...
+
+
+@overload
+def _create_ubwfris_writer(
+    pool: AsyncConnectionPool,
+    request: Request,
+    row_type: Literal["rha"],
+) -> UbwfrisWriterTypeDb[RhaRow]: ...
+
+
+def _create_ubwfris_writer(
+    pool: AsyncConnectionPool,
+    request: Request,
+    row_type: Literal["ib", "rha"],
+) -> UbwfrisWriterTypeDb[IbRow] | UbwfrisWriterTypeDb[RhaRow]:
+    state = _state(request)
+    writer_type = (
+        UbwfrisWriterTypeDb[IbRow] if row_type == "ib" else UbwfrisWriterTypeDb[RhaRow]
+    )
+    return writer_type(
+        pool,
+        state.workbook_graph,
+        EmployeeResolver(
+            state.employee_directory, EmployeeNameSourceMsGraph(state.graph_client)
+        ),
+        row_type,
+        EmployeeWriterTypeDb(pool, state.employee_profiles).recover_publications,
+    )
+
+
 def get_ubwfris_ib_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> UbwfrisWriter[IbRow]:
-    state = _state(request)
-    return UbwfrisWriterTypeDb(
-        pool,
-        state.knowledge_graph,
-        EmployeeResolver(
-            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
-        ),
-        "ib",
-    )
+    return _create_ubwfris_writer(pool, request, "ib")
 
 
 def get_ubwfris_rha_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> UbwfrisWriter[RhaRow]:
-    state = _state(request)
-    return UbwfrisWriterTypeDb(
-        pool,
-        state.knowledge_graph,
-        EmployeeResolver(
-            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
-        ),
-        "rha",
-    )
+    return _create_ubwfris_writer(pool, request, "rha")
 
 
 def get_ubwfris_ib_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    state = _state(request)
-    return UbwfrisWriterTypeDb[IbRow](
-        pool,
-        state.knowledge_graph,
-        EmployeeResolver(
-            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
-        ),
-        "ib",
-    )
+    return _create_ubwfris_writer(pool, request, "ib")
 
 
 def get_ubwfris_rha_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
     request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    state = _state(request)
-    return UbwfrisWriterTypeDb[RhaRow](
-        pool,
-        state.knowledge_graph,
-        EmployeeResolver(
-            state.knowledge_graph, EmployeeNameSourceMsGraph(state.graph_client)
-        ),
-        "rha",
-    )
+    return _create_ubwfris_writer(pool, request, "rha")
 
 
 def get_document_source(request: Request) -> DocumentSource:

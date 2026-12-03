@@ -14,11 +14,16 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
-import infrastructure.typedb.ubwfris_writer as workbook_writer_module
+import infrastructure.ubwfris.ubwfris_store.typedb as workbook_writer_module
 import main
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.graph_ids import stable_graph_id
-from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.graph_ids import stable_graph_id
+from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
 
 
 @pytest.mark.anyio
@@ -607,6 +612,25 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         management_id,
     }
 
+    ib_deleted = await api_client.delete("/api/v1/ubwfris/snapshots/ib")
+    assert ib_deleted.status_code == 200
+    assert ib_deleted.json() == {"deleted": True}
+    assert (
+        graph_values(
+            "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;",
+            "id",
+        )
+        == set()
+    )
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM workbook_fact_support WHERE source_type = 'ubwfris.ib'"
+    )
+    assert await cursor.fetchone() == (0,)
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM ubwfris_snapshots WHERE row_type = 'ib'"
+    )
+    assert await cursor.fetchone() == (0,)
+
 
 @pytest.mark.anyio
 @pytest.mark.vcr("employee_source_name_matching.yaml", allow_playback_repeats=True)
@@ -731,8 +755,13 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
 
     pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base, pool)
-        await workbook_writer_module.interrupt_ubwfris_imports(pool, graph)
+        directory = EmployeeDirectoryTypeDb(base, pool)
+        profiles = EmployeeProfilePublicationTypeDb(base, pool, directory)
+        graph = WorkbookGraphTypeDb(base, directory, profiles)
+        employee_writer = EmployeeWriterTypeDb(pool, profiles)
+        await workbook_writer_module.interrupt_ubwfris_imports(
+            pool, graph, employee_writer.recover_publications
+        )
         cursor = await postgres.execute(
             """SELECT row_number, fact_type, fact_id FROM workbook_fact_support
                WHERE source_type = 'ubwfris.ib' AND source_id = %s
@@ -743,7 +772,9 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
         assert len(evidence) == 5
         assert all(row[0] == 2 for row in evidence)
         assert len(evidence) == len(set(evidence))
-        await workbook_writer_module.interrupt_ubwfris_imports(pool, graph)
+        await workbook_writer_module.interrupt_ubwfris_imports(
+            pool, graph, employee_writer.recover_publications
+        )
     operation = await api_client.get(f"/api/v1/operations/{operation_id}")
     assert operation.status_code == 200
     assert operation.json()["status"] == "complete"

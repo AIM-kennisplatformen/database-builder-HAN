@@ -14,8 +14,8 @@ from typedb.driver import (
 )
 
 from config import config
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.query import execute, rows
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.query import execute, rows
 
 
 @pytest.mark.anyio

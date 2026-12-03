@@ -19,8 +19,8 @@ from domain.models.documents.content_preparation import (
     SourceFile,
     TableSection,
 )
-from infrastructure.docling.normalization import normalize_source
-from infrastructure.docling.processor import DoclingContentProcessor
+from infrastructure.documents.content_processor.docling import DoclingContentProcessor
+from infrastructure.documents.content_processor.normalization import normalize_source
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def mock_pretrained_tokenizer(
     tokenizer: NonCallableMagicMock,
 ) -> None:
     monkeypatch.setattr(
-        "infrastructure.docling.chunker._pretrained_tokenizer",
+        "infrastructure.documents.content_processor.chunker._pretrained_tokenizer",
         lambda: tokenizer,
     )
 
@@ -67,7 +67,7 @@ def processor_factory(
             errors=(),
         )
         monkeypatch.setattr(
-            "infrastructure.docling.processor._build_document_converter",
+            "infrastructure.documents.content_processor.docling._build_document_converter",
             lambda: converter,
         )
         return DoclingContentProcessor(), converter
@@ -165,7 +165,10 @@ async def test_processor_normalizes_source_on_worker_thread(
         return (ProseSection(filename=source.filename, markdown="Synthetic text."),)
 
     normalizer = create_autospec(normalize_source, side_effect=normalize, spec_set=True)
-    monkeypatch.setattr("infrastructure.docling.processor.normalize_source", normalizer)
+    monkeypatch.setattr(
+        "infrastructure.documents.content_processor.docling.normalize_source",
+        normalizer,
+    )
 
     processed = await processor.process(source, 32)
 

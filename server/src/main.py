@@ -17,22 +17,28 @@ from api.routes.employees.router import router as employees_router
 from api.routes.operations import router as operations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
-from infrastructure.docling.processor import DoclingContentProcessor
-from infrastructure.embeddings.nebius import NebiusDocumentVectorizer
-from infrastructure.msgraph.document_source import DocumentSourceMsGraph
-from infrastructure.msgraph.employee_source import (
-    EmployeeSourceMsGraph,
+from infrastructure.documents.content_processor.docling import DoclingContentProcessor
+from infrastructure.documents.document_source import DocumentSourceMsGraph
+from infrastructure.documents.document_vector_store.qdrant import (
+    QdrantDocumentVectorStore,
 )
-from infrastructure.postgres.document_writer import DocumentWriterPostgres
-from infrastructure.qdrant.base import QdrantBase
-from infrastructure.qdrant.document_vector_store import QdrantDocumentVectorStore
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.employee_writer import EmployeeWriterTypeDb
-from infrastructure.typedb.ingested_document_store import (
+from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.document_vector_store.typedb import (
     TypeDbIngestedDocumentStore,
 )
-from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
-from infrastructure.typedb.ubwfris_writer import interrupt_ubwfris_imports
+from infrastructure.documents.document_vectorizer import NebiusDocumentVectorizer
+from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_source import (
+    EmployeeSourceMsGraph,
+)
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.employees.employee_store.typedb import EmployeeWriterTypeDb
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.ubwfris.ubwfris_store.typedb import interrupt_ubwfris_imports
+from infrastructure.ubwfris.ubwfris_store.workbook_graph import WorkbookGraphTypeDb
 
 
 @asynccontextmanager
@@ -96,17 +102,26 @@ async def lifespan(app: FastAPI):
             typedb_base = TypeDbBase()
             _ = cleanup.callback(typedb_base.close)
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(typedb_base)
-            knowledge_graph = KnowledgeGraphTypeDb(typedb_base, pool)
-            app.state.knowledge_graph = knowledge_graph
+            employee_directory = EmployeeDirectoryTypeDb(typedb_base, pool)
+            employee_profiles = EmployeeProfilePublicationTypeDb(
+                typedb_base, pool, employee_directory
+            )
+            workbook_graph = WorkbookGraphTypeDb(
+                typedb_base, employee_directory, employee_profiles
+            )
+            employee_writer = EmployeeWriterTypeDb(pool, employee_profiles)
+            app.state.employee_directory = employee_directory
+            app.state.employee_profiles = employee_profiles
+            app.state.workbook_graph = workbook_graph
             app.state.graph_client = client
             document_writer = DocumentWriterPostgres(pool)
             app.state.document_ingestion_store = document_writer
             app.state.postgres_pool = await cleanup.enter_async_context(pool)
             await document_writer.interrupt_ingestions()
-            await EmployeeWriterTypeDb(
-                pool, knowledge_graph
-            ).interrupt_employee_sync_runs()
-            await interrupt_ubwfris_imports(pool, knowledge_graph)
+            await employee_writer.interrupt_employee_sync_runs()
+            await interrupt_ubwfris_imports(
+                pool, workbook_graph, employee_writer.recover_publications
+            )
             yield
 
 

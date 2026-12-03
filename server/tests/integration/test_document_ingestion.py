@@ -19,10 +19,10 @@ from domain.models.documents.document_ingestion import (
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
 from domain.ports.documents.document_vector_store import IngestedDocumentStore
-from infrastructure.postgres.document_writer import DocumentWriterPostgres
-from infrastructure.qdrant.base import QdrantBase
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.query import rows
+from infrastructure.documents.document_vector_store.qdrant_base import QdrantBase
+from infrastructure.documents.document_writer.postgres import DocumentWriterPostgres
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.query import rows
 
 pytestmark = pytest.mark.usefixtures("_document_ingestion_http")
 

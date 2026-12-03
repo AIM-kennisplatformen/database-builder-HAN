@@ -8,7 +8,7 @@ from typing import Literal, cast
 from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import Transaction, TransactionType
 
-from infrastructure.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.base import TypeDbBase
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parent / "versions"
 _LEDGER_SCHEMA = """define

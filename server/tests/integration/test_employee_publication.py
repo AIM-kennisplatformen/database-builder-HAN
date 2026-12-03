@@ -7,10 +7,16 @@ from typedb.driver import TransactionType
 
 from domain.models.employee import Employee
 from domain.ports.employees.employee_store import EmployeeSyncCounts
-from infrastructure.postgres.graph_provenance import GraphProvenanceRecord, add_records
-from infrastructure.typedb.base import TypeDbBase
-from infrastructure.typedb.knowledge_graph import KnowledgeGraphTypeDb
-from infrastructure.typedb.query import execute, rows
+from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.employee_store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.shared.postgres.graph_provenance import (
+    GraphProvenanceRecord,
+    add_records,
+)
+from infrastructure.shared.typedb.base import TypeDbBase
+from infrastructure.shared.typedb.query import execute, rows
 
 
 @pytest.mark.anyio
@@ -23,15 +29,16 @@ async def test_employee_publication_keeps_event_loop_responsive(
     asyncio.get_running_loop().call_soon(publication_yielded.set)
 
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base, postgres_pool)
+        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+        profiles = EmployeeProfilePublicationTypeDb(base, postgres_pool, directory)
         provenance: list[GraphProvenanceRecord] = []
-        counts = await graph.publish_employees([employee], provenance)
+        counts = await profiles.publish_employees([employee], provenance)
 
         assert publication_yielded.is_set()
         assert counts == EmployeeSyncCounts(created=1, updated=0, unchanged=0)
         async with postgres_pool.connection() as connection:
             await add_records(connection, provenance)
-        published = await graph.get_employee(employee.id)
+        published = await directory.get_employee(employee.id)
         assert published is not None
         assert published.id == employee.id
         assert published.display_name == employee.display_name
@@ -53,9 +60,10 @@ async def test_employee_publication_preserves_person_contact_cards(
         select $id, $card, $mail;"""
 
     with closing(TypeDbBase()) as base:
-        graph = KnowledgeGraphTypeDb(base, postgres_pool)
+        directory = EmployeeDirectoryTypeDb(base, postgres_pool)
+        profiles = EmployeeProfilePublicationTypeDb(base, postgres_pool, directory)
         provenance: list[GraphProvenanceRecord] = []
-        assert await graph.publish_employees(
+        assert await profiles.publish_employees(
             [first, second], provenance
         ) == EmployeeSyncCounts(created=2, updated=0, unchanged=0)
         async with postgres_pool.connection() as connection:
@@ -88,9 +96,9 @@ async def test_employee_publication_preserves_person_contact_cards(
             transaction.commit()
 
         updated = Employee(id=first.id, mail="updated@example.test")
-        assert await graph.publish_employees([updated, second]) == EmployeeSyncCounts(
-            created=0, updated=1, unchanged=1
-        )
+        assert await profiles.publish_employees(
+            [updated, second]
+        ) == EmployeeSyncCounts(created=0, updated=1, unchanged=1)
         with base.sync_transaction(TransactionType.READ) as transaction:
             contacts = list(rows(transaction, contact_query))
             assert len(contacts) == 2

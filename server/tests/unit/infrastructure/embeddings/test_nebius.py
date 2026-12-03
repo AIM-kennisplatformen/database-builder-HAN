@@ -17,7 +17,7 @@ from openai.types.create_embedding_response import CreateEmbeddingResponse
 from vcr.cassette import Cassette
 
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
-from infrastructure.embeddings.nebius import NebiusDocumentVectorizer
+from infrastructure.documents.document_vectorizer import NebiusDocumentVectorizer
 
 
 def _embedding_response(*, reverse: bool = False) -> CreateEmbeddingResponse:
@@ -350,7 +350,9 @@ async def test_rate_limit_body_hint_controls_retry_delay(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sleep = AsyncMock()
-    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    monkeypatch.setattr(
+        "infrastructure.documents.document_vectorizer.anyio.sleep", sleep
+    )
     create = cast(AsyncMock, openai_client.embeddings.create)
     create.side_effect = [
         _status_error(
@@ -378,7 +380,9 @@ async def test_long_retry_after_is_honored_beyond_fallback_delay_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sleep = AsyncMock()
-    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    monkeypatch.setattr(
+        "infrastructure.documents.document_vectorizer.anyio.sleep", sleep
+    )
     create = cast(AsyncMock, openai_client.embeddings.create)
     create.side_effect = [
         _status_error(429, headers={"Retry-After": "203"}),
@@ -413,7 +417,9 @@ async def test_retry_hints_are_capped_at_600_seconds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sleep = AsyncMock()
-    monkeypatch.setattr("infrastructure.embeddings.nebius.anyio.sleep", sleep)
+    monkeypatch.setattr(
+        "infrastructure.documents.document_vectorizer.anyio.sleep", sleep
+    )
     create = cast(AsyncMock, openai_client.embeddings.create)
     create.side_effect = [
         _status_error(429, headers=headers, body=body),
