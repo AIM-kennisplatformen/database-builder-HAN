@@ -2,7 +2,7 @@
 
 ## Per-file pipeline
 
-Process only files from selected, successfully refreshed group drives. A processor selected by detected content type extracts text and useful structure from DOCX, TXT, MD, text-based PDF, and XLSX. Use the Graph extension as a hint, not as the only format check. Keep a per-file outcome so an unsupported, unreadable, or failed file does not stop other files in the run.
+Process only files from selected, successfully refreshed group drives. The processor dispatches on the file extension. TXT must be UTF-8. Docling handles DOCX, MD, text-based PDF, and XLSX. Keep a per-file outcome so an unsupported, unreadable, or failed file does not stop other files in the run.
 
 Preserve the best source location available for extracted text and each passage: page for PDF, worksheet for spreadsheets, or document-level location when finer detail is unavailable. A document-level location is acceptable when the processor cannot provide a more precise one. Files without usable text receive a chunking-stage failure; OCR and vision are deferred.
 
@@ -12,7 +12,7 @@ The delivery pipeline has three stages:
 2. Form coherent passages while preserving their source locations.
 3. Embed passages using the configured embedding service.
 
-Keep service endpoints and model choices in environment configuration, not in ingestion requests. Do not add content-derived project metadata suggestions in this scope. Project titles, descriptions, and topic tags are entered through the project annotation capability and linked to groups or files with the documented default, override, and exclusion behavior.
+Service endpoints and models are configured in the environment. The planned project annotation interface is tracked in [issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20).
 
 ## File publication and outcomes
 
@@ -28,9 +28,9 @@ If any step fails before the switch, leave the previous successful generation ac
 
 If extraction yields no readable text, record a chunking-stage failure and do not create a new Qdrant generation. If a known source content tag changes or disappears before publication, discard unpublished work and record a `source_changed` file failure without overwriting shared processing state; a later refresh can select its current version. A changed source content version or relevant processor/embedding policy makes the existing result eligible for rebuilding. Metadata-only changes do not by themselves require re-embedding.
 
-Use bounded retries for transient per-file failures. Numeric limits should be chosen during implementation from the local demonstration's observed file sizes, response times, and service behavior. This scope does not require a scheduled worker, resumable job queue, concurrency sharing, or broad cost-control system.
+File processing runs within the ingestion request. An unsupported extension or a file without usable text produces a `failed` event at the `chunking` stage.
 
-## PostgreSQL and Qdrant responsibilities
+## Storage responsibilities
 
 PostgreSQL stores `(drive_id, item_id)`, source observations, checkpoint scopes, processing selections, and durable outcomes. TypeDB identifies the live active Qdrant generation. PostgreSQL records the last successfully reconciled generation and can temporarily lag TypeDB after a publication succeeds but its outcome write fails. Qdrant stores passage text and vectors with source location, Graph drive/item identity, generation ID, and passage identity. Qdrant is not exposed directly to Studio or API callers.
 
@@ -38,7 +38,7 @@ The active-generation reference ensures search sees a complete generation. Keep 
 
 ## Access and deleted observations
 
-At query time, use the requesting user's current Graph access to constrain candidate files before returning passages. Group membership or stored metadata alone does not establish access to every file. If Graph enumeration proves incomplete, use a smaller candidate set and directly check selected files. Keep any remaining limitation explicit in the demonstration and its documentation.
+A drive checkpoint records the ingesting operator's observations. The [reader access design](search-design.md#access-first-search) requires checking the requesting user's current Graph access before returning indexed passages.
 
 A delegated deleted marker or missing item can mean the ingesting operator lost visibility, rather than that the shared file was deleted. Do not remove shared document data or vectors solely because one operator's observation is missing. A verified-deletion purge workflow is outside this delivery.
 
@@ -60,6 +60,6 @@ For a known content tag, ingestion asks Graph for the current `cTag` after embed
 
 Run one application instance with one worker. Startup recovery treats every running row as belonging to a previous process.
 
-Offline orphan cleanup requires ingestion to be stopped. Group Qdrant points by `(drive_id, item_id, generation_id)` and read the raw TypeDB `source-file-active-generation` attribute for each identity, including legacy entities without content, policy, or chunk-count attributes. Preserve the referenced generation. Preserve every generation when the TypeDB read fails or its identity/activation is ambiguous. Delete only generations confirmed unreferenced, including replaced prior generations. Do not use `get_active_generation()` for this decision: it intentionally omits incomplete legacy publication metadata. Automatic orphan deletion and immediate prior-generation removal are outside the current workflow.
+Offline orphan cleanup requires ingestion to be stopped. Group Qdrant points by `(drive_id, item_id, generation_id)` and read the raw TypeDB `source_file_active_generation` attribute for each identity, including legacy entities without content, policy, or chunk-count attributes. Preserve the referenced generation. Preserve every generation when the TypeDB read fails or its identity/activation is ambiguous. Delete only generations confirmed unreferenced, including replaced prior generations. Do not use `get_active_generation()` for this decision: it intentionally omits incomplete legacy publication metadata. Automatic orphan deletion and immediate prior-generation removal are outside the current workflow.
 
 Claims prevent concurrent local processing of the same file. They cannot make PostgreSQL, Graph, Qdrant, and TypeDB one transaction. Cancellation has explicit cleanup boundaries; a process crash can occur between any two remote writes and requires reconciliation or the offline cleanup described above.

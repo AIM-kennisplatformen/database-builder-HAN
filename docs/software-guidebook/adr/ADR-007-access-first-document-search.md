@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, subject to the Graph Search identity-mapping validation gate
+Accepted. The delegated Graph lookup and identity mapping still require tenant validation.
 
 ## Date
 
@@ -12,7 +12,7 @@ Accepted, subject to the Graph Search identity-mapping validation gate
 
 - A document may be returned only when the requesting user can access it in Microsoft Graph.
 - The business rule requires access checking before searching retained metadata or vectors.
-- Per-file Graph checks for every query would create too many requests.
+- A fresh Graph check adds latency. The project accepts this cost to use the requesting person's current access.
 - Current access is delegated; no application identity is available.
 
 ## Context
@@ -20,7 +20,7 @@ Accepted, subject to the Graph Search identity-mapping validation gate
 The API will return file metadata, and the MCP tool will return relevant passages with metadata and provenance.
 Both must use a shared access-control use case while keeping separate result implementations.
 Microsoft Search with delegated access [permission-trims file results](https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview?view=graph-rest-1.0), but it is an indexed search rather than a complete inventory of accessible files.
-The [integration design](../../data-sources/sharepoint-document-integration.md) records the local identity flow and request sequence.
+The [integration design](../sharepoint-documents/search-design.md) records the local identity flow and request sequence.
 
 ## Options Considered
 
@@ -41,15 +41,16 @@ The [integration design](../../data-sources/sharepoint-document-integration.md) 
 
 ## Decision
 
-For every user question, call Microsoft Search for `driveItem` hits using that user's delegated Graph token.
-Join hits exactly to published `(drive_id, item_id)` identities, and restrict subsequent PostgreSQL or Qdrant search to those candidates.
-Do not cache authorized file IDs across requests.
-Report candidate limits or incomplete paging as a partial result and Graph or identity failures as explicit errors.
-API search returns metadata, while MCP similarity search returns passages and provenance from active vector generations.
+Before every document retrieval request and before every MCP invocation in the Studio flow, call Microsoft Graph using the requesting person's delegated identity.
+Match the confirmed files exactly to published `(drive_id, item_id)` identities and limit local retrieval to that set for the request.
+An access-check failure or identity mismatch returns an explicit error without document data.
+If Graph verifies only a subset, report incomplete coverage and retrieve only from that subset.
+The additional latency is accepted. Any broader access requires HAN Legal to determine which people may view which documents.
 
-Before implementing the join, test in the target tenant that a Graph Search hit supplies a reliable drive and item identity.
-The documented `hitId` is an internal search identifier and must not be assumed to equal the drive item ID.
-If an exact join cannot be established, reconsider this decision before enabling document search.
+Permission-trimmed Microsoft Search remains a candidate for building the accessible set.
+Validate the exact drive and item identity mapping in the HAN tenant before using search hits for retrieval.
+If enumeration is incomplete, validate a smaller candidate set with direct delegated checks before searching the local stores.
+[Issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) tracks implementation and acceptance.
 
 For the local demonstration, the API and MCP each acquire a delegated token interactively and use Graph `/me` during authentication to bind it to the local user.
 File-retrieval middleware supplies the verified user ID, and group discovery uses `GET /users/{user-id}/memberOf`.
@@ -62,13 +63,13 @@ An app-only credential may later support ingestion only if its results still res
 
 - Search cannot return a local document without an access-first Graph candidate match.
 - API and MCP share one access decision while returning different data.
-- The design avoids a Graph request for each Qdrant hit.
+- Local retrieval starts from the files verified for the current request.
 
 **Negative:**
 
-- Accessible files absent from Graph Search may be missing from local results.
+- A lookup that covers only part of the user's accessible files yields partial results.
 - Each query depends on Graph availability, and the first version has no cross-request candidate cache.
-- The exact Graph hit-to-drive-item join needs tenant validation before implementation.
+- The Graph lookup and identity join need tenant validation.
 
 **Neutral:**
 

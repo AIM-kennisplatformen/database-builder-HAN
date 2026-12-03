@@ -1,8 +1,9 @@
 # Data sources
 
-Documentation about data sources beyond the details of the Software Guidebook
+| Source                                                          | Data available to HAN                                                                                                   | Use in HAN                                                                                          |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [UBW FRIS workbooks](ubwfris.md)                                | IB project hour figures and RHA registered hours, with project and employee context                                     | Identify projects and employee associations and distinguish budget, forecast, and registered hours. |
+| [Microsoft Graph documents](msgraph/documents/index.md)         | Metadata and file content from selected Teams and SharePoint libraries                                                  | Extract passages with links and locations that can support document search.                         |
+| [Microsoft Graph employee profiles](msgraph/employees/index.md) | Identity, work email, employment details, and self-reported topics for enabled members of the configured employee group | Identify and contact colleagues and provide work context and topic matches.                         |
 
-- [Microsoft Graph data for colleague discovery](ms-graph-api.md) records selected fields, delegated scope status, observed coverage, and source gaps.
-- [Retrieve Teams and SharePoint files with Microsoft Graph](ms-graph-files.md) gives the endpoint sequence for finding libraries, listing folders, and downloading files.
-- [SharePoint document integration design](sharepoint-document-integration.md) records the agreed metadata, vectorization, access, identity, and job decisions.
-- [Document ingestion plan](document-ingestion-plan/README.md) specifies the combined metadata-refresh and document-ingestion workflow, selectors, processing stages, storage publication, and delivery phases.
+[Publications](publications.md) is reserved for a future source.
