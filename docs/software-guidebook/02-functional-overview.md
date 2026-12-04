@@ -50,7 +50,7 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 3. Studio returns verified project links with their source references or relevant passages with a SharePoint link and the best available source location, such as a page or worksheet.
 4. If Graph verifies only some files, Studio reports the limited coverage and uses only the verified files. A failed access check or identity mismatch returns an explicit error and withholds document data.
 
-The [document ingestion API](sharepoint-documents/ingestion.md) is implemented, with local demo validation tracked in [issue #19](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/19).
+The [document ingestion API](sharepoint-documents/ingestion.md) is implemented and its acceptance checklist is complete in [issue #19](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/19).
 Project links depend on the planned [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
 The delegated Graph lookup still needs validation in the HAN tenant, and the Studio integration is tracked in [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
 

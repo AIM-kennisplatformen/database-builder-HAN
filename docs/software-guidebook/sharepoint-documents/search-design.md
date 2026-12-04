@@ -2,7 +2,7 @@
 
 Group-drive discovery, metadata inventory, and document ingestion are implemented. The design below describes query-time reader access, identity binding, and the proposed Studio integration. See [Document ingestion](ingestion.md) for the current API and publication flow.
 
-[ADR-006](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/docs/software-guidebook/adr/ADR-006-document-vector-storage.md) records the original vector storage decision. The [implemented publication flow](processing-and-storage.md#file-publication-and-outcomes) uses TypeDB to activate the generation. [ADR-007](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/docs/software-guidebook/adr/ADR-007-access-first-document-search.md) records the access-first search decision.
+The [vector storage decision](../adr/ADR-006-document-vector-storage.md) records the original store responsibilities. The [generation activation decision](../adr/ADR-008-document-generation-activation.md) records the implemented TypeDB activation. The [access-first search decision](../adr/ADR-007-access-first-document-search.md) applies to the planned reader workflow.
 
 ## Access-first search
 

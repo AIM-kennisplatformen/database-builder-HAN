@@ -1,0 +1,46 @@
+@startuml
+!include <C4/C4_Component>
+
+title Ingestion API components
+
+ContainerDb(postgres, "Ingestion store", "PostgreSQL")
+ContainerDb(typedb, "Knowledge graph", "TypeDB")
+ContainerDb(qdrant, "Passage index", "Qdrant")
+
+Container_Boundary(api, "Ingestion API") {
+  Component(http, "HTTP interface", "FastAPI routes", "Starts ingestion and returns progress or outcomes")
+
+  Component(sync, "Employee sync", "Python use case")
+  Component(workbook, "Workbook import", "Python use case")
+  Component(documents, "Document ingestion", "Python use cases")
+
+  Component(sources, "Graph source access", "Microsoft Graph SDK", "Supplies employee profiles and SharePoint files")
+  Component(state, "Ingestion state", "PostgreSQL adapters", "Retains source records, checkpoints, and outcomes")
+  Component(facts, "Graph fact publication", "TypeDB adapters", "Publishes employee and workbook facts")
+  Component(passages, "Passage publication", "Python and database adapters", "Publishes complete passage generations")
+}
+
+Rel_D(http, sync, "Starts sync")
+Rel_D(http, workbook, "Starts import")
+Rel_D(http, documents, "Starts ingestion")
+
+Rel_D(sync, sources, "Reads profiles")
+Rel_D(documents, sources, "Reads inventory and files")
+Rel_D(sync, facts, "Publishes employees")
+Rel_D(workbook, facts, "Publishes snapshot facts")
+Rel_D(documents, passages, "Publishes passages")
+Rel_D(sync, state, "Tracks sync")
+Rel_D(workbook, state, "Tracks import")
+Rel_D(documents, state, "Tracks ingestion")
+
+Rel_D(state, postgres, "Stores records and outcomes", "SQL")
+Rel_D(facts, typedb, "Writes facts", "TypeQL")
+Rel_D(passages, typedb, "Activates generations", "TypeQL")
+Rel_D(passages, qdrant, "Writes generations", "HTTP API")
+
+Lay_R(sync, workbook)
+Lay_R(workbook, documents)
+Lay_R(state, sources)
+Lay_R(sources, facts)
+Lay_R(facts, passages)
+@enduml

@@ -1,70 +1,15 @@
 # Code
 
-## Target project structure
+Start at the HTTP route to see input and response handling, then follow the use case for workflow rules.
+The interfaces in `domain/ports` name the capabilities that use cases need. Corresponding adapters are grouped by capability in `infrastructure`.
+`main.py` constructs adapters and handles startup recovery, and `dependencies.py` supplies dependencies to routes. [Application wiring](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) · [Route dependencies](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/dependencies.py)
 
-The following layout is planned for the management and ingestion application under `api/src/`. It is not yet the current file layout. The separately deployed MCP application has its own boundary ([ADR-002](adr/ADR-002-application-structure.md)).
+Keep use cases independent of FastAPI, SSE, the Graph SDK, and database clients. Routes translate HTTP input and progress events, and adapters implement the capabilities used by the domain. [Domain ports](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/ports)
 
-```text
-api/src/
-├── main.py                         # Application setup and dependency wiring
-├── config.py                       # Application configuration
-├── logger.py                       # Logging setup
-├── api/
-│   ├── app.py                      # HTTP application and route registration
-│   └── employees/
-│       ├── get_employees.py        # Route, request, and response models
-│       └── sync_employees.py       # Async route and optional SSE response
-├── domain/
-│   ├── models/                     # Pure Python dataclasses
-│   ├── exceptions/
-│   ├── ports/
-│   │   ├── persistence/            # Storage capabilities needed by use cases
-│   │   └── services/               # External-source capabilities needed by use cases
-│   └── use_cases/
-│       ├── employees/              # Employee queries and refresh workflow
-│       └── documents/              # Document workflows when needed
-└── infrastructure/
-    ├── documents/                  # Adapters for domain/ports/documents
-    ├── employees/                  # Adapters for domain/ports/employees
-    ├── operation_run_store.py      # Adapter for domain/ports/operation_run_store.py
-    ├── ubwfris/                    # Adapters for domain/ports/ubwfris
-    └── shared/                     # Shared infrastructure clients and primitives
-```
+| Workflow                           | HTTP entry point                                                                                                                            | Workflow rules                                                                                                                                                                                                                                                                                  | Integration examples                                                                                                                                                                                                                                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Employee sync                      | [Sync route](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/employees/sync.py)                | [Employee sync](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py)                                                                                                                                                            | [Employee tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_employees.py)                                                                                                                                                                |
+| Workbook import                    | [Snapshot routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/ubwfris/snapshots/ingest.py) | [Workbook ingestion](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/ubwfris_ingest.py) and [employee resolution](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_resolution.py) | [UBW FRIS tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_ubwfris.py)                                                                                                                                                                  |
+| SharePoint discovery and ingestion | [Document routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/api/routes/documents)                   | [Document ingestion use cases](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/use_cases/document_ingestion)                                                                                                                                           | [Drive discovery tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_drives.py) and [ingestion tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_ingestion.py) |
 
-The `domain` package contains both domain rules and application use cases. Its models are dataclasses and do not depend on Pydantic, HTTP, database clients, or the Microsoft Graph SDK. Use cases may be top-level functions rather than classes. They express workflows using capabilities defined by `domain/ports/`; port names describe what the use case needs, not which technology supplies it.
-
-The `api` package owns HTTP routes and Pydantic request and response models. Routes translate between HTTP data and domain values. `sync_employees.py` awaits a complete asynchronous refresh. If progress is streamed with server-sent events (SSE), the route translates progress reported by the use case into SSE messages; the use case does not know about SSE. The request remains open until the refresh finishes. See the revised [processing decision](adr/ADR-005-processing-model.md) for how this coexists with scheduled work.
-
-`infrastructure` implements ports for storage and external services.
-Its directories mirror `domain/ports/`, and module names omit the domain prefix supplied by their parent directory.
-A port with one implementation file has a matching module, such as `infrastructure/documents/vectorizer.py`.
-Related implementation files can share a package, such as `infrastructure/documents/writer/`.
-Adapters across different port groups share infrastructure code such as the TypeDB client under `infrastructure/shared/`.
-
-`config.py` and `logger.py` hold application-wide setup at the source root. `main.py` is the composition root: it constructs adapters, supplies them to the use cases used by the API, and assembles the application. Scheduled execution can call the same use cases with the same port implementations without going through HTTP.
-
-The dependency rules are:
-
-| Module                   | May depend on project modules                               |
-| ------------------------ | ----------------------------------------------------------- |
-| `api`                    | `domain`                                                    |
-| `domain`                 | None                                                        |
-| `config.py`, `logger.py` | None                                                        |
-| `infrastructure`         | `domain`, `config.py`, `logger.py`                          |
-| `main.py`                | `api`, `domain`, `infrastructure`, `config.py`, `logger.py` |
-
-PostgreSQL retains source records and refresh state, while TypeDB stores modeled graph data ([ADR-004](adr/ADR-004-data-storage.md)). The target also reserves a Qdrant adapter for document RAG. These technologies belong behind persistence ports. Microsoft Graph access belongs behind a service port. The first port and adapter contracts will be defined as those workflows are implemented.
-
-## Conventions
-
-Prefer guard clauses when they reduce nesting. Leave a blank line after each guard clause before the main flow continues.
-
-Use the [naming conventions](08-code.naming-conventions.md) for classes, functions, variables, and modules. They define the target naming style for future work and the later naming refactor.
-
-## Current Microsoft Graph integration
-
-The server passes Azure Identity's `InteractiveBrowserCredential` to the `msgraph-sdk` `GraphServiceClient` with an empty scopes list. The document and employee adapters handle source requests and pagination. [Server setup](../../server/src/main.py) · [Document adapters](../../server/src/infrastructure/documents/) · [Employee adapters](../../server/src/infrastructure/employees/)
-
-## Testing
-
-The [testing strategy](08-code.testing-strategy.md) defines the expected API, domain, and outbound adapter tests, along with the test layout and recording rules.
+Use the [naming conventions](08-code.naming-conventions.md) for names and module layout and the [testing strategy](08-code.testing-strategy.md) to choose which boundary to exercise.

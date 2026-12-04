@@ -1,0 +1,104 @@
+# Software Architecture
+
+The backend ingests source data for discovery in Studio.
+The ingestion API publishes employee and workbook facts to TypeDB and indexes SharePoint passages in Qdrant.
+The planned Discovery server gives Studio a separate read path. [System context](01-context.md#systems-and-data) · [Application structure ADR](adr/ADR-002-application-structure.md)
+
+## Container diagram
+
+The diagram shows the running ingestion API, its data stores, and the external services it calls. [Application wiring](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py)
+
+```plantuml
+{{#include diagrams/system-containers.puml}}
+```
+
+<details>
+<summary>View PlantUML source</summary>
+
+```text
+{{#include diagrams/system-containers.puml}}
+```
+
+</details>
+
+### Containers
+
+| Container       | Kind                    | Technology      | Purpose                                                                                    | Communicates with                                                                                             |
+| --------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Ingestion API   | Application process     | Python, FastAPI | Runs operator-requested syncs and imports, and reports their outcomes.                     | Operators over HTTP and SSE, Microsoft Graph and the embedding service over HTTPS, and all three data stores. |
+| Ingestion store | Database service        | PostgreSQL      | Retains imported source records, inventory checkpoints, provenance, and operation history. | Ingestion API via SQL.                                                                                        |
+| Knowledge graph | Database service        | TypeDB          | Holds published facts and records which document generation is active.                     | Ingestion API via TypeQL.                                                                                     |
+| Passage index   | Vector database service | Qdrant          | Holds passage text, locations, and vectors by file and generation.                         | Ingestion API over the Qdrant HTTP API.                                                                       |
+
+The [application entry point](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) wires the running API to its stores and external clients. The [infrastructure chapter](10-infrastructure.md) covers the local runtime and setup.
+
+## Component diagram for the Ingestion API
+
+Routes identify the operator and start one of three ingestion workflows in the API process. The diagram shows which responsibilities each workflow uses to read source data, track ingestion, and publish facts or passages. [Code map](08-code.md) · [Pipeline design issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16)
+
+```plantuml
+{{#include diagrams/ingestion-components.puml}}
+```
+
+<details>
+<summary>View PlantUML source</summary>
+
+```text
+{{#include diagrams/ingestion-components.puml}}
+```
+
+</details>
+
+### Components
+
+| Component              | Kind                              | Responsibility                                                                                                                      | Key interfaces                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP interface         | Routes and request dependencies   | Resolve the operator with Graph `GET /me`, translate requests into use-case inputs, and return progress or completed results.       | [Employee, workbook, and document entry points](08-code.md), [operation lookup](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/operations.py), and [operator identity](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/dependencies.py).                 |
+| Employee sync          | Use case                          | Stream profiles from the configured group, stage updates, then publish the completed sync.                                          | `EmployeeSource` and `EmployeeWriter`. [Sync use case](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py)                                                                                                                                                              |
+| Workbook import        | Use case and IB/RHA parsers       | Validate workbook rows, report skipped rows, and publish the usable rows as a snapshot.                                             | `UbwfrisParser` and `UbwfrisWriter`. [Import use case](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/ubwfris_ingest.py)                                                                                                                                                             |
+| Document ingestion     | Use cases                         | Refresh selected drive inventories, choose files from the refreshed snapshots, and track their processing as one durable operation. | `DocumentSource` and `DocumentWriter`. [Ingestion use cases](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/use_cases/document_ingestion)                                                                                                                                                      |
+| Graph source access    | Outbound adapters                 | Supply employee profiles, drive inventory, and file content through delegated Graph calls.                                          | [Employee source](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/source.py) · [Document source](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/documents/source.py)                                                        |
+| Ingestion state        | Persistence adapters              | Record source rows, drive checkpoints, and durable operation outcomes in PostgreSQL.                                                | [Operation lookup](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/operation_run_store.py) · [Data and provenance map](09-data.md#where-to-look)                                                                                                                                        |
+| Graph fact publication | Publication adapters              | Publish employee and workbook facts to TypeDB.                                                                                      | [Employee profile publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/profile_publication.py) · [Workbook graph publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/ubwfris/store/workbook_graph.py) |
+| Passage publication    | Use case and publication adapters | Write complete passage generations to Qdrant and activate them in TypeDB.                                                           | `DocumentVectorStore` and `IngestedDocumentStore`. [Document processing and publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/document_ingestion/processing.py)                                                                                                            |
+
+### Publication and recovery
+
+- **Employee sync.** A source failure before publication leaves the previous published facts available. PostgreSQL retains the operation outcome. [Employee workflow tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_employees.py)
+- **Workbook import.** Unparseable rows are reported. The import checks the stored employee directory first and uses Graph when the directory has no match. Ambiguous or unmatched names retain their source evidence without asserting a resolved employee identity. The snapshot and row number identify the contributing workbook record. Tests cover recovering an import when the graph commit succeeds before PostgreSQL completion. [Workbook mapping evidence](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9#issuecomment-7380589549) · [Workbook workflow tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_ubwfris.py)
+- **SharePoint ingestion.** A drive refresh failure preserves its previous checkpoint and skips file processing for that drive in the current run. File failures are recorded individually. The processing path extracts and chunks content, embeds passages, and checks known source versions before publication. Qdrant receives the complete passage generation first, TypeDB activates it, and PostgreSQL records the outcome. If the outcome write fails after activation, the new generation remains live and retry can reconcile the record. [Publication and interruption paths](sharepoint-documents/processing-and-storage.md#freshness-and-interruption-boundaries) · [Ingestion workflow tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_ingestion.py)
+
+Graph refreshes depend on the operator's current tenant visibility. Workbook imports depend on supplied demo exports and the quality of their rows and identity fields. [Graph document scope](../data-sources/msgraph/documents.md) · [Workbook evidence and limitations](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9#issuecomment-7380589549)
+
+## Planned Studio read path
+
+Studio calls scoped MCP tools. The proposed identity binding verifies who is asking, and the SharePoint access check determines which files that person can currently use.
+The access-first sequence applies before project links or passages derived from SharePoint are retrieved. The expert-discovery query and its authorization rules remain open. [MCP design issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [SharePoint search design](sharepoint-documents/search-design.md#access-first-search)
+
+### Responsibilities and interfaces
+
+| Component               | Kind                      | Responsibility                                                                                                                                    | Key interfaces                                                                                                                                                                                             |
+| ----------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery tools         | MCP handlers              | Return project links with provenance, cited passages, or colleague matches with a sourced explanation.                                            | Studio MCP client. Tool names, request and response schemas, and transport remain open.                                                                                                                    |
+| Reader identity binding | Authentication middleware | Compare the user ID in the signed local JWT with Graph `GET /me` under the server's own delegated credential.                                     | [Proposed local identity flow](sharepoint-documents/search-design.md#local-identity-and-token-handling).                                                                                                   |
+| SharePoint access check | Authorization use case    | Establish the current reader's verified set of `(drive_id, item_id)` pairs for each request.                                                      | Delegated Microsoft Graph lookup. The exact lookup and identity join require tenant validation. [ADR-007](adr/ADR-007-access-first-document-search.md)                                                     |
+| Graph retrieval         | Read adapter              | Read project annotation links, sourced expertise facts, and active document generations through queries owned by the backend.                     | TypeQL queries to TypeDB. [Project annotations](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20) · [Expert discovery journey](02-functional-overview.md#expert-discovery-journey)   |
+| Passage retrieval       | Use case and read adapter | Resolve the active generation for verified files and search its Qdrant passages. Return a SharePoint link and the best available source location. | TypeDB active-generation lookup and Qdrant queries filtered by verified file identity and generation. [Search acceptance criteria](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) |
+
+### Access, failures, and validation
+
+- Return an explicit error and withhold document data if the reader's identity or access check fails. When Graph verifies only a subset, return results for that subset and report the limited coverage. [ADR-007](adr/ADR-007-access-first-document-search.md)
+- The delegated Microsoft Search probe returned HTTP 403. Validate a working lookup and its exact file IDs in the HAN tenant, then demonstrate the Studio flow with different users and access revoked between requests. Project context depends on the planned annotation interface. [Tenant probe](sharepoint-documents/search-design.md#deferred-decisions-and-validation-gates) · [Annotation #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20) · [Search #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21)
+- For Studio tracing, the proposed policy masks raw tool output and repeated passage inputs while retaining tool and token usage and the model response. Verify that boundary with a test trace containing a known passage. [Studio data destinations](sharepoint-documents/search-design.md#studio-data-destinations)
+
+## Key architectural decisions
+
+| Choice                                                                              | Recorded rationale                                                                                                                      | ADR                                                      |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Keep the ingestion API and Discovery server in separate applications.               | Ingestion and Studio-facing tools can be deployed separately. The ingestion API and its refresh pipeline share work inside one process. | [ADR-002](adr/ADR-002-application-structure.md)          |
+| Use Python for both backend applications.                                           | The developer already knows Python, and its Microsoft Graph SDK supports the project’s interactive delegated sign-in.                   | [ADR-003](adr/ADR-003-programming-language.md)           |
+| Run employee sync within the API request and keep the use case independent of HTTP. | The operator can see progress and a final outcome in one request. A future scheduled entry point can reuse the same use case.           | [ADR-005](adr/ADR-005-processing-model.md)               |
+| Use PostgreSQL for retained sources and TypeDB for graph facts.                     | Retained records and state support reprocessing and diagnosis, while the graph serves relationship queries.                             | [ADR-004](adr/ADR-004-data-storage.md)                   |
+| Store passage vectors and text in Qdrant.                                           | The document-discovery capability needs similarity search with file-ID filtering.                                                       | [ADR-006](adr/ADR-006-document-vector-storage.md)        |
+| Check a reader's file access before SharePoint retrieval.                           | Use the reader's current access even though contacting Graph on each request adds latency.                                              | [ADR-007](adr/ADR-007-access-first-document-search.md)   |
+| Activate complete document generations in TypeDB.                                   |                                                                                                                                         | [ADR-008](adr/ADR-008-document-generation-activation.md) |

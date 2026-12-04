@@ -21,7 +21,7 @@ Accepted; revised 2026-11-08
 The planned management application contains the management API and ingestion pipeline.
 It must refresh Microsoft Graph data, load new UBW FRIS demo data, and load or update project information when those sources are selected and validated.
 Source access methods, update frequency, and acceptable data age are not yet established.
-No ingestion flow, scheduler, worker, or event interface has been implemented ([Data](../09-data.md), [External Interfaces](../07-external-interfaces.md)).
+At the time of this decision, ingestion, scheduling, and worker execution were still in design. See [Software Architecture](../06-software-architecture.md) for the current ingestion path.
 
 The [pipeline design issue](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16) still needs to define partial-data handling, retryable failures, and the TypeDB write boundary.
 This decision addresses where refresh work runs and how it starts, without specifying source-specific extraction or graph update rules.

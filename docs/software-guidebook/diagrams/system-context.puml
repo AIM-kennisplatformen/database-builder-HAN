@@ -1,25 +1,23 @@
 @startuml
 !include <C4/C4_Context>
 
-title HAN Knowledge Platform - planned system context
+title HAN knowledge platform system context
 
-Person(staff, "HAN staff", "Finds relevant colleagues and projects")
-Person(operator, "Developer or operator", "Resolves source links")
+Person(staff, "HAN staff", "Looks for colleagues, projects, and passages")
+Person(operator, "Ingestion operator", "Runs imports and checks their outcomes")
+Person(editor, "Project editor", "Describes projects and links files")
 
-System(han, "HAN Knowledge Platform", "Connects source data for colleague and project discovery")
-
+System(han, "HAN knowledge platform backend", "Ingestion API and planned discovery and annotation interfaces")
 System_Ext(studio, "Studio", "Chat application used by HAN staff")
-System_Ext(msgraph, "Microsoft Graph", "Production-access colleague data")
-System_Ext(ubwfris, "UBW FRIS", "Demo data only")
-System_Ext(enrichment, "Selected enrichment source", "Trusted API, dataset, or manual import")
-System_Ext(langfuse, "Langfuse", "Planned tracing destination")
+System_Ext(msgraph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
+System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
+System_Ext(ubwfris, "UBW FRIS", "Demo workbook exports")
 
-Rel(staff, studio, "Requests colleague or project discovery")
-Rel(studio, han, "Requests discovery context for an authenticated user")
-Rel(han, studio, "Returns colleague or project matches with reasons")
-Rel(operator, han, "Reviews and corrects unresolved source links")
-Rel(han, msgraph, "Retrieves colleague data")
-Rel(han, ubwfris, "Uses demo data where selected")
-Rel(han, enrichment, "Uses selected enrichment data")
-Rel(han, langfuse, "Sends planned traces")
+Rel(operator, han, "Runs ingestion and uploads workbooks")
+Rel(ubwfris, operator, "Supplies demo exports")
+Rel(han, msgraph, "Reads employee data, drive inventory, and file content")
+Rel(han, embeddings, "Sends extracted passages for embedding")
+Rel(staff, studio, "Asks about colleagues, projects, and passages")
+Rel(editor, han, "Annotates projects and file links (planned)")
+Rel(studio, han, "Requests discovery context via MCP (planned)")
 @enduml

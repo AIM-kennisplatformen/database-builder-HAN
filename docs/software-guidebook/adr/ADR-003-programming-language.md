@@ -12,7 +12,7 @@ Accepted
 
 - The language and libraries must support reading from and writing to TypeDB, including the TypeQL operations needed by ingestion, management, and MCP requests.
 - The MCP application must expose a protocol-compatible interface that Studio can use and must be able to handle the authenticated user identity conveyed with requests.
-- The management and ingestion application must consume the selected source interfaces, starting with the Microsoft Graph API and a UBW FRIS data dump. Other enrichment sources remain to be selected.
+- The management and ingestion application must consume the selected source interfaces, starting with the Microsoft Graph API and a UBW FRIS data dump.
 - One language must support both backend applications and the operator-requested and automated refresh work within the application boundary established by [ADR-002](ADR-002-application-structure.md).
 - The implementation must run in containers on Linux AMD64, as established by [ADR-001](ADR-001-runtime-and-deployment-target.md).
 - One developer must implement and support the back end within the fixed project window. The developer knows Python and Rust, has limited Java experience, and has no project time to learn another language ([Constraints](../04-constraints.md)).
@@ -22,7 +22,7 @@ Accepted
 
 The planned HAN back end ingests selected source data into TypeDB, provides graph context to Studio through MCP, and exposes a management API for correcting data and mappings and requesting refreshes. This repository does not yet contain implementations of these services. [ADR-002](ADR-002-application-structure.md) groups management and ingestion in one backend application and MCP in another; both remain in one repository.
 
-The language choice must cover both applications and their integrations. The pipeline starts with Microsoft Graph and a UBW FRIS data dump, while the enrichment source and the precise source fields remain open. Current Microsoft Graph access uses delegated authentication, and organizational restrictions make interactive sign-in relevant. The MCP transport, request contract, and identity verification mechanism also remain open. Support for the required TypeDB operations, MCP integration, source access, and authentication must be checked against the versions and contracts selected during implementation.
+The language choice must cover both applications and their integrations. At the time of this decision the precise source fields, MCP transport, request contract, and identity verification mechanism were open. Microsoft Graph access used delegated authentication, and organizational restrictions made interactive sign-in relevant. Support for the required TypeDB operations, MCP integration, source access, and authentication needed to be checked against the versions and contracts selected during implementation.
 
 This ADR concerns the backend implementation language. The developer-only management UI has its own frontend technology choice. Runtime packaging and application boundaries are already recorded in ADR-001 and ADR-002.
 
