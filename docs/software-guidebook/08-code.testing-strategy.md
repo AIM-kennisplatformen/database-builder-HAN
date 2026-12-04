@@ -2,7 +2,7 @@
 
 Tests should protect domain rules and application workflows through assertions about observable outcomes. Test count and coverage percentage are diagnostics, not targets. Avoid tests that restate model fields or depend on private implementation details.
 
-This strategy applies to [`server/`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server). See the [Code chapter](08-code.md) for workflow test locations.
+This strategy applies to [`server/`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server). See the [Code chapter](08-code.md#where-code-belongs) for the application boundaries these tests exercise.
 
 | Layer                 | Test approach                                                                  | Mock boundary                           |
 | --------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
