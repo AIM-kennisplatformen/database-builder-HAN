@@ -2,7 +2,7 @@
 
 Tests should protect domain rules and application workflows through assertions about observable outcomes. Test count and coverage percentage are diagnostics, not targets. Avoid tests that restate model fields or depend on private implementation details.
 
-This strategy applies to [`server/`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server). Use the [Code chapter](08-code.md) to find existing HTTP workflow tests for employee sync, workbook import, drive discovery, and document ingestion.
+This strategy applies to [`server/`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server). See the [Code chapter](08-code.md) for workflow test locations.
 
 | Layer                 | Test approach                                                                  | Mock boundary                           |
 | --------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
@@ -14,7 +14,7 @@ This strategy applies to [`server/`](https://github.com/AIM-kennisplatformen/dat
 
 Start each application workflow through its public HTTP endpoint, using the shared application lifespan, API client, and isolated migrated PostgreSQL fixtures. Create ordinary prerequisite state through public workflows too. Use direct queries or store calls to arrange exceptional states that cannot reasonably be reached through the API, and direct queries to inspect state without a public read endpoint. A test that writes the workflow result through a store and only reads it through HTTP covers the store and read endpoint, not the workflow.
 
-Keep the route, use case, persistence adapters, and PostgreSQL, Qdrant, and TypeDB instances real where they participate in the request. For external HTTP services, use the real client and adapter with cassette replay and a deny transport for unmatched requests. Do not use fakes or replace an internal adapter or domain port in integration tests. Give each source and store that needs test setup its own fixture; do not configure Qdrant or TypeDB as side effects of the Graph client fixture.
+Keep the route, use case, persistence adapters, and PostgreSQL, Qdrant, and TypeDB instances real where they participate in the request. For external HTTP services, use the real client and adapter with cassette replay and a deny transport for unmatched requests. Do not use fakes or replace an internal adapter or domain port in integration tests. Give each source and store that needs test setup its own fixture; do not configure Qdrant or TypeDB as side effects of the Microsoft Graph client fixture.
 
 Cover representative success, validation, ownership, failure, and feature-gate behavior where relevant. For SSE endpoints, inspect the event sequence, operation identifier, terminal result, and resulting persistent state. For interrupted operations, disconnect or cancel the HTTP request and verify cleanup and preservation of previously published data where applicable. Calling a route function or closing its generator alone is not an API integration test.
 
@@ -26,17 +26,15 @@ Unit test domain decisions, invariants, and consequential state transitions. For
 
 Use a local async generator for a streaming source, and `aclosing` when consuming a use case's async generator so it closes reliably. Assert emitted events, raised domain errors, and consequential port calls and arguments. Assert call order when it is part of the behavior, such as staging before publication or discarding after failure. Cover generator closure and cancellation separately, checking that cleanup completes. Test a model directly only when it enforces a domain rule.
 
-Current domain unit tests cover employee sync and document ingestion. Add domain coverage for other workflows as their rules are implemented.
-
 ## Outbound adapter tests
 
 For external HTTP APIs, use `pytest-recording` cassettes to replay requests and responses captured through the production adapter and client library. Keep the adapter and SDK real; VCR intercepts the HTTP transport. Shared VCR configuration uses replay-only mode and matches method, scheme, host, port, path, query, and body while filtering authorization and volatile credentials.
 
-Sanitized Graph cassettes are committed under [`tests/fixtures/graph`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/tests/fixtures/graph). Normal tests do not authenticate or record live calls. The integration Graph client uses a deny transport for requests without a cassette, and the root test configuration blocks network access while permitting the configured PostgreSQL host and loopback addresses.
+Sanitized Microsoft Graph cassettes are committed under [`tests/fixtures/graph`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/tests/fixtures/graph). Normal tests do not authenticate or record live calls. The integration Microsoft Graph client uses a deny transport for requests without a cassette, and the root test configuration blocks network access while permitting the configured PostgreSQL host and loopback addresses.
 
 Assert the mapped domain result or error as well as the outbound request. Unexpected calls, mismatched requests, and network fallback must fail. Inject transport failures separately because they have no API response to record.
 
-Production Graph access in [`main.py`](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) uses `InteractiveBrowserCredential` with an empty scopes list. The integration tests replace that production client with an anonymous client backed by cassette replay and the deny transport.
+Production Microsoft Graph access in [`main.py`](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) uses `InteractiveBrowserCredential` with an empty scopes list. The integration tests replace that production client with an anonymous client backed by cassette replay and the deny transport.
 
 ## Database tests
 

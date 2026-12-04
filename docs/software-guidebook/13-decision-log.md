@@ -11,7 +11,7 @@ These records capture architectural choices and their status. The [Architecture 
 | [ADR-005](adr/ADR-005-processing-model.md)               | Original processing decision. ADR-009 supersedes its scheduled-worker part and records the implemented cancellation and recovery boundaries.                                |
 | [ADR-006](adr/ADR-006-document-vector-storage.md)        | Accepted Qdrant for vectors and PostgreSQL for document inventory. ADR-008 supersedes the part about which store activates a generation and when old points are cleaned up. |
 | [ADR-007](adr/ADR-007-access-first-document-search.md)   | Accepted live delegated access checks before local search. Tenant lookup and Studio integration still require validation.                                                   |
-| [ADR-008](adr/ADR-008-document-generation-activation.md) | Implemented activation of complete Qdrant generations in TypeDB. Reasoning is open.                                                                                         |
+| [ADR-008](adr/ADR-008-document-generation-activation.md) | Implemented activation of complete Qdrant generations in TypeDB. Reasoning is open. ADR-009 records the current recovery boundaries.                                        |
 | [ADR-009](adr/ADR-009-request-driven-ingestion.md)       | Accepted operator-requested ingestion in the API process, with persisted outcomes and publication recovery. Scheduled refreshes are outside the delivery scope.             |
 
 For a choice observed in the implementation, cite the source and leave reasoning empty until someone involved in the decision can supply it. Preserve an earlier ADR and point to the record that supersedes it.
