@@ -1,33 +1,7 @@
-# Decision Log Section Template
+# Decision log
 
-**Purpose**: Capture significant architectural decisions with their context and rationale. This preserves institutional knowledge that would otherwise be lost when team members leave.
+Help future readers find the significant technology and architectural decisions, the context in which they were made, and their current status. Keep the index concise and link to the records and supporting evaluations.
 
-ADRs live in `docs/software-guidebook/adr/` and use the repository format in `docs/software-guidebook/adr/TEMPLATE.md`.
+Apply the skill's evidence rule to every rationale, alternative considered, and historical claim. A new record may describe an implemented choice and its effects with reasons explicitly unknown. Use separately cited human or project evidence for any actual deliberation.
 
-## ADR guidance
-
-Record decisions that are architecturally significant, surprising, difficult to reverse, or constrain future options. Capture rejected alternatives and the context known when the decision was made. Keep superseded ADRs discoverable and link their replacements. Use the repository's [ADR template](../../../../../docs/software-guidebook/adr/TEMPLATE.md) for the ADR itself.
-
-## Chapter guidance
-
-- Index existing ADRs by ID, title, status, date, and link. Include only decisions supported by an ADR or other cited project evidence.
-- Summarize why each decision matters to the architecture without duplicating its full text.
-- Identify superseded decisions and link their replacements when the ADRs record that relationship.
-- Treat the ADR files as the source of truth. The guidebook skill updates only the selected chapter; creating or editing an ADR is separate work.
-- If no ADR exists yet, explain that the log has no recorded decisions rather than inventing entries.
-
-## Chapter shape
-
-```markdown
-# Decision Log
-
-Architecture decisions are recorded in [ADRs](adr/). This chapter indexes the decisions relevant to the system design.
-
-## Decisions Index
-
-| ID                                | Decision         | Status   | Date       |
-| --------------------------------- | ---------------- | -------- | ---------- |
-| [ADR-001](adr/ADR-001-example.md) | Example decision | Accepted | YYYY-MM-DD |
-```
-
-Replace the example row with supported entries. Omit the table when there are no ADRs.
+Preserve earlier ADRs. When an existing decision needs to be superseded or supplemented, add a linked record and state its relationship to the earlier decision. Update the index and affected current architecture pages in the same pass. Use the repository's ADR naming and format while retaining only supported content.
