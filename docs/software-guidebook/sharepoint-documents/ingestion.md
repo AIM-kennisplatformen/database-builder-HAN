@@ -12,9 +12,7 @@ The feature requirements and demonstration acceptance criteria are tracked in [i
 
 ## Local services
 
-The root Compose configuration defines TypeDB and Qdrant alongside PostgreSQL. Run `docker compose up -d typedb qdrant` to start the document stores. Run one application instance with one worker so startup recovery can identify interrupted runs.
-
-Set the TypeDB connection and credentials for the local service. The default local RPC port is `1729` and the default Qdrant HTTP port is `6333`. Set `OPENAI__API_KEY` for the configured embedding service. The repository defaults use `Qwen/Qwen3-Embedding-8B` through the Nebius endpoint. Docling uses a separate local tokenizer for chunking.
+Use [Infrastructure](../10-infrastructure.md) to start the databases, apply migrations, and configure the API and embedding service.
 
 ## Reader access
 

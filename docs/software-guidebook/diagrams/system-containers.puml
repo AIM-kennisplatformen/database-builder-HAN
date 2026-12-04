@@ -1,0 +1,30 @@
+@startuml
+!include <C4/C4_Container>
+
+title HAN knowledge platform container diagram
+
+Person(operator, "Ingestion operator", "Runs imports and checks outcomes")
+System_Ext(graph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
+System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
+
+System_Boundary(han, "HAN knowledge platform backend") {
+  Container(api, "Ingestion API", "Python / FastAPI", "Runs employee sync, workbook import, and document ingestion")
+
+  ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, inventory, checkpoints, and operation history")
+  ContainerDb(typedb, "Knowledge graph", "TypeDB", "Published facts and active document generations")
+  ContainerDb(qdrant, "Passage index", "Qdrant", "Passage text and vectors grouped by document generation")
+}
+
+Rel_D(operator, api, "Runs imports and checks status", "HTTP / SSE")
+
+Rel_D(api, graph, "Reads employees and files", "HTTPS / delegated")
+Rel_D(api, embeddings, "Embeds passages", "HTTPS")
+Rel_D(api, postgres, "Stages data and records outcomes", "SQL")
+Rel_D(api, typedb, "Publishes facts and activates generations", "TypeQL")
+Rel_D(api, qdrant, "Writes passage generations", "HTTP API")
+
+Lay_R(postgres, qdrant)
+Lay_R(qdrant, typedb)
+Lay_D(postgres, embeddings)
+Lay_D(typedb, graph)
+@enduml

@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted for the inventory and vector storage split.
+[ADR-008](ADR-008-document-generation-activation.md) supersedes the generation activation and cleanup parts of this decision.
 
 ## Date
 

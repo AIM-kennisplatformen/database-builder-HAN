@@ -1,54 +1,19 @@
 # External Interfaces
 
-The initial local demonstration plans to consume the Microsoft Graph API and a UBW FRIS data dump, and to provide an MCP interface to Studio.
-These interfaces have not been implemented in this repository.
+## Ingestion API
 
-## APIs Provided
+Use the running FastAPI server's `/docs` for current request shapes and response schemas. The checked-in requests show how to start a sync, upload an IB or RHA workbook, or select files for ingestion. [API examples](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/examples/api/v1)
 
-### HAN MCP server
+Long-running imports report progress through server-sent events. Keep the operation ID from the stream to retrieve the durable outcome under the same Graph identity. [Document operation example](sharepoint-documents/selection-and-api.md#follow-an-operation) · [Operation lookup](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/operations.py)
 
-- **Type**: Model Context Protocol (MCP) server for graph context requested by Studio.
-- **Base URL**: Not selected; a local URL is possible when Studio and the MCP server run on the same machine.
-- **Versioning**: Not defined.
-- **Authentication**: Studio must convey the authenticated user's identity. The identity format, trust mechanism, and authorization rules remain open under [issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17).
-- **Rate limits**: Not defined.
-- **Documentation**: The planned user interaction is in the [Functional Overview](02-functional-overview.md); the MCP contract and tool definitions remain open under [issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17).
+## Inputs
 
-The MCP server will supply source-backed colleague and project context for Studio's discovery requests.
-Its request and response contracts, transport, failure responses, and service guarantees have not been specified.
+| Interface                | Where to find the contract                                                                                                                                                                                                                                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Microsoft Graph          | [Employee calls and fields](../data-sources/msgraph/employees.md) and [Teams and SharePoint calls and fields](../data-sources/msgraph/documents.md). Both use the server's interactive delegated Graph client. [Client setup](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) |
+| UBW FRIS workbook upload | [IB and RHA headers and semantics](../data-sources/ubwfris.md). Import uses uploaded exports.                                                                                                                                                                                                                            |
+| Embedding service        | The ingestion pipeline passes prepared SharePoint passages to the configured OpenAI-compatible endpoint. Check the configuration for where content is sent and which model and vector dimensions the index uses. [Settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py) |
 
-## APIs Consumed
+## Planned Studio interface
 
-| Service             | Purpose                                     | Auth method                                                            | Rate limits | Failure handling |
-| ------------------- | ------------------------------------------- | ---------------------------------------------------------------------- | ----------- | ---------------- |
-| Microsoft Graph API | Colleague identity and contact information. | Delegated OAuth for current access; pipeline credential handling open. | Throttling. | Policies open.   |
-
-### Microsoft Graph API
-
-- **Purpose**: The planned pipeline needs colleague identity and work contact data for discovery results. The [Microsoft Graph employee source reference](../data-sources/msgraph/employees.md) lists the fields used for employee sync and workbook name matching.
-- **Fallback behavior**: Not defined for unavailable Graph data. Pipeline and graph refresh behavior remain under [issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16).
-- **Timeout policy**: Not defined.
-- **Retry policy**: Not defined. A future extractor must handle HTTP `429` and honor `Retry-After`.
-- **Circuit breaker**: Not defined.
-
-The current delegated scopes are listed with the [employee profile calls](../data-sources/msgraph/employees.md#delegated-scopes) and the [Teams and SharePoint file calls](../data-sources/msgraph/documents.md#graph-endpoints-and-delegated-scopes).
-
-## Events/Messages
-
-### Published Events
-
-No published event interface has been defined for this project.
-
-### Consumed Events
-
-No consumed event interface has been defined for this project.
-
-## File Interfaces
-
-| Interface          | Format          | Location        | Frequency       | Direction |
-| ------------------ | --------------- | --------------- | --------------- | --------- |
-| UBW FRIS demo dump | Not established | Not established | Not established | Import    |
-
-UBW FRIS has an API, but this project has no access to it and plans to use a data dump instead.
-Real UBW FRIS data is unavailable; the dump supports demo project-data mapping only.
-Its usable fields, file contract, and import failure handling remain unresolved under [issue #9](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9).
+The MCP service will provide user-scoped discovery context to Studio. Use the architecture issue for the open graph tool contract and the SharePoint design for reader identity checks, file-key matching, and passage trace handling. [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [SharePoint search design](sharepoint-documents/search-design.md)
