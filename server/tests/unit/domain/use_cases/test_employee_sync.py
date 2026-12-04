@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from unittest.mock import MagicMock, call, create_autospec
+from unittest.mock import MagicMock, call
 from uuid import UUID, uuid4
 
 import anyio
 import pytest
+from unit.fixtures.employee_sync import source, writer
 
 from domain.exceptions.employee_sync_errors import (
     EmployeeSourceUnavailable,
@@ -14,13 +15,11 @@ from domain.exceptions.employee_sync_errors import (
 )
 from domain.models.employee import Employee, EmployeeSyncFailureSummary
 from domain.ports.employees.source import (
-    EmployeeSource,
     EmployeeStreamItem,
 )
 from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
-    EmployeeWriter,
 )
 from domain.use_cases.employee_sync import (
     EmployeeSyncProgress,
@@ -30,15 +29,7 @@ from domain.use_cases.employee_sync import (
     sync_employees,
 )
 
-
-@pytest.fixture
-def source() -> MagicMock:
-    return create_autospec(EmployeeSource, instance=True, spec_set=True)
-
-
-@pytest.fixture
-def writer() -> MagicMock:
-    return create_autospec(EmployeeWriter, instance=True, spec_set=True)
+__all__ = ["source", "writer"]
 
 
 @pytest.mark.anyio

@@ -1,69 +1,16 @@
-from collections.abc import Iterator
-from contextlib import closing
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
+from integration.fixtures.typedb_migrations import migration_database, migrations_dir
 from typedb.common.exception import TypeDBDriverException
 from typedb.driver import (
-    Credentials,
-    DriverOptions,
-    DriverTlsConfig,
     TransactionType,
-    TypeDB,
 )
 
-from config import config
 from infrastructure.shared.typedb.client import TypeDbClient
 from migrations.typedb.migrate import migrate
 
-
-@pytest.fixture
-def migration_database(
-    monkeypatch: pytest.MonkeyPatch, _verify_test_database: None
-) -> Iterator[TypeDbClient]:
-    settings = config.typedb
-    database_name = f"han_migrations_{uuid4().hex}_test"
-    monkeypatch.setattr(settings, "database", database_name)
-    tls = (
-        DriverTlsConfig.enabled_with_native_root_ca()
-        if settings.tls_enabled
-        else DriverTlsConfig.disabled()
-    )
-    driver = TypeDB.driver(
-        f"{settings.host}:{settings.port_rpc}",
-        Credentials(settings.username, settings.password),
-        DriverOptions(tls),
-    )
-    try:
-        with closing(TypeDbClient()) as typedb_client:
-            yield typedb_client
-    finally:
-        if driver.databases.contains(database_name):
-            driver.databases.get(database_name).delete()  # pyright: ignore[reportUnknownMemberType]
-        driver.close()
-
-
-@pytest.fixture
-def migrations_dir(tmp_path: Path) -> Path:
-    _ = (tmp_path / "002.tql").write_text(
-        "define attribute probe_score, value integer; probe_entity owns probe_score;",
-        encoding="utf-8",
-    )
-    _ = (tmp_path / "002.down.tql").write_text(
-        "undefine owns probe_score from probe_entity; probe_score;", encoding="utf-8"
-    )
-    _ = (tmp_path / "001.tql").write_text(
-        "define attribute probe_label, value string; entity probe_entity, owns probe_label @key;",
-        encoding="utf-8",
-    )
-    _ = (tmp_path / "001.down.tql").write_text(
-        "undefine probe_entity; probe_label;", encoding="utf-8"
-    )
-    _ = (tmp_path / "README.md").write_text(
-        "Migration documentation.", encoding="utf-8"
-    )
-    return tmp_path
+__all__ = ["migration_database", "migrations_dir"]
 
 
 def revisions(typedb_client: TypeDbClient) -> set[str]:
@@ -169,7 +116,7 @@ def test_down_with_stored_data_preserves_data_and_revision(
 
 def test_bundled_migrations_round_trip(migration_database: TypeDbClient) -> None:
     directory = (
-        Path(__file__).resolve().parents[2] / "migrations" / "typedb" / "versions"
+        Path(__file__).resolve().parents[4] / "migrations" / "typedb" / "versions"
     )
     expected = sorted(
         path.stem

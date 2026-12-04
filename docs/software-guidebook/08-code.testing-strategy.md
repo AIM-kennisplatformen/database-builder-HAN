@@ -30,7 +30,9 @@ Use a local async generator for a streaming source, and `aclosing` when consumin
 
 For external HTTP APIs, use `pytest-recording` cassettes to replay requests and responses captured through the production adapter and client library. Keep the adapter and SDK real; VCR intercepts the HTTP transport. Shared VCR configuration uses replay-only mode and matches method, scheme, host, port, path, query, and body while filtering authorization and volatile credentials.
 
-Sanitized Microsoft Graph cassettes are committed under [`tests/fixtures/graph`](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/tests/fixtures/graph). Normal tests do not authenticate or record live calls. The integration Microsoft Graph client uses a deny transport for requests without a cassette, and the root test configuration blocks network access while permitting the configured PostgreSQL host and loopback addresses.
+Each suite replays sanitized HTTP cassettes from its own fixtures directory.
+The integration Microsoft Graph client uses a deny transport for requests without a cassette, and the root test configuration blocks network access while permitting the configured PostgreSQL host and loopback addresses.
+[Unit cassettes](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/tests/unit/fixtures/cassettes) · [Integration cassettes](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/tests/integration/fixtures/cassettes)
 
 Assert the mapped domain result or error as well as the outbound request. Unexpected calls, mismatched requests, and network fallback must fail. Inject transport failures separately because they have no API response to record.
 
@@ -46,7 +48,13 @@ Test workbook parsers with representative workbooks and meaningful parsed or rej
 
 ## Layout and review
 
-Keep unit tests under the domain and infrastructure directories only. Group integration tests by application capability, keeping related workflows together until a module grows enough to justify splitting it. Use fixtures for reusable collaborator construction and cleanup; give each source or store that needs setup its own fixture. Keep scenario-specific mock configuration, generators, and expected values local to the test. Split tests when setup branches represent different behaviors.
+Mirror `server/src/` under `server/tests/unit/` and `server/tests/integration/` where the corresponding code has tests.
+Group HTTP workflows by capability under `integration/api/routes/`, direct adapter tests under `integration/infrastructure/`, and migration tests under `integration/migrations/`.
+Keep fixture definitions and data in the owning suite's `fixtures/` directory.
+Register fixtures through explicit imports in a test module or the nearest applicable `conftest.py`.
+Use fixtures for reusable collaborator construction and cleanup, and give each source or store that needs setup its own fixture.
+Keep scenario-specific mock configuration, generators, and expected values local to the test.
+Split tests when setup branches represent different behaviors.
 
 Each test should protect a real regression, use an expectation independent of the implementation under test, and survive a refactor that preserves behavior. Avoid duplicating scenarios across layers unless each layer verifies a distinct guarantee. Keep schema tests only where they protect a documented API compatibility promise.
 

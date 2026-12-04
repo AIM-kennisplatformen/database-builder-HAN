@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from config import config
@@ -8,11 +6,6 @@ from config import config
 @pytest.fixture(scope="session")
 def anyio_backend() -> str:
     return "asyncio"
-
-
-@pytest.fixture(scope="session")
-def vcr_cassette_dir() -> str:
-    return str(Path(__file__).resolve().parent / "fixtures" / "graph")
 
 
 @pytest.fixture

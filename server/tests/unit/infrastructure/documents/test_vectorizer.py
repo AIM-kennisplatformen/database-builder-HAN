@@ -1,7 +1,7 @@
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from typing import cast
-from unittest.mock import AsyncMock, create_autospec
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -12,12 +12,24 @@ from openai import (
     BadRequestError,
     RateLimitError,
 )
-from openai._base_client import get_platform
 from openai.types.create_embedding_response import CreateEmbeddingResponse
+from unit.fixtures.vectorizer import (
+    openai_client,
+    recorded_openai_client,
+    recorded_requests,
+    vectorizer_factory,
+)
 from vcr.cassette import Cassette
 
 from domain.exceptions.document_ingest_errors import EmbeddingRequestFailure
 from infrastructure.documents.vectorizer import NebiusDocumentVectorizer
+
+__all__ = [
+    "openai_client",
+    "recorded_openai_client",
+    "recorded_requests",
+    "vectorizer_factory",
+]
 
 
 def _embedding_response(*, reverse: bool = False) -> CreateEmbeddingResponse:
@@ -51,81 +63,6 @@ def _embedding_response_with_vectors(
             "usage": {"prompt_tokens": len(vectors), "total_tokens": len(vectors)},
         }
     )
-
-
-@pytest.fixture
-async def openai_client() -> AsyncIterator[AsyncOpenAI]:
-    def deny_request(request: httpx.Request) -> httpx.Response:
-        pytest.fail(f"Unexpected outbound HTTP request: {request.method} {request.url}")
-
-    http_client = httpx.AsyncClient(transport=httpx.MockTransport(deny_request))
-    client = AsyncOpenAI(
-        api_key="test-key",
-        base_url="https://openai.example/v1",
-        max_retries=0,
-        timeout=2.0,
-        http_client=http_client,
-    )
-    create = create_autospec(client.embeddings.create)
-    client.embeddings.create = create
-    try:
-        yield client
-    finally:
-        await client.close()
-
-
-@pytest.fixture
-def recorded_requests() -> list[httpx.Request]:
-    return []
-
-
-@pytest.fixture
-async def recorded_openai_client(
-    recorded_requests: list[httpx.Request],
-) -> AsyncIterator[AsyncOpenAI]:
-    def deny_request(request: httpx.Request) -> httpx.Response:
-        pytest.fail(f"Unexpected outbound HTTP request: {request.method} {request.url}")
-
-    async def capture_request(request: httpx.Request) -> None:
-        recorded_requests.append(request)
-
-    http_client = httpx.AsyncClient(
-        transport=httpx.MockTransport(deny_request),
-        event_hooks={"request": [capture_request]},
-    )
-    client = AsyncOpenAI(
-        api_key="test-key",
-        base_url="https://openai.example/v1",
-        max_retries=0,
-        timeout=2.0,
-        http_client=http_client,
-    )
-    # Avoid the OpenAI SDK's first-request platform probe hanging under this test runtime.
-    client._platform = get_platform()  # pyright: ignore[reportPrivateUsage]
-    try:
-        yield client
-    finally:
-        await client.close()
-
-
-@pytest.fixture
-def vectorizer_factory(
-    openai_client: AsyncOpenAI,
-) -> Callable[..., NebiusDocumentVectorizer]:
-    def build_vectorizer(
-        *,
-        api_key: str,
-        model: str,
-        dimension: int,
-    ) -> NebiusDocumentVectorizer:
-        return NebiusDocumentVectorizer(
-            openai_client,
-            api_key=api_key,
-            model=model,
-            dimension=dimension,
-        )
-
-    return build_vectorizer
 
 
 def _status_error(

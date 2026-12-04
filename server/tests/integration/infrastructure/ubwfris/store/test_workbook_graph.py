@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import cast
 
 import pytest
+from integration.fixtures.workbook_publication import ib_row
 from psycopg_pool import AsyncConnectionPool
 from typedb.driver import TransactionType
 
@@ -20,21 +21,7 @@ from infrastructure.ubwfris.store.workbook_graph import (
     WorkbookGraphTypeDb,
 )
 
-
-@pytest.fixture
-def ib_row() -> IbRow:
-    return IbRow(
-        row_number=1,
-        project_id="publication-project",
-        project_name="Synthetic Project",
-        employee_name="Synthetic Employee",
-        budgeted_hours=Decimal(40),
-        projected_hours=Decimal(32),
-        booked_hours=Decimal(8),
-        period=202612,
-        remaining_hours=Decimal(24),
-        cost_center="publication-cost-center",
-    )
+__all__ = ["ib_row"]
 
 
 @pytest.mark.anyio

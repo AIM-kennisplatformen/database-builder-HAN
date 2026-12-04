@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import pytest
+from unit.fixtures.document_ingestion import failed_candidate
 
 from domain.models.documents.ingestion import (
     DocumentIngestRequest,
@@ -15,23 +16,7 @@ from domain.use_cases.document_ingestion.selection import (
     select_ingest_file,
 )
 
-
-@pytest.fixture
-def failed_candidate() -> DocumentProcessingCandidate:
-    return DocumentProcessingCandidate(
-        "drive-1",
-        "item-1",
-        "guide.docx",
-        "general",
-        "content-v1",
-        DocumentProcessingState(
-            active_content_version="content-v1",
-            active_policy_version="policy-v1",
-            last_attempt_content_version="content-v1",
-            last_attempt_policy_version="policy-v1",
-            last_outcome=ProcessingOutcome.FAILED,
-        ),
-    )
+__all__ = ["failed_candidate"]
 
 
 @pytest.mark.parametrize("statuses", [None, (ProcessingStatus.FAILED,)])

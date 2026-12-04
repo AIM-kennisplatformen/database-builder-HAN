@@ -38,7 +38,7 @@ Keeping the last complete publication available protects those results, while re
 | An ingestion run is interrupted.                                     | The interrupted work has a durable outcome the operator can inspect.    |
 | TypeDB activates a generation before PostgreSQL records the outcome. | A later eligible attempt reconciles the recorded outcome.               |
 
-[Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_ingestion.py) · [Interrupted ingestion](12-operation-support.md#interrupted-ingestion)
+[Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py) · [Interrupted ingestion](12-operation-support.md#interrupted-ingestion)
 
 ### Confidentiality
 

@@ -18,4 +18,4 @@ If recording the outcome fails after activation, TypeDB still identifies the gen
 
 - [Commit introducing document publication to Qdrant and TypeDB](https://github.com/AIM-kennisplatformen/database-builder-HAN/commit/c8ef4527353d43ba0d94ad42f5510b97198a1a0e)
 - [Publication sequence](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/document_ingestion/processing.py)
-- [Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_ingestion.py)
+- [Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py)
