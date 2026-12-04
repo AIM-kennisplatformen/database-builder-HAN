@@ -2,7 +2,7 @@
 
 HAN staff use Studio to ask about work happening across HAN and find colleagues they can contact about a topic.
 The current local demonstration prioritizes SharePoint project and passage search and expert discovery.
-The ingestion server prepares source-backed data for these journeys. Studio is a separate application, and the MCP integration is planned. [Functional Overview](02-functional-overview.md) · [Scope issue #14](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/14) · [MCP design issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17)
+The ingestion server prepares source-backed data for these journeys. Studio is a separate application, and the MCP integration is planned. [Functional Overview](02-functional-overview.md) · [MCP design issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17)
 
 ## People
 

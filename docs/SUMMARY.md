@@ -29,6 +29,7 @@
     - [ADR-006 Document vector storage](software-guidebook/adr/ADR-006-document-vector-storage.md)
     - [ADR-007 Access-first document search](software-guidebook/adr/ADR-007-access-first-document-search.md)
     - [ADR-008 Document generation activation in TypeDB](software-guidebook/adr/ADR-008-document-generation-activation.md)
+    - [ADR-009 Request-driven ingestion and publication recovery](software-guidebook/adr/ADR-009-request-driven-ingestion.md)
 - [Data sources](data-sources/index.md)
   - [UBW FRIS](data-sources/ubwfris.md)
   - [Microsoft Graph](data-sources/msgraph/index.md)
