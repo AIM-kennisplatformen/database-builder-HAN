@@ -6,7 +6,9 @@ The [Software Guidebook](docs/software-guidebook/00-index.md) explains the syste
 
 ## Streamed progress
 
-Set `STREAM_PROGRESS_INTERVAL_SECONDS` in the server environment to control the minimum time between progress SSE events for employee sync and UBWFRIS snapshot uploads. The default is `0.25` seconds; set it to `0` to send every progress event. The first progress event and the final complete or error event are sent immediately. This setting does not slow ingestion or sync processing.
+Employee sync and document ingestion return server-sent events. Set `STREAM_PROGRESS_INTERVAL_SECONDS` in the server environment to control the minimum time between employee-sync progress events. The default is `0.25` seconds. Set it to `0` to send every progress event. The first progress event and the final complete or error event are sent immediately. Document ingestion's per-file events bypass this limiter.
+
+UBW FRIS snapshot uploads return one JSON response after ingestion, with the operation ID in the success or ingestion-error response.
 
 ## Delete endpoints
 

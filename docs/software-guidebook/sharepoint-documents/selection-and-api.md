@@ -37,7 +37,7 @@ The [document ingestion requests](https://github.com/AIM-kennisplatformen/databa
 
 The operation validates drive selection before refreshing metadata. Each drive publishes its new observations and checkpoint independently, with the checkpoint scoped to the delegated operator and drive scan. Selection uses the published snapshot from this operation. If a drive refresh fails, the operation retains its previous snapshot and can continue with other drives.
 
-Channel roots and path-scoped requests use baseline scans to capture paths. An unscoped drive-root scan can reuse the previous checkpoint if Graph reports no changes. A changed or expired delta triggers a new baseline so the scanner can rebuild folder ancestry.
+Channel roots and path-scoped requests use baseline scans to capture paths. An unscoped drive-root scan can reuse the previous checkpoint if Microsoft Graph reports no changes. A changed or expired delta triggers a new baseline so the scanner can rebuild folder ancestry.
 
 ## Follow an operation
 
@@ -50,4 +50,4 @@ Channel roots and path-scoped requests use baseline scans to capture paths. An u
 | `complete`   | Reports selected, succeeded, and failed file counts and any skipped drive IDs.                    |
 | `error`      | Reports an operation-level failure.                                                               |
 
-Use `GET /api/v1/operations/{operation_id}` as the same Graph principal to inspect the persisted status and summary. The operation runs within the SSE request. A disconnect can interrupt remaining work. Published drive checkpoints and file generations remain available, as described in [Processing and storage](processing-and-storage.md).
+Use `GET /api/v1/operations/{operation_id}` as the same Microsoft Graph principal to inspect the persisted status and summary. The operation runs within the SSE request. A disconnect can interrupt remaining work. Published drive checkpoints and file generations remain available, as described in [Processing and storage](processing-and-storage.md).

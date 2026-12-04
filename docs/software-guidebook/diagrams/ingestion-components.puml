@@ -6,6 +6,8 @@ title Ingestion API components
 ContainerDb(postgres, "Ingestion store", "PostgreSQL")
 ContainerDb(typedb, "Knowledge graph", "TypeDB")
 ContainerDb(qdrant, "Passage index", "Qdrant")
+System_Ext(msgraph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
+System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
 
 Container_Boundary(api, "Ingestion API") {
   Component(http, "HTTP interface", "FastAPI routes", "Starts ingestion and returns progress or outcomes")
@@ -14,17 +16,19 @@ Container_Boundary(api, "Ingestion API") {
   Component(workbook, "Workbook import", "Python use case")
   Component(documents, "Document ingestion", "Python use cases")
 
-  Component(sources, "Graph source access", "Microsoft Graph SDK", "Supplies employee profiles and SharePoint files")
+  Component(sources, "MS Graph source access", "Microsoft Graph SDK", "Supplies employee profiles and SharePoint files")
   Component(state, "Ingestion state", "PostgreSQL adapters", "Retains source records, checkpoints, and outcomes")
-  Component(facts, "Graph fact publication", "TypeDB adapters", "Publishes employee and workbook facts")
-  Component(passages, "Passage publication", "Python and database adapters", "Publishes complete passage generations")
+  Component(facts, "Knowledge Graph Publication", "TypeDB adapters", "Publishes employee and workbook facts")
+  Component(passages, "Passage publication", "Python and database adapters", "Embeds passages and publishes complete generations")
 }
 
 Rel_D(http, sync, "Starts sync")
 Rel_D(http, workbook, "Starts import")
 Rel_D(http, documents, "Starts ingestion")
+Rel_D(http, msgraph, "Resolves operator via GET /me", "HTTPS / delegated")
 
 Rel_D(sync, sources, "Reads profiles")
+Rel_D(workbook, sources, "Looks up names when local lookup has no match")
 Rel_D(documents, sources, "Reads inventory and files")
 Rel_D(sync, facts, "Publishes employees")
 Rel_D(workbook, facts, "Publishes snapshot facts")
@@ -37,10 +41,14 @@ Rel_D(state, postgres, "Stores records and outcomes", "SQL")
 Rel_D(facts, typedb, "Writes facts", "TypeQL")
 Rel_D(passages, typedb, "Activates generations", "TypeQL")
 Rel_D(passages, qdrant, "Writes generations", "HTTP API")
+Rel_D(sources, msgraph, "Reads employees and files", "HTTPS / delegated")
+Rel_D(passages, embeddings, "Embeds passages", "HTTPS")
 
 Lay_R(sync, workbook)
 Lay_R(workbook, documents)
 Lay_R(state, sources)
 Lay_R(sources, facts)
 Lay_R(facts, passages)
+Lay_D(sources, msgraph)
+Lay_D(passages, embeddings)
 @enduml

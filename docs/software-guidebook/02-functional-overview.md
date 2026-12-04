@@ -19,13 +19,13 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
    - The planned Studio workflow lets HAN staff ask about projects or find passages that answer a question. Results come from Teams and SharePoint files the staff member can currently access.
    - See the [SharePoint Search Journey](#sharepoint-search-journey) and [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
 2. **Find colleagues by topic**
-   - Authenticated HAN staff can find contactable colleagues with a source-backed match reason and a clear connection type. Simon reports that a talk with Marijn Siebel confirmed this user goal and its candidate data points; source coverage and match quality still need validation.
+   - Authenticated HAN staff will be able to find contactable colleagues with a source-backed match reason and a clear connection type. Simon reports that a talk with Marijn Siebel confirmed this user goal and its candidate data points. Source coverage and match quality still need validation.
    - Key workflow: [Expert Discovery Journey](#expert-discovery-journey).
 3. **Find related HAN projects**
-   - Staff can inspect projects related to a topic to judge whether a new project in that area makes sense. Simon reports that the talk with Marijn confirmed this goal. Project discovery uses the project information available from the workbooks and editor annotations.
+   - Staff will be able to inspect projects related to a topic to judge whether a new project in that area makes sense. Simon reports that the talk with Marijn confirmed this goal. Project discovery will use the project information available from the workbooks and editor annotations.
    - Key workflow: [Project Discovery Journey](#project-discovery-journey).
 4. **Annotate SharePoint projects**
-   - An authorized editor can describe a project and link it to Teams and SharePoint files so staff can find the project and its source files in Studio.
+   - An authorized editor will be able to describe a project and link it to Teams and SharePoint files so staff can find the project and its source files in Studio.
    - See the [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
 
 ## Feature Summary
@@ -42,6 +42,8 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 | Team billability              | Review billability for a team.                                                       | Unscheduled |
 
 ## User Journeys
+
+These journeys describe the intended behavior of the planned capabilities above.
 
 ### SharePoint Search Journey
 
