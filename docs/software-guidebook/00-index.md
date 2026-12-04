@@ -1,7 +1,7 @@
 # Software Guidebook
 
 Start with [Context](01-context.md) and the [Functional Overview](02-functional-overview.md) for the local Studio demonstration and the people it serves.
-Use [Software Architecture](06-software-architecture.md) to trace a workflow across processes and stores, and [Code](08-code.md) to find its route, use case, and tests.
+Use [Software Architecture](06-software-architecture.md) to trace a workflow across processes and stores, and [Code](08-code.md) to find where a responsibility belongs in the source tree.
 
 | I need to…                                                       | Start here                                                                                                       |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -15,6 +15,7 @@ Use [Software Architecture](06-software-architecture.md) to trace a workflow acr
 ## Maintaining the guidebook
 
 Record context that the code cannot show, such as stakeholder requirements, scope boundaries, agreed decisions, and findings from real data or tenant validation.
+Keep the reasons behind significant choices, including the constraints that shaped them, the alternatives the team considered, and the trade-offs it accepted when the project record supports them.
 Use short maps and links when information is spread across routes, adapters, schemas, tests, or issues.
 Link to the owning source for exact contracts, fields, settings, and versions.
 

@@ -19,10 +19,14 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
    - The planned Studio workflow lets HAN staff ask about projects or find passages that answer a question. Results come from Teams and SharePoint files the staff member can currently access.
    - See the [SharePoint Search Journey](#sharepoint-search-journey) and [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
 2. **Find colleagues by topic**
-   - Authenticated HAN staff will be able to find contactable colleagues with a source-backed match reason and a clear connection type. Simon reports that a talk with Marijn Siebel confirmed this user goal and its candidate data points. Source coverage and match quality still need validation.
+   - Authenticated HAN staff will be able to find contactable colleagues with a source-backed match reason and a clear connection type.
+     A stakeholder discussion confirmed this goal and the candidate data points.
+     Source coverage and match quality still need validation.
    - Key workflow: [Expert Discovery Journey](#expert-discovery-journey).
 3. **Find related HAN projects**
-   - Staff will be able to inspect projects related to a topic to judge whether a new project in that area makes sense. Simon reports that the talk with Marijn confirmed this goal. Project discovery will use the project information available from the workbooks and editor annotations.
+   - Staff will be able to inspect projects related to a topic to judge whether a new project in that area makes sense.
+     A stakeholder discussion confirmed this goal.
+     Project discovery will use the project information available from the workbooks and editor annotations.
    - Key workflow: [Project Discovery Journey](#project-discovery-journey).
 4. **Annotate SharePoint projects**
    - An authorized editor will be able to describe a project and link it to Teams and SharePoint files so staff can find the project and its source files in Studio.
@@ -40,6 +44,11 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 | Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled |
 | Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled |
 | Team billability              | Review billability for a team.                                                       | Unscheduled |
+
+Stakeholder discussion confirmed the three HR-related user goals and candidate data points.
+The demonstration can exercise import of reported hours with demo workbooks.
+Calculating remaining allocation from booked hours requires the applicable allocation, and answering a weekly capacity question requires capacity data for that period.
+Future work on any of these journeys needs to validate source semantics and who can view individual or team figures. [Earlier scope and validation notes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/efc6188b51c82b06efa0ec4d7669bfbb3dcdacba/docs/software-guidebook/02-functional-overview.md#key-screens) · [Interpreting workbook evidence](09-data.md#interpreting-source-evidence)
 
 ## User Journeys
 

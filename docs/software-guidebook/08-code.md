@@ -1,15 +1,31 @@
 # Code
 
-Start at the HTTP route to see input and response handling, then follow the use case for workflow rules.
-The interfaces in `domain/ports` name the capabilities that use cases need. Corresponding adapters are grouped by capability in `infrastructure`.
-`main.py` constructs adapters and handles startup recovery, and `dependencies.py` supplies dependencies to routes. [Application wiring](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) · [Route dependencies](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/dependencies.py)
+## Where code belongs
 
-Keep use cases independent of FastAPI, SSE, the Microsoft Graph SDK, and database clients. Routes translate HTTP input and progress events, and adapters implement the capabilities used by the domain. [Domain ports](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/ports)
+```text
+server/src/
+├── main.py           Application setup and dependency wiring
+├── config.py         Application settings
+├── dependencies.py   Dependencies supplied to HTTP handlers
+├── api/              HTTP requests, responses, and transport handling
+├── domain/
+│   ├── models/       Domain values and data structures
+│   ├── exceptions/   Domain failures shared across workflows
+│   ├── ports/        Interfaces for capabilities that workflows need
+│   └── use_cases/    Workflow decisions and sequencing
+└── infrastructure/  Implementations of ports, grouped by capability
+```
 
-| Workflow                           | HTTP entry point                                                                                                                            | Workflow rules                                                                                                                                                                                                                                                                                  | Integration examples                                                                                                                                                                                                                                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Employee sync                      | [Sync route](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/employees/sync.py)                | [Employee sync](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py)                                                                                                                                                            | [Employee tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_employees.py)                                                                                                                                                                |
-| Workbook import                    | [Snapshot routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/ubwfris/snapshots/ingest.py) | [Workbook ingestion](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/ubwfris_ingest.py) and [employee resolution](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_resolution.py) | [UBW FRIS tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_ubwfris.py)                                                                                                                                                                  |
-| SharePoint discovery and ingestion | [Document routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/api/routes/documents)                   | [Document ingestion use cases](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/use_cases/document_ingestion)                                                                                                                                           | [Drive discovery tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_drives.py) and [ingestion tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/test_document_ingestion.py) |
+Keep workflow rules in use cases so they can be understood independently of HTTP and storage.
+The API translates between HTTP and domain values, and adapters handle the external systems behind domain ports. [Server source](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src) · [Request-driven processing decision](adr/ADR-009-request-driven-ingestion.md)
 
-Use the [naming conventions](08-code.naming-conventions.md) for names and module layout and the [testing strategy](08-code.testing-strategy.md) to choose which boundary to exercise.
+## How to split files
+
+A focused responsibility can live in one module.
+When a feature has several cohesive responsibilities, group the files in a feature package and name each file for its own job.
+For example, a feature package can have `selection.py` and `processing.py` when selection and processing are separate steps that belong to the same workflow.
+
+Keep feature-specific models, errors, and helpers with the feature that owns them.
+Use the shared domain packages for types or failures used across workflows. [Module and package conventions](08-code.naming-conventions.md#modules-and-packages)
+
+Use the [testing strategy](08-code.testing-strategy.md) to choose which boundary to exercise.
