@@ -61,3 +61,8 @@ Each test should protect a real regression, use an expectation independent of th
 Run the suite from `server/` with `uv run pytest`.
 [pytest.toml](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pytest.toml) configures the test runner.
 Use `uv run poe coverage` to run the [coverage task](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pyproject.toml).
+
+## Client tests
+
+Put client tests in `client/tests/` and mirror the directory structure of `client/src/`.
+Run client tests from `client/` with `npm exec -- vp test run`.

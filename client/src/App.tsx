@@ -1,9 +1,7 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 import { listGroups } from "./api/client";
 import { useApiData } from "./api/useApiData";
 import { RequestError } from "./components/RequestStatus";
-import TeamsPage from "./pages/TeamsPage";
-import TeamPage from "./pages/TeamPage";
 
 export default function App() {
   const groups = useApiData(listGroups);
@@ -20,13 +18,7 @@ export default function App() {
       <main className="mx-auto max-w-5xl px-6 py-8">
         {groups.status === "loading" && <p role="status">Loading teams…</p>}
         {groups.status === "error" && <RequestError {...groups} />}
-        {groups.status === "ready" && (
-          <Routes>
-            <Route path="/" element={<TeamsPage groups={groups.data} />} />
-            <Route path="/teams/:groupId" element={<TeamPage groups={groups.data} />} />
-            <Route path="*" element={<p>Page not found.</p>} />
-          </Routes>
-        )}
+        {groups.status === "ready" && <Outlet context={groups.data} />}
       </main>
     </div>
   );

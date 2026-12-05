@@ -13,6 +13,8 @@ Each folder request rechecks group membership and drive access before listing th
 Folder paths are relative to the discovered location, which is the drive root for a group library or the channel folder for a private or shared channel.
 Browsing reads live file and folder names without running ingestion. [Document routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/drives.py) · [Microsoft Graph folder listing](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0)
 
+The interface submits confirmed file selections to the ingestion endpoint and displays its server-sent events on the team page. [Selection and progress](sharepoint-documents/selection-and-api.md#start-ingestion-from-the-annotation-interface)
+
 ## Inputs
 
 | Interface                | Where to find the contract                                                                                                                                                                                                                                                                                                         |

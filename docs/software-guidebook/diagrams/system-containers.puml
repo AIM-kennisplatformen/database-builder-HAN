@@ -9,7 +9,7 @@ System_Ext(graph, "Microsoft Graph", "Employee data and Teams and SharePoint fil
 System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
 
 System_Boundary(han, "HAN knowledge platform") {
-  Container(browser, "Annotation browser", "React / TypeScript", "Shows groups, named drives, folders, and files")
+  Container(browser, "Annotation browser", "React / TypeScript", "Browses group files and starts ingestion for selected files")
   Container(api, "Ingestion API", "Python / FastAPI", "Runs imports and reads live drive contents for browsing")
 
   ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, inventory, checkpoints, and operation history")
@@ -19,7 +19,7 @@ System_Boundary(han, "HAN knowledge platform") {
 
 Rel_D(operator, api, "Runs imports and checks status", "HTTP / SSE")
 Rel_D(editor, browser, "Browses teams, drives, and folders")
-Rel_D(browser, api, "Lists group drives and folder children", "HTTP / JSON")
+Rel_D(browser, api, "Browses drives and starts ingestion", "HTTP / SSE")
 
 Rel_D(api, graph, "Reads employees and files", "HTTPS / delegated")
 Rel_D(api, embeddings, "Embeds passages", "HTTPS")

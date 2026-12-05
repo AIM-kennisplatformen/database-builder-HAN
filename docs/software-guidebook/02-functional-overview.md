@@ -92,6 +92,8 @@ The MCP identity and authorization design remains open under [issue #17](https:/
 The interface lists the groups returned for the signed-in Graph operator and shows drives with names.
 Opening a drive or folder loads its contents on demand. [Browsing API](07-external-interfaces.md#annotation-browsing-api)
 
+The team page can also start ingestion for selected files and folders and follow the operation. [Start ingestion](sharepoint-documents/selection-and-api.md#start-ingestion-from-the-annotation-interface)
+
 The editing workflow is planned.
 
 1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.

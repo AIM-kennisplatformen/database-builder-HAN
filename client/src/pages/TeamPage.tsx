@@ -1,8 +1,9 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import type { GroupDrives } from "../api/client";
-import { DriveTree } from "../components/DriveTree";
+import { TeamIngestion } from "../ingestion/TeamIngestion";
 
-export default function TeamPage({ groups }: { groups: GroupDrives[] }) {
+export default function TeamPage() {
+  const groups = useOutletContext<GroupDrives[]>();
   const { groupId } = useParams();
   const group = groups.find((candidate) => candidate.group_id === groupId);
   const drives =
@@ -20,13 +21,7 @@ export default function TeamPage({ groups }: { groups: GroupDrives[] }) {
           {drives.length === 0 ? (
             <p>No named drives are available for this team.</p>
           ) : (
-            <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white px-2">
-              {drives.map((drive) => (
-                <li key={`${group.group_id}/${drive.drive_id}`}>
-                  <DriveTree groupId={group.group_id} driveId={drive.drive_id} name={drive.name} />
-                </li>
-              ))}
-            </ul>
+            <TeamIngestion key={group.group_id} groupId={group.group_id} drives={drives} />
           )}
         </>
       ) : (

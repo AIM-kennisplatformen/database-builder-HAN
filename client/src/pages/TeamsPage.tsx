@@ -1,7 +1,8 @@
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import type { GroupDrives } from "../api/client";
 
-export default function TeamsPage({ groups }: { groups: GroupDrives[] }) {
+export default function TeamsPage() {
+  const groups = useOutletContext<GroupDrives[]>();
   return (
     <>
       <h1 className="mb-5 text-2xl font-semibold">Teams</h1>

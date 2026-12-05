@@ -33,6 +33,17 @@ Use `GET /api/v1/documents/groups/drives` to find group and drive IDs for the si
 
 The [document ingestion requests](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/examples/api/v1/documents/ingestion) show all-drive, folder, and exact-file selection.
 
+## Start ingestion from the annotation interface
+
+Select files and folders from a team's named drives.
+A folder selection includes supported files in its descendants, including folders that are still collapsed.
+Uncheck a file or folder to exclude it from the parent selection.
+
+Review ingestion resolves the selection to exact file paths and shows which files will be submitted, including unchanged files.
+Confirm to send one request for the team.
+The team page reports progress, file failures, and the operation ID.
+Cancel closes the request, and the page warns before navigation during a run. Published results remain available. [Team ingestion interface](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/ingestion/TeamIngestion.tsx) · [Operation outcomes](#follow-an-operation)
+
 ## Refresh metadata
 
 The operation validates drive selection before refreshing metadata. Each drive publishes its new observations and checkpoint independently, with the checkpoint scoped to the delegated operator and drive scan. Selection uses the published snapshot from this operation. If a drive refresh fails, the operation retains its previous snapshot and can continue with other drives.
