@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable
-from unittest.mock import NonCallableMagicMock, create_autospec
+from typing import cast
+from unittest.mock import MagicMock, NonCallableMagicMock, create_autospec
 
 import pytest
 from docling.datamodel.base_models import ConversionStatus
@@ -13,12 +14,12 @@ from infrastructure.documents.content_processor.docling import DoclingContentPro
 
 
 @pytest.fixture(scope="module")
-def tokenizer() -> NonCallableMagicMock:
+def tokenizer() -> MagicMock:
     def tokenize(text: str, **kwargs: object) -> list[str]:
         _ = kwargs
-        return re.findall(r"\w+|[^\w\s]", text)
+        return [match.group() for match in re.finditer(r"\w+|[^\w\s]", text)]
 
-    tokenizer = create_autospec(PreTrainedTokenizerBase, instance=True)
+    tokenizer = cast(MagicMock, create_autospec(PreTrainedTokenizerBase, instance=True))
     tokenizer.get_vocab.return_value = {"a": 0, "b": 1}
     tokenizer.model_max_length = 1_000_000_000
     tokenizer.tokenize.side_effect = tokenize
@@ -29,7 +30,7 @@ def tokenizer() -> NonCallableMagicMock:
 @pytest.fixture(autouse=True)
 def mock_pretrained_tokenizer(
     monkeypatch: pytest.MonkeyPatch,
-    tokenizer: NonCallableMagicMock,
+    tokenizer: MagicMock,
 ) -> None:
     monkeypatch.setattr(
         "infrastructure.documents.content_processor.chunker._pretrained_tokenizer",
@@ -46,7 +47,10 @@ def processor_factory(
     def build_processor(
         document: DoclingDocument | None = None,
     ) -> tuple[DoclingContentProcessor, NonCallableMagicMock]:
-        converter = create_autospec(DocumentConverter, instance=True, spec_set=True)
+        converter = cast(
+            NonCallableMagicMock,
+            create_autospec(DocumentConverter, instance=True, spec_set=True),
+        )
         converter.convert.return_value = create_autospec(
             ConversionResult,
             instance=True,

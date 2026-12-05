@@ -1,0 +1,20 @@
+[src]
+include = ["src", "tests", "migrations"]
+
+[environment]
+root = ["./src", "./tests"]
+extra-paths = [".", "tests"]
+
+[rules]
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "warn"
+possibly-missing-attribute = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "warn"
+
+[analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true

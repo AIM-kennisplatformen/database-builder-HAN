@@ -59,7 +59,7 @@ async def recorded_openai_client(
         http_client=http_client,
     )
     # Avoid the OpenAI SDK's first-request platform probe hanging under this test runtime.
-    client._platform = get_platform()  # pyright: ignore[reportPrivateUsage]
+    client._platform = get_platform()
     try:
         yield client
     finally:

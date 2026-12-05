@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils.cell import column_index_from_string, get_column_letter
-from openpyxl.utils.datetime import from_excel  # pyright: ignore[reportUnknownVariableType]
+from openpyxl.utils.datetime import from_excel
 from openpyxl.workbook import Workbook
 
 from domain.exceptions.ubwfris_ingest_errors import InvalidWorkbook
@@ -61,7 +61,7 @@ def parse_registration_date(value: object, *, epoch: datetime) -> date:
     if isinstance(value, date):
         return value
     if isinstance(value, int | float) and not isinstance(value, bool):
-        converted = from_excel(value, epoch)  # pyright: ignore[reportUnknownVariableType]
+        converted = from_excel(value, epoch)
         if isinstance(converted, datetime):
             return converted.date()
     raise ValueError("Registration date is invalid")

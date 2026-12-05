@@ -1,4 +1,5 @@
-from unittest.mock import MagicMock, create_autospec
+from typing import cast
+from unittest.mock import NonCallableMagicMock, create_autospec
 
 import pytest
 
@@ -11,10 +12,16 @@ from domain.ports.employees.store import (
 
 
 @pytest.fixture
-def source() -> MagicMock:
-    return create_autospec(EmployeeSource, instance=True, spec_set=True)
+def source() -> NonCallableMagicMock:
+    return cast(
+        NonCallableMagicMock,
+        create_autospec(EmployeeSource, instance=True, spec_set=True),
+    )
 
 
 @pytest.fixture
-def writer() -> MagicMock:
-    return create_autospec(EmployeeWriter, instance=True, spec_set=True)
+def writer() -> NonCallableMagicMock:
+    return cast(
+        NonCallableMagicMock,
+        create_autospec(EmployeeWriter, instance=True, spec_set=True),
+    )

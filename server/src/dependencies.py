@@ -51,7 +51,7 @@ class ApplicationState(Protocol):
 
 
 def _state(request: Request) -> ApplicationState:
-    return request.app.state  # pyright: ignore[reportAny]
+    return request.app.state
 
 
 def get_employee_source(request: Request) -> EmployeeSource:

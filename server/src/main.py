@@ -59,7 +59,7 @@ async def graph_client() -> AsyncGenerator[GraphServiceClient]:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     conninfo = make_conninfo(
         dbname=config.postgres.db,
         user=config.postgres.user,

@@ -13,7 +13,7 @@ def execute(
     given_rows: Sequence[Mapping[str, object]] | None = None,
 ) -> None:
     parameters = [dict(row) for row in given_rows] if given_rows is not None else None
-    _ = transaction.query(query, given_rows=parameters).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    _ = transaction.query(query, given_rows=parameters).resolve()
 
 
 def rows(
@@ -22,5 +22,5 @@ def rows(
     given_rows: Sequence[Mapping[str, object]] | None = None,
 ) -> Iterator[ConceptRow]:
     parameters = [dict(row) for row in given_rows] if given_rows is not None else None
-    answer = transaction.query(query, given_rows=parameters).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    return cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+    answer = transaction.query(query, given_rows=parameters).resolve()
+    return cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))

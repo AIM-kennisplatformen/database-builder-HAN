@@ -98,7 +98,9 @@ def ingested_document_store(
 ) -> TypeDbIngestedDocumentStore:
     _ = api_client
 
-    return main.app.state.ingested_document_store
+    store = main.app.state.ingested_document_store
+    assert isinstance(store, TypeDbIngestedDocumentStore)
+    return store
 
 
 @pytest.fixture

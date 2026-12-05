@@ -3,8 +3,7 @@
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from inspect import isawaitable
-from typing import cast
+from typing import Any, cast
 
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
@@ -14,15 +13,17 @@ GRAPH_PUBLICATION_LOCK = 7368369943385156101
 
 
 async def _connect(pool: AsyncConnectionPool, *, autocommit: bool) -> AsyncConnection:
-    conninfo = pool.conninfo() if callable(pool.conninfo) else pool.conninfo
-    if isawaitable(conninfo):
-        conninfo = await conninfo
-    options = pool.kwargs() if callable(pool.kwargs) else pool.kwargs
-    if isawaitable(options):
-        options = await options
-    kwargs = (options or {}).copy()
-    _ = kwargs.pop("autocommit", None)  # pyright: ignore[reportAny]
-    return await AsyncConnection.connect(conninfo, autocommit=autocommit, **kwargs)  # pyright: ignore[reportAny]
+    conninfo = pool.conninfo
+    if not isinstance(conninfo, str):
+        value = conninfo()
+        conninfo = value if isinstance(value, str) else await value
+    options = pool.kwargs
+    if options is not None and not isinstance(options, dict):
+        resolved = options()
+        options = resolved if isinstance(resolved, dict) else await resolved
+    kwargs = cast(dict[str, Any], options).copy() if options is not None else {}
+    _ = kwargs.pop("autocommit", None)
+    return await AsyncConnection.connect(conninfo, autocommit=autocommit, **kwargs)
 
 
 @asynccontextmanager

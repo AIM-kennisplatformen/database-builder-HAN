@@ -27,11 +27,11 @@ _LEDGER_UPDATES = {
 
 
 def _read_applied_revisions(transaction: Transaction) -> list[str]:
-    answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    answer = transaction.query(
         """match $migration isa typedb_migration, has typedb_migration_revision $revision;
         select $revision;"""
     ).resolve()
-    rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+    rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
     revisions: list[str] = []
     for row in rows:
         value = row.get("revision")
@@ -77,7 +77,7 @@ def migrate(
         key=lambda path: int(path.stem),
     )
     with client.sync_transaction(TransactionType.SCHEMA) as transaction:
-        _ = transaction.query(_LEDGER_SCHEMA).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        _ = transaction.query(_LEDGER_SCHEMA).resolve()
         applied = _read_applied_revisions(transaction)
         _validate_revisions(migrations, applied)
         pending = migrations[len(applied) :]
@@ -91,8 +91,8 @@ def migrate(
                 raise FileNotFoundError(
                     f"TypeDB migration file is missing {schema_path}"
                 )
-            _ = transaction.query(schema_path.read_text(encoding="utf-8")).resolve()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            _ = transaction.query(schema_path.read_text(encoding="utf-8")).resolve()
+            _ = transaction.query(
                 _LEDGER_UPDATES[direction], given_rows=[{"revision": migration.stem}]
             ).resolve()
         transaction.commit()

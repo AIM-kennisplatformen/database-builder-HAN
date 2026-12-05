@@ -14,6 +14,6 @@ def record_to_json(record: PersistedRecord) -> dict[str, object]:
         if value is None and field.name in record.omit_none_fields:
             continue
         if isinstance(value, tuple):
-            value = list(cast(tuple[object, ...], value))
+            value = list(value)
         payload[field.name] = value
     return payload

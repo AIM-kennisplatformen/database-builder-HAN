@@ -336,7 +336,7 @@ async def test_failed_document_conversion_includes_filename_and_converter_errors
 
     with pytest.raises(
         ValueError,
-        match="Could not convert guide.docx: document could not be parsed",
+        match=r"Could not convert guide\.docx: document could not be parsed",
     ):
         await processor.process(source, 32)
 

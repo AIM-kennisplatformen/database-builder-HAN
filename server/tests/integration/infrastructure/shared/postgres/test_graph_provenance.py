@@ -56,7 +56,7 @@ async def test_person_accepts_multiple_postgres_provenance_sources(
             DriverOptions(tls),
         )
     ) as driver:
-        schema = cast(str, driver.databases.get(settings.database).type_schema())  # pyright: ignore[reportUnknownMemberType]
+        schema = cast(str, driver.databases.get(settings.database).type_schema())
     for label in (
         "provenance",
         "annotation_provenance",

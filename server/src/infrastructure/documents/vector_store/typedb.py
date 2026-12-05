@@ -38,7 +38,7 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
         identity = json.dumps(
             [drive_id, item_id], ensure_ascii=False, separators=(",", ":")
         )
-        answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        answer = transaction.query(
             """given $identity: string;
             match $document isa source_file_ingestion,
               has source_file_identity == $identity,
@@ -49,7 +49,7 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
             select $generation, $content, $policy, $chunks;""",
             given_rows=[{"identity": identity}],
         ).resolve()
-        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
         row = next(rows, None)
         if row is None:
             return None
@@ -87,13 +87,13 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
             ensure_ascii=False,
             separators=(",", ":"),
         )
-        _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        _ = transaction.query(
             """given $identity: string;
             put $document isa source_file_ingestion,
               has source_file_identity == $identity;""",
             given_rows=[{"identity": identity}],
         ).resolve()
-        _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        _ = transaction.query(
             """given
               $identity: string,
               $drive: string,

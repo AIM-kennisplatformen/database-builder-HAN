@@ -43,7 +43,7 @@ def reset_typedb(_verify_test_database: None) -> None:
     with closing(TypeDbClient()) as typedb_client:
         _ = migrate(typedb_client, "up")
         with typedb_client.sync_transaction(TransactionType.WRITE) as transaction:
-            _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            _ = transaction.query(
                 "match $instance isa! $type; not { $instance isa typedb_migration; }; "
                 + "not { $instance isa typedb_migration_revision; }; delete $instance;"
             ).resolve()
@@ -63,17 +63,21 @@ def postgres_conninfo(
     )
 
 
-@pytest.fixture(name="_reset_postgres")
-async def reset_postgres(
-    postgres_conninfo: str,
-) -> None:
-    config_file = Path(__file__).resolve().parents[3] / "pyproject.toml"
+@pytest.fixture(name="_migrate_postgres")
+def migrate_postgres(_verify_test_database: None) -> None:
+    config_file = Path(__file__).resolve().parents[3] / "alembic.ini"
 
     command.upgrade(
-        AlembicConfig(toml_file=config_file),
+        AlembicConfig(file_=config_file),
         "head",
     )
 
+
+@pytest.fixture(name="_reset_postgres")
+async def reset_postgres(
+    postgres_conninfo: str,
+    _migrate_postgres: None,
+) -> None:
     async with await AsyncConnection.connect(postgres_conninfo) as connection:
         cursor = await connection.execute(
             """

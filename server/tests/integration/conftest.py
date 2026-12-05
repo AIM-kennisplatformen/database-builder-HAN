@@ -15,6 +15,7 @@ from integration.fixtures.document_ingestion import (
     qdrant_base,
 )
 from integration.fixtures.stores import (
+    migrate_postgres,
     postgres,
     postgres_conninfo,
     postgres_pool,
@@ -30,6 +31,7 @@ __all__ = [
     "document_ingestion_http",
     "document_tokenizer_cache",
     "ingested_document_store",
+    "migrate_postgres",
     "offline_document_tokenizer",
     "orphan_document_operation",
     "pause_embedding_request",

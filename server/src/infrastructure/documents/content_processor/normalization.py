@@ -143,9 +143,9 @@ def _table_section(
     headings: tuple[str, ...],
 ) -> TableSection:
     dataframe = item.export_to_dataframe(doc=document)
-    headers = tuple(str(value) for value in dataframe.columns)  # pyright: ignore[reportAny]
+    headers = tuple(str(value) for value in dataframe.columns)
     rows = tuple(
-        tuple("" if value is None else str(value) for value in row)  # pyright: ignore[reportAny]
+        tuple("" if value is None else str(value) for value in row)
         for row in dataframe.itertuples(index=False, name=None)
     )
     return TableSection(

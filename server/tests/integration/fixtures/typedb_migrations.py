@@ -37,7 +37,7 @@ def migration_database(
             yield typedb_client
     finally:
         if driver.databases.contains(database_name):
-            driver.databases.get(database_name).delete()  # pyright: ignore[reportUnknownMemberType]
+            driver.databases.get(database_name).delete()
         driver.close()
 
 

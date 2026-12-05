@@ -176,8 +176,8 @@ async def test_vectorize_passes_batch_to_openai_sdk_and_restores_index_order(
     assert len(vectors) == 2
     assert len(vectors[0]) == 4096
     assert len(vectors[1]) == 4096
-    assert vectors[0][0] == 0.25
-    assert vectors[1][0] == 0.75
+    assert vectors[0][0] == pytest.approx(0.25)
+    assert vectors[1][0] == pytest.approx(0.75)
 
 
 @pytest.mark.anyio

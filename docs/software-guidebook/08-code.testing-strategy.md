@@ -58,4 +58,6 @@ Split tests when setup branches represent different behaviors.
 
 Each test should protect a real regression, use an expectation independent of the implementation under test, and survive a refactor that preserves behavior. Avoid duplicating scenarios across layers unless each layer verifies a distinct guarantee. Keep schema tests only where they protect a documented API compatibility promise.
 
-Run the suite from `server/` with `uv run pytest`; the [test configuration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pyproject.toml) also provides a coverage task.
+Run the suite from `server/` with `uv run pytest`.
+[pytest.toml](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pytest.toml) configures the test runner.
+Use `uv run poe coverage` to run the [coverage task](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pyproject.toml).

@@ -215,9 +215,7 @@ def _cell(value: str) -> str:
 
 @lru_cache(maxsize=1)
 def _pretrained_tokenizer() -> PreTrainedTokenizerBase:
-    tokenizer = AutoTokenizer.from_pretrained(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        "sentence-transformers/all-MiniLM-L6-v2"
-    )
+    tokenizer = AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
     # This tokenizer only counts tokens; Docling chunkers enforce max_tokens.
     # Avoid transformers' model-input length warning for intentionally whole rows.
     if not isinstance(tokenizer, PreTrainedTokenizerBase):

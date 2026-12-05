@@ -204,7 +204,7 @@ async def sync_employees(
             run_id,
         )
     except BaseException as exc:
-        interrupted = isinstance(exc, anyio.get_cancelled_exc_class() | GeneratorExit)
+        interrupted = isinstance(exc, (anyio.get_cancelled_exc_class(), GeneratorExit))
         if interrupted:
             failure_code = "request_interrupted"
             failure_reason = "Employee sync was interrupted"

@@ -532,7 +532,7 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         closing(TypeDbClient()) as typedb_client,
         typedb_client.sync_transaction(TransactionType.WRITE) as transaction,
     ):
-        _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        _ = transaction.query(
             "given $parent: string, $child: string, $manager: string, $structure_id: string, $management_id: string; "
             + "match $parent_project isa project, has project_id_ubwfris == $parent; "
             + "$identity isa microsoft_identity, has microsoft_identity_id == $manager; "
@@ -708,7 +708,7 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
     synced = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
     assert "event: complete" in synced.text
     failed_completion = create_autospec(
-        workbook_writer_module._complete_workbook,  # pyright: ignore[reportPrivateUsage]
+        workbook_writer_module._complete_workbook,
         spec_set=True,
         side_effect=RuntimeError("Synthetic PostgreSQL finalization failure"),
     )
@@ -906,10 +906,10 @@ def graph_values(
         closing(TypeDbClient()) as typedb_client,
         typedb_client.sync_transaction(TransactionType.READ) as transaction,
     ):
-        answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        answer = transaction.query(
             query, given_rows=[parameters] if parameters is not None else None
         ).resolve()
-        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
         values: set[str] = set()
         for row in rows:
             concept = row.get(name)

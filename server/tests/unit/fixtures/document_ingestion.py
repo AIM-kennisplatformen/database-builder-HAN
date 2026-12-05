@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
-from unittest.mock import MagicMock, create_autospec
+from typing import cast
+from unittest.mock import NonCallableMagicMock, create_autospec
 from uuid import UUID
 
 import pytest
@@ -26,8 +27,11 @@ from domain.ports.documents.writer import (
 
 
 @pytest.fixture
-def source() -> MagicMock:
-    source = create_autospec(DocumentSource, instance=True, spec_set=True)
+def source() -> NonCallableMagicMock:
+    source = cast(
+        NonCallableMagicMock,
+        create_autospec(DocumentSource, instance=True, spec_set=True),
+    )
     source.stream_user_groups.side_effect = _groups
     source.get_content_version.return_value = "v1"
     source.scan_metadata.return_value = DocumentMetadataScan(
@@ -37,8 +41,11 @@ def source() -> MagicMock:
 
 
 @pytest.fixture
-def writer() -> MagicMock:
-    writer = create_autospec(DocumentWriter, instance=True, spec_set=True)
+def writer() -> NonCallableMagicMock:
+    writer = cast(
+        NonCallableMagicMock,
+        create_autospec(DocumentWriter, instance=True, spec_set=True),
+    )
     writer.begin_ingestion.return_value = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
     writer.inventory = create_autospec(DocumentInventory, instance=True, spec_set=True)
     writer.inventory.begin_metadata_run.return_value = MetadataDriveIngestRun(
@@ -48,23 +55,35 @@ def writer() -> MagicMock:
 
 
 @pytest.fixture
-def processor() -> MagicMock:
-    return create_autospec(ContentProcessor, instance=True, spec_set=True)
+def processor() -> NonCallableMagicMock:
+    return cast(
+        NonCallableMagicMock,
+        create_autospec(ContentProcessor, instance=True, spec_set=True),
+    )
 
 
 @pytest.fixture
-def vectorizer() -> MagicMock:
-    return create_autospec(DocumentVectorizer, instance=True, spec_set=True)
+def vectorizer() -> NonCallableMagicMock:
+    return cast(
+        NonCallableMagicMock,
+        create_autospec(DocumentVectorizer, instance=True, spec_set=True),
+    )
 
 
 @pytest.fixture
-def vector_store() -> MagicMock:
-    return create_autospec(DocumentVectorStore, instance=True, spec_set=True)
+def vector_store() -> NonCallableMagicMock:
+    return cast(
+        NonCallableMagicMock,
+        create_autospec(DocumentVectorStore, instance=True, spec_set=True),
+    )
 
 
 @pytest.fixture
-def ingested_store() -> MagicMock:
-    writer = create_autospec(IngestedDocumentStore, instance=True, spec_set=True)
+def ingested_store() -> NonCallableMagicMock:
+    writer = cast(
+        NonCallableMagicMock,
+        create_autospec(IngestedDocumentStore, instance=True, spec_set=True),
+    )
     writer.get_active_generation.return_value = None
     return writer
 

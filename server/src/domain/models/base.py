@@ -15,7 +15,7 @@ class ID[T](ABC):
 
 
 @dataclass(frozen=True)
-class ValueObject(ABC):
+class ValueObject:
     """Mark types that model domain values."""
 
 

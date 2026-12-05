@@ -261,7 +261,7 @@ async def test_employee_source_rejects_invalid_next_link(next_link: str) -> None
     async with graph_client(httpx.MockTransport(respond)) as client:
         source = EmployeeSourceMsGraph(client, GROUP_ID)
         async with aclosing(source.stream_employees(None)) as stream:
-            with pytest.raises(ValueError, match="outside the v1.0 API"):
+            with pytest.raises(ValueError, match=r"outside the v1\.0 API"):
                 await anext(stream)
 
 

@@ -16,9 +16,7 @@ __all__ = ["missing_database"]
 
 
 def alembic_config() -> AlembicConfig:
-    return AlembicConfig(
-        toml_file=Path(__file__).resolve().parents[4] / "pyproject.toml"
-    )
+    return AlembicConfig(file_=Path(__file__).resolve().parents[4] / "alembic.ini")
 
 
 def target_conninfo(database_name: str) -> str:

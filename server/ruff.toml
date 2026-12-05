@@ -1,0 +1,3 @@
+[lint]
+extend-select = ["ANN", "PYI", "PGH003"]
+preview = true

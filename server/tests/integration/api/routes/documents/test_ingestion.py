@@ -493,7 +493,9 @@ async def test_cancelled_ingestion_records_failures_for_selected_files(
             row = await cursor.fetchone()
             assert row is not None
 
-            operation_id = row[0]
+            row_id = row[0]
+            assert isinstance(row_id, UUID)
+            operation_id = row_id
             request_scope.cancel()
 
     assert operation_id is not None

@@ -218,10 +218,11 @@ async def test_employee_sync_preserves_records_when_source_fails(
     error = failure["error"]
 
     assert isinstance(error, dict)
-    assert error["code"] == "employee.source_unavailable"
+    assert cast(dict[str, object], error)["code"] == "employee.source_unavailable"
 
-    progress = failure["progress"]
-    assert isinstance(progress, dict)
+    progress_data = failure["progress"]
+    assert isinstance(progress_data, dict)
+    progress = cast(dict[str, object], progress_data)
     assert progress["processed_count"] == 1
     assert progress["created_count"] == 0
     assert progress["updated_count"] == 1
@@ -280,7 +281,7 @@ async def test_employee_delete_removes_records(
         closing(TypeDbClient()) as typedb_client,
         typedb_client.sync_transaction(TransactionType.WRITE) as transaction,
     ):
-        _ = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        _ = transaction.query(
             "given $id: string, $mail: string, $card_id: string, $contact_id: string; insert "
             + "$person isa person, has person_id == $id; "
             + "$card isa contact_card, has graph_fact_id == $card_id, has mail == $mail; "
@@ -515,10 +516,10 @@ async def published_employees() -> list[Employee]:
             typedb_client, cast(AsyncConnectionPool, main.app.state.postgres_pool)
         )
         with typedb_client.sync_transaction(TransactionType.READ) as transaction:
-            answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            answer = transaction.query(
                 "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;"
             ).resolve()
-            rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+            rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
             identifiers: list[str] = []
             for row in rows:
                 concept = row.get("id")
@@ -656,10 +657,10 @@ def graph_values(
         closing(TypeDbClient()) as typedb_client,
         typedb_client.sync_transaction(TransactionType.READ) as transaction,
     ):
-        answer = transaction.query(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        answer = transaction.query(
             query, given_rows=[parameters] if parameters is not None else None
         ).resolve()
-        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))  # pyright: ignore[reportUnknownMemberType]
+        rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
         values: set[str] = set()
         for row in rows:
             concept = row.get(name)
