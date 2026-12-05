@@ -6,6 +6,13 @@ Use the running FastAPI server's `/docs` for current request shapes and response
 
 Employee sync and document ingestion report progress through server-sent events. Workbook uploads return one JSON response after ingestion. Save the operation ID from the stream or workbook success or ingestion-error response to retrieve the durable outcome under the same Microsoft Graph identity. [Operation lookup and recovery](12-operation-support.md#find-an-operation) · [Document operation example](sharepoint-documents/selection-and-api.md#follow-an-operation)
 
+## Annotation browsing API
+
+The interface uses the server's signed-in Microsoft Graph operator to list groups and their accessible drives.
+Each folder request rechecks group membership and drive access before listing the immediate children in Graph.
+Folder paths are relative to the discovered location, which is the drive root for a group library or the channel folder for a private or shared channel.
+Browsing reads live file and folder names without running ingestion. [Document routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/drives.py) · [Microsoft Graph folder listing](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0)
+
 ## Inputs
 
 | Interface                | Where to find the contract                                                                                                                                                                                                                                                                                                         |

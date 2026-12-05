@@ -4,11 +4,13 @@
 title HAN knowledge platform container diagram
 
 Person(operator, "Ingestion operator", "Runs imports and checks outcomes")
+Person(editor, "Project editor", "Browses groups and their files")
 System_Ext(graph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
 System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
 
-System_Boundary(han, "HAN knowledge platform backend") {
-  Container(api, "Ingestion API", "Python / FastAPI", "Runs employee sync, workbook import, and document ingestion")
+System_Boundary(han, "HAN knowledge platform") {
+  Container(browser, "Annotation browser", "React / TypeScript", "Shows groups, named drives, folders, and files")
+  Container(api, "Ingestion API", "Python / FastAPI", "Runs imports and reads live drive contents for browsing")
 
   ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, inventory, checkpoints, and operation history")
   ContainerDb(typedb, "Knowledge graph", "TypeDB", "Published facts and active document generations")
@@ -16,6 +18,8 @@ System_Boundary(han, "HAN knowledge platform backend") {
 }
 
 Rel_D(operator, api, "Runs imports and checks status", "HTTP / SSE")
+Rel_D(editor, browser, "Browses teams, drives, and folders")
+Rel_D(browser, api, "Lists group drives and folder children", "HTTP / JSON")
 
 Rel_D(api, graph, "Reads employees and files", "HTTPS / delegated")
 Rel_D(api, embeddings, "Embeds passages", "HTTPS")

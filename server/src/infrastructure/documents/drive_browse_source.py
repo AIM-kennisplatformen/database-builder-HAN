@@ -1,0 +1,83 @@
+from collections.abc import AsyncIterator
+from typing import cast, override
+from urllib.parse import quote
+
+from httpx import Response
+from kiota_abstractions.base_request_configuration import RequestConfiguration
+from kiota_abstractions.native_response_handler import NativeResponseHandler
+from kiota_http.middleware.options import ResponseHandlerOption
+from msgraph.graph_service_client import GraphServiceClient
+from pydantic import BaseModel, Field
+
+from domain.ports.documents.drive_browse_source import (
+    DocumentDriveBrowseSource,
+    DocumentDriveItem,
+)
+from domain.ports.documents.group_drive_source import GroupDriveLocation
+from infrastructure.shared.msgraph import (
+    RepeatedGraphNextLinkError,
+    raise_for_graph_error,
+    validate_graph_url,
+)
+
+
+class GraphDriveChild(BaseModel):
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    folder: dict[str, object] | None = None
+    file: dict[str, object] | None = None
+
+
+class GraphDriveChildrenPage(BaseModel):
+    value: list[GraphDriveChild]
+    next_link: str | None = Field(default=None, alias="@odata.nextLink")
+
+
+class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
+    def __init__(self, client: GraphServiceClient) -> None:
+        self.client: GraphServiceClient = client
+
+    @override
+    async def stream_folder_children(
+        self, location: GroupDriveLocation, folder_path: tuple[str, ...]
+    ) -> AsyncIterator[DocumentDriveItem]:
+        builder = (
+            self.client.drives.by_drive_id(location.drive_id)
+            .items.by_drive_item_id(location.root_item_id)
+            .children
+        )
+        drive_id = quote(location.drive_id, safe="")
+        root = (
+            "root"
+            if location.root_item_id == "root"
+            else f"items/{quote(location.root_item_id, safe='')}"
+        )
+        root_url = f"https://graph.microsoft.com/v1.0/drives/{drive_id}/{root}"
+        path = "/".join(quote(segment, safe="") for segment in folder_path)
+        next_url: str | None = (
+            f"{root_url}:/{path}:/children" if path else f"{root_url}/children"
+        )
+        seen_urls: set[str] = set()
+        while next_url is not None:
+            validate_graph_url(next_url)
+            if next_url in seen_urls:
+                raise RepeatedGraphNextLinkError
+            seen_urls.add(next_url)
+            response = cast(
+                Response | None,
+                await builder.with_url(next_url).get(
+                    request_configuration=RequestConfiguration(
+                        options=[ResponseHandlerOption(NativeResponseHandler())]
+                    )
+                ),
+            )
+            if response is None:
+                raise ValueError("Graph returned no drive children page")
+            raise_for_graph_error(response, "Graph rejected the drive children request")
+            page = GraphDriveChildrenPage.model_validate_json(response.content)
+            for item in page.value:
+                if item.folder is not None:
+                    yield DocumentDriveItem(item.id, item.name, "folder")
+                elif item.file is not None:
+                    yield DocumentDriveItem(item.id, item.name, "file")
+            next_url = page.next_link

@@ -34,16 +34,16 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 
 ## Feature Summary
 
-| Feature                       | Description                                                                          | Status      |
-| ----------------------------- | ------------------------------------------------------------------------------------ | ----------- |
-| SharePoint search             | Find project context and cited passages from files the reader can access.            | Planned     |
-| Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned     |
-| Project discovery             | Find related HAN projects and inspect their context.                                 | Planned     |
-| SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented |
-| SharePoint project annotation | Set default project links and override or exclude individual files.                  | Planned     |
-| Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled |
-| Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled |
-| Team billability              | Review billability for a team.                                                       | Unscheduled |
+| Feature                       | Description                                                                          | Status                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
+| SharePoint search             | Find project context and cited passages from files the reader can access.            | Planned                                |
+| Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned                                |
+| Project discovery             | Find related HAN projects and inspect their context.                                 | Planned                                |
+| SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented                            |
+| SharePoint annotation         | Browse groups, drives, folders, and files.                                           | Browsing implemented. Editing planned. |
+| Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled                            |
+| Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled                            |
+| Team billability              | Review billability for a team.                                                       | Unscheduled                            |
 
 Stakeholder discussion confirmed the three HR-related user goals and candidate data points.
 The demonstration can exercise import of reported hours with demo workbooks.
@@ -88,6 +88,11 @@ The MCP identity and authorization design remains open under [issue #17](https:/
 4. The staff member uses the information to decide whether a new project in that topic makes sense.
 
 ### SharePoint Project Annotation Journey
+
+The interface lists the groups returned for the signed-in Graph operator and shows drives with names.
+Opening a drive or folder loads its contents on demand. [Browsing API](07-external-interfaces.md#annotation-browsing-api)
+
+The editing workflow is planned.
 
 1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.
 2. The editor sets or updates the group's default project. For an individual file, the editor can override the default with a different project or exclude the file from project linking.

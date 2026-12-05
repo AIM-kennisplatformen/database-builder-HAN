@@ -6,7 +6,7 @@ The planned Discovery server gives Studio a separate read path. [System context]
 
 ## Container diagram
 
-The diagram shows the running ingestion API, its data stores, and the external services it calls. [Application wiring](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py)
+The diagram shows the annotation browser, the ingestion API, its data stores, and the external services it calls. [Application wiring](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py)
 
 ```plantuml
 {{#include diagrams/system-containers.puml}}
@@ -23,12 +23,13 @@ The diagram shows the running ingestion API, its data stores, and the external s
 
 ### Containers
 
-| Container       | Kind                    | Technology      | Purpose                                                                                    | Communicates with                                                                                             |
-| --------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Ingestion API   | Application process     | Python, FastAPI | Runs operator-requested syncs and imports, and reports their outcomes.                     | Operators over HTTP and SSE, Microsoft Graph and the embedding service over HTTPS, and all three data stores. |
-| Ingestion store | Database service        | PostgreSQL      | Retains imported source records, inventory checkpoints, provenance, and operation history. | Ingestion API via SQL.                                                                                        |
-| Knowledge graph | Database service        | TypeDB          | Holds published facts and records which document generation is active.                     | Ingestion API via TypeQL.                                                                                     |
-| Passage index   | Vector database service | Qdrant          | Holds passage text, locations, and vectors by file and generation.                         | Ingestion API over the Qdrant HTTP API.                                                                       |
+| Container          | Kind                    | Technology        | Purpose                                                                                    | Communicates with                                                                                             |
+| ------------------ | ----------------------- | ----------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Annotation browser | Web application         | React, TypeScript | Displays the signed-in operator's groups and loads folders as needed.                      | Ingestion API over HTTP using the generated OpenAPI types.                                                    |
+| Ingestion API      | Application process     | Python, FastAPI   | Runs operator-requested syncs and imports, and reports their outcomes.                     | Operators over HTTP and SSE, Microsoft Graph and the embedding service over HTTPS, and all three data stores. |
+| Ingestion store    | Database service        | PostgreSQL        | Retains imported source records, inventory checkpoints, provenance, and operation history. | Ingestion API via SQL.                                                                                        |
+| Knowledge graph    | Database service        | TypeDB            | Holds published facts and records which document generation is active.                     | Ingestion API via TypeQL.                                                                                     |
+| Passage index      | Vector database service | Qdrant            | Holds passage text, locations, and vectors by file and generation.                         | Ingestion API over the Qdrant HTTP API.                                                                       |
 
 The [application entry point](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/main.py) wires the running API to its stores and external clients. The [infrastructure chapter](10-infrastructure.md) covers the local runtime and setup.
 

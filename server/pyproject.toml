@@ -82,6 +82,20 @@ help = "Run all linting, formatting, typechecking, coverage, and SonarQube tasks
 sequence = ["coverage", "sonar"]
 ignore_fail = "return_non_zero"
 
+[tool.poe.tasks.openapi]
+help = "Export the default FastAPI schema to openapi.json"
+env = { PYTHONPATH = "src", DELETE_ENDPOINTS__EMPLOYEE = "false", DELETE_ENDPOINTS__UBWFRIS = "false" }
+cmd = '''
+python -c '
+import json
+from pathlib import Path
+from main import app
+
+schema = json.dumps(app.openapi(), indent=2)
+Path("openapi.json").write_text(schema + "\n", encoding="utf-8")
+'
+'''
+
 [tool.poe.tasks.server]
 help = "Run the ingestion server"
 cmd = """

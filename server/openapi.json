@@ -1,0 +1,724 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HAN API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/employees/sync": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Sync employees from external source",
+        "description": "Stream rate-limited progress as employees are staged, followed by a complete or error event. Progress counts are provisional; only the complete event reports committed counts. The total respects the requested limit.",
+        "operationId": "sync_employees_endpoint_api_v1_employees_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeesSyncRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/{operation_id}": {
+      "get": {
+        "tags": [
+          "Operations"
+        ],
+        "summary": "Get Operation Run",
+        "operationId": "get_operation_run_api_v1_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Operation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationRunResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation run not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/drives": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List the current user's group drives",
+        "operationId": "get_group_drives_endpoint_api_v1_documents_groups_drives_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupDrivesResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Get Group Drives Endpoint Api V1 Documents Groups Drives Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/children": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List the files and folders inside a group drive folder",
+        "operationId": "list_drive_children_endpoint_api_v1_documents_groups__group_id__drives__drive_id__children_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "folder_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Folder path relative to the group's drive root",
+              "default": "",
+              "title": "Folder Path"
+            },
+            "description": "Folder path relative to the group's drive root"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentDriveItemResponse"
+                  },
+                  "title": "Response List Drive Children Endpoint Api V1 Documents Groups  Group Id  Drives  Drive Id  Children Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/{group_id}/ingestion": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Ingest selected documents from a member group's drives",
+        "operationId": "ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentIngestRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ubwfris/snapshots/ib": {
+      "post": {
+        "tags": [
+          "UBWFRIS snapshots"
+        ],
+        "summary": "Import an IB workbook snapshot",
+        "description": "Import an IB workbook and return its completed snapshot and operation IDs.",
+        "operationId": "upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UbwfrisIngestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ubwfris/snapshots/rha": {
+      "post": {
+        "tags": [
+          "UBWFRIS snapshots"
+        ],
+        "summary": "Import an RHA workbook snapshot",
+        "description": "Import an RHA workbook and return its completed snapshot and operation IDs.",
+        "operationId": "upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UbwfrisIngestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "IB Excel workbook"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"
+      },
+      "Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "RHA Excel workbook"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"
+      },
+      "DocumentDriveItemResponse": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "file"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "name",
+          "kind"
+        ],
+        "title": "DocumentDriveItemResponse"
+      },
+      "DocumentIngestRequestBody": {
+        "properties": {
+          "include": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentIngestionDriveSelectorBody"
+            },
+            "type": "array",
+            "title": "Include",
+            "description": "Drive, folder, and file-type selectors; empty selects every drive"
+          },
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentIngestionDriveSelectorBody"
+            },
+            "type": "array",
+            "title": "Exclude",
+            "description": "Drive, folder, and file-type exclusions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DocumentIngestRequestBody"
+      },
+      "DocumentIngestionDriveSelectorBody": {
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Drive Id"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extensions"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Depth",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "drive_id"
+        ],
+        "title": "DocumentIngestionDriveSelectorBody"
+      },
+      "DriveResponse": {
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "title": "Drive Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drive_id",
+          "name"
+        ],
+        "title": "DriveResponse"
+      },
+      "EmployeesSyncRequestBody": {
+        "properties": {
+          "limit_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Count"
+          }
+        },
+        "type": "object",
+        "title": "EmployeesSyncRequestBody"
+      },
+      "GroupDrivesResponse": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "drives": {
+            "items": {
+              "$ref": "#/components/schemas/DriveResponse"
+            },
+            "type": "array",
+            "title": "Drives"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "group_name",
+          "drives"
+        ],
+        "title": "GroupDrivesResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "OperationRunResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "domain_ids": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Domain Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "started_at",
+          "finished_at",
+          "summary",
+          "failure_code",
+          "domain_ids"
+        ],
+        "title": "OperationRunResponse"
+      },
+      "UbwfrisIngestResponse": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "row_type": {
+            "type": "string",
+            "enum": [
+              "ib",
+              "rha"
+            ],
+            "title": "Row Type"
+          },
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "processed_rows": {
+            "type": "integer",
+            "title": "Processed Rows"
+          },
+          "created_rows": {
+            "type": "integer",
+            "title": "Created Rows"
+          },
+          "skipped_rows": {
+            "type": "integer",
+            "title": "Skipped Rows"
+          },
+          "skipped_row_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Skipped Row Numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation_id",
+          "snapshot_id",
+          "row_type",
+          "total_rows",
+          "processed_rows",
+          "created_rows",
+          "skipped_rows",
+          "skipped_row_numbers"
+        ],
+        "title": "UbwfrisIngestResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

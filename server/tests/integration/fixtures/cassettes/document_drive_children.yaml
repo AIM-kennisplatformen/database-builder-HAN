@@ -1,0 +1,79 @@
+interactions:
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":"group-1","displayName":"Research","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
+    response:
+      body:
+        string: '{"value":[{"id":"channel-1","membershipType":"private"}]}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels/channel-1/filesFolder
+    response:
+      body:
+        string: '{"id":"channel-root","parentReference":{"driveId":"channel-drive"}}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive
+    response:
+      body:
+        string: '{"id":"channel-drive","name":"Channel Documents"}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/channel-root:/Research%20%26%20Design:/children
+    response:
+      body:
+        string: '{"value":[{"id":"folder-1","name":"Drafts","folder":{"childCount":0}}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/drives/channel-drive/items/channel-root:/Research%20%26%20Design:/children?$skiptoken=next"}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+  - request:
+      body: ""
+      headers: { accept: [application/json] }
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/channel-root:/Research%20%26%20Design:/children?$skiptoken=next
+    response:
+      body:
+        string: '{"value":[{"id":"file-1","name":"Brief.pdf","file":{}},{"id":"shortcut-1","name":"Shortcut","remoteItem":{}}]}'
+      headers:
+        content-type: [application/json]
+      status: { code: 200, message: OK }
+version: 1

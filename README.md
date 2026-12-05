@@ -4,6 +4,15 @@ Database builder Application for the HAN app
 
 The [Software Guidebook](docs/software-guidebook/00-index.md) explains the system's goals and provides a chapter-by-chapter guide for developers.
 
+## Annotation interface
+
+Start the API with `uv run poe server` from `server/`.
+From `client/`, run `npm ci` and `npm run dev`, then open the URL printed by Vite+.
+The dev server proxies API requests to `http://127.0.0.1:8001` by default.
+Set `VITE_API_PROXY_TARGET` if the API runs at a different address.
+After changing the API contract, run `uv run poe openapi` from `server/` to refresh [the OpenAPI schema](server/openapi.json).
+Then run `npm run generate:api` from `client/` and include both generated files in the contract change.
+
 ## Streamed progress
 
 Employee sync and document ingestion return server-sent events. Set `STREAM_PROGRESS_INTERVAL_SECONDS` in the server environment to control the minimum time between employee-sync progress events. The default is `0.25` seconds. Set it to `0` to send every progress event. The first progress event and the final complete or error event are sent immediately. Document ingestion's per-file events bypass this limiter.

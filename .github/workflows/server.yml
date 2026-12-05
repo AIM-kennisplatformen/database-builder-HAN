@@ -45,6 +45,17 @@ jobs:
       - name: Type check (ty)
         run: uv run --locked ty check
 
+      - name: Verify OpenAPI schema is up to date
+        env:
+          GRAPH__REDIRECT_URI: "http://localhost"
+        run: |
+          git ls-files --error-unmatch -- openapi.json
+          uv run --locked poe openapi
+          if ! git diff --exit-code -- openapi.json; then
+            echo "::error file=server/openapi.json::Run 'uv run poe openapi' from server/ and commit the regenerated schema."
+            exit 1
+          fi
+
       - name: Start test databases
         id: databases
         working-directory: .

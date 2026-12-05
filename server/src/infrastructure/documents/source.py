@@ -7,11 +7,15 @@ from msgraph.graph_service_client import GraphServiceClient
 
 from domain.models.documents.content_preparation import SourceFile
 from domain.models.documents.metadata_selection import MetadataSelection
+from domain.ports.documents.drive_browse_source import DocumentDriveItem
 from domain.ports.documents.group_drive_source import GroupDriveLocation, UserGroup
 from domain.ports.documents.metadata_source import DocumentMetadataScan
 from domain.ports.documents.source import DocumentSource
 from infrastructure.documents.content_source import (
     DocumentContentSourceMsGraph,
+)
+from infrastructure.documents.drive_browse_source import (
+    DocumentDriveBrowseSourceMsGraph,
 )
 from infrastructure.documents.group_drive_source import GroupDriveSourceMsGraph
 from infrastructure.documents.metadata_source.msgraph import (
@@ -24,6 +28,9 @@ class DocumentSourceMsGraph(DocumentSource):
 
     def __init__(self, client: GraphServiceClient) -> None:
         self._groups: GroupDriveSourceMsGraph = GroupDriveSourceMsGraph(client)
+        self._browse: DocumentDriveBrowseSourceMsGraph = (
+            DocumentDriveBrowseSourceMsGraph(client)
+        )
         self._metadata: DocumentMetadataSourceSharePoint = (
             DocumentMetadataSourceSharePoint(client)
         )
@@ -40,6 +47,12 @@ class DocumentSourceMsGraph(DocumentSource):
         self, group_id: str
     ) -> AsyncIterator[GroupDriveLocation]:
         return self._groups.stream_group_drive_locations(group_id)
+
+    @override
+    def stream_folder_children(
+        self, location: GroupDriveLocation, folder_path: tuple[str, ...]
+    ) -> AsyncIterator[DocumentDriveItem]:
+        return self._browse.stream_folder_children(location, folder_path)
 
     @override
     async def scan_metadata(
