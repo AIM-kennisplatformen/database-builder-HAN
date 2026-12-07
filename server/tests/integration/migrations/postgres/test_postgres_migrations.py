@@ -42,6 +42,8 @@ def test_upgrade_creates_missing_database_and_preserves_existing_data(
     expected_head = ScriptDirectory.from_config(migration_config).get_current_head()
 
     expected_tables = {
+        "annotation_drive_items",
+        "annotation_team_defaults",
         "operation_runs",
         "employee_sync_staging",
         "graph_provenance",

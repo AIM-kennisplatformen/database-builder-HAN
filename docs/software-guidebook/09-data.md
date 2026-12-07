@@ -12,6 +12,17 @@
 | The active passages for a file              | Find the active generation in PostgreSQL by Microsoft Graph drive and item IDs. Use those IDs and the generation to read the corresponding Qdrant points. [Publication and storage](sharepoint-documents/processing-and-storage.md#storage-responsibilities)                                                                                                                                                                                          |
 | The outcome of an import or sync            | Use the operation ID and look up its persisted status under the same operator identity. [Operation and Support](12-operation-support.md)                                                                                                                                                                                                                                                                                                              |
 
+## Saved annotations
+
+PostgreSQL stores team defaults by Microsoft Graph group ID and folder and file annotations by drive and item ID.
+If the same item appears under two teams, both teams refer to the same saved annotation.
+Names and paths can change without losing the annotation, and a file can be annotated before ingestion.
+Each save records the latest editor and edit time. [PostgreSQL migration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/019_annotations.py)
+
+The saved payload validates editable fields, relation roles, and references to entities defined in the same annotation.
+References to existing graph entities are resolved when publication is implemented.
+The annotation API reads and replaces these saved records. [Annotation editing API](07-external-interfaces.md#annotation-editing-api) · [Annotation payload](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/models/annotations.py) · [Storage adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/store.py)
+
 ## Interpreting source evidence
 
 Use stable source identifiers to support joins. A workbook name is evidence to resolve against the employee directory, and an unresolved or ambiguous reference can still support facts about the source row or project. Attributing participation to a specific colleague requires a resolved identity. [Workbook validation notes](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9#issuecomment-7380589549) · [Workbook publication](06-software-architecture.md#publication-and-recovery)

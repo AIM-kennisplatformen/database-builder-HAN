@@ -22,6 +22,8 @@ from domain.ports.operation_run_store import OperationRunReader
 from domain.ports.ubwfris.parser import UbwfrisParser
 from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.employee_resolution import EmployeeResolver
+from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
+from infrastructure.annotations.store import AnnotationStorePostgres
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
 from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
 from infrastructure.employees.store.profile_publication import (
@@ -48,6 +50,7 @@ class ApplicationState(Protocol):
     employee_directory: EmployeeDirectoryTypeDb
     employee_profiles: EmployeeProfilePublicationTypeDb
     workbook_graph: WorkbookGraphTypeDb
+    annotation_entity_search: AnnotationEntitySearchTypeDb
 
 
 def _state(request: Request) -> ApplicationState:
@@ -60,6 +63,16 @@ def get_employee_source(request: Request) -> EmployeeSource:
 
 def get_postgres_pool(request: Request) -> AsyncConnectionPool:
     return _state(request).postgres_pool
+
+
+def get_annotation_store(
+    pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+) -> AnnotationStorePostgres:
+    return AnnotationStorePostgres(pool)
+
+
+def get_annotation_entity_search(request: Request) -> AnnotationEntitySearchTypeDb:
+    return _state(request).annotation_entity_search
 
 
 def get_operation_run_reader(

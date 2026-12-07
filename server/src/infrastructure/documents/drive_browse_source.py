@@ -7,7 +7,7 @@ from kiota_abstractions.base_request_configuration import RequestConfiguration
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph.graph_service_client import GraphServiceClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from domain.ports.documents.drive_browse_source import (
     DocumentDriveBrowseSource,
@@ -33,9 +33,94 @@ class GraphDriveChildrenPage(BaseModel):
     next_link: str | None = Field(default=None, alias="@odata.nextLink")
 
 
+class GraphDriveItemParent(BaseModel):
+    id: str | None = None
+    drive_id: str | None = Field(default=None, alias="driveId")
+
+
+class GraphDriveAccessItem(BaseModel):
+    id: str | None = None
+    folder: dict[str, object] | None = None
+    file: dict[str, object] | None = None
+    remote_item: dict[str, object] | None = Field(default=None, alias="remoteItem")
+    deleted: dict[str, object] | None = None
+    parent_reference: GraphDriveItemParent | None = Field(
+        default=None, alias="parentReference"
+    )
+
+
 class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
     def __init__(self, client: GraphServiceClient) -> None:
         self.client: GraphServiceClient = client
+
+    @override
+    async def can_access_item(self, location: GroupDriveLocation, item_id: str) -> bool:
+        if (
+            not item_id
+            or item_id in {".", ".."}
+            or location.root_item_id in {".", ".."}
+            or location.drive_id in {".", ".."}
+        ):
+            return False
+        seen_ids: set[str] = set()
+        current_id = item_id
+        while current_id not in seen_ids:
+            seen_ids.add(current_id)
+            item = await self._get_access_item(location.drive_id, current_id)
+            if item is None or (current_id != item_id and item.folder is None):
+                return False
+            if location.root_item_id == "root" or current_id == location.root_item_id:
+                return True
+            parent = item.parent_reference
+            if (
+                parent is None
+                or parent.drive_id != location.drive_id
+                or not parent.id
+                or parent.id in {".", ".."}
+            ):
+                return False
+            current_id = parent.id
+        return False
+
+    async def _get_access_item(
+        self, drive_id: str, item_id: str
+    ) -> GraphDriveAccessItem | None:
+        url = (
+            "https://graph.microsoft.com/v1.0/drives/"
+            f"{quote(drive_id, safe='')}/items/{quote(item_id, safe='')}"
+        )
+        response = cast(
+            Response | None,
+            await self.client.drives.by_drive_id(drive_id)
+            .items.by_drive_item_id(item_id)
+            .with_url(url)
+            .get(
+                request_configuration=RequestConfiguration(
+                    options=[ResponseHandlerOption(NativeResponseHandler())]
+                )
+            ),
+        )
+        if response is None or response.status_code in {403, 404}:
+            return None
+        raise_for_graph_error(response, "Graph rejected the drive item access check")
+        try:
+            item = GraphDriveAccessItem.model_validate_json(response.content)
+        except ValidationError:
+            return None
+        parent_drive_id = (
+            item.parent_reference.drive_id
+            if item.parent_reference is not None
+            else None
+        )
+        if (
+            item.id != item_id
+            or (item.folder is None and item.file is None)
+            or item.remote_item is not None
+            or item.deleted is not None
+            or parent_drive_id not in {None, drive_id}
+        ):
+            return None
+        return item
 
     @override
     async def stream_folder_children(

@@ -143,7 +143,8 @@ IB remaining hours come from the workbook. Choose which snapshots to use before 
 
 ## Annotations
 
-A SharePoint document can be annotated before ingestion. [Document identity and processing state](adr/ADR-010-document-processing-state.md) · [Planned editor interface](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
+A SharePoint document can be annotated before ingestion.
+Editor annotations are saved in PostgreSQL for later publication to the knowledge graph. [Saved annotations](09-data.md#saved-annotations) · [Document identity and processing state](adr/ADR-010-document-processing-state.md) · [Planned editor interface](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
 
 ### Topics
 

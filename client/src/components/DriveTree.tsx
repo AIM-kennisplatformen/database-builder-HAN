@@ -8,6 +8,7 @@ export type DriveTreeEntry = {
   path: string;
   kind: "folder" | "file";
   name: string;
+  itemId?: string;
 };
 
 type FolderProps = {
@@ -15,6 +16,7 @@ type FolderProps = {
   driveId: string;
   folderPath: string;
   renderAction?: (entry: DriveTreeEntry) => ReactNode;
+  renderEndAction?: (entry: DriveTreeEntry) => ReactNode;
 };
 
 export function DriveTree({
@@ -22,7 +24,8 @@ export function DriveTree({
   driveId,
   name,
   renderAction,
-}: Omit<FolderProps, "folderPath"> & { name: string }) {
+  renderEndAction,
+}: Readonly<Omit<FolderProps, "folderPath"> & { name: string }>) {
   return (
     <Folder
       groupId={groupId}
@@ -30,6 +33,7 @@ export function DriveTree({
       folderPath=""
       name={name}
       renderAction={renderAction}
+      renderEndAction={renderEndAction}
     />
   );
 }
@@ -39,21 +43,26 @@ function Folder({
   driveId,
   folderPath,
   name,
+  itemId,
   renderAction,
-}: FolderProps & { name: string }) {
+  renderEndAction,
+}: Readonly<FolderProps & { name: string; itemId?: string }>) {
   const [opened, setOpened] = useState(false);
-  const action = renderAction?.({ driveId, path: folderPath, kind: "folder", name });
+  const entry: DriveTreeEntry = { driveId, path: folderPath, kind: "folder", name, itemId };
+  const action = renderAction?.(entry);
+  const endAction = renderEndAction?.(entry);
 
   return (
     <div className="relative">
       {action && <div className="absolute left-2 top-2.5">{action}</div>}
+      {endAction && <div className="absolute right-2 top-1.5">{endAction}</div>}
       <details
         onToggle={(event) => {
           if (event.currentTarget.open) setOpened(true);
         }}
       >
         <summary
-          className={`cursor-pointer rounded py-2 pr-2 font-medium hover:bg-slate-100 ${action ? "pl-9" : "pl-2"}`}
+          className={`cursor-pointer wrap-anywhere rounded py-2 font-medium hover:bg-slate-100 ${action ? "pl-9" : "pl-2"} ${endAction ? "pr-20" : "pr-2"}`}
         >
           {name}
         </summary>
@@ -65,6 +74,7 @@ function Folder({
               driveId={driveId}
               folderPath={folderPath}
               renderAction={renderAction}
+              renderEndAction={renderEndAction}
             />
           </div>
         )}
@@ -73,7 +83,13 @@ function Folder({
   );
 }
 
-function FolderChildren({ groupId, driveId, folderPath, renderAction }: FolderProps) {
+function FolderChildren({
+  groupId,
+  driveId,
+  folderPath,
+  renderAction,
+  renderEndAction,
+}: Readonly<FolderProps>) {
   const load = useCallback(
     (signal: AbortSignal) => listFolderChildren(groupId, driveId, folderPath, signal),
     [groupId, driveId, folderPath],
@@ -88,6 +104,7 @@ function FolderChildren({ groupId, driveId, folderPath, renderAction }: FolderPr
     <ul className="pb-2">
       {result.data.map((item) => {
         const path = folderPath ? `${folderPath}/${item.name}` : item.name;
+        const entry = { driveId, path, kind: item.kind, name: item.name, itemId: item.item_id };
         return (
           <li key={item.item_id}>
             {item.kind === "folder" ? (
@@ -96,12 +113,15 @@ function FolderChildren({ groupId, driveId, folderPath, renderAction }: FolderPr
                 driveId={driveId}
                 folderPath={path}
                 name={item.name}
+                itemId={item.item_id}
                 renderAction={renderAction}
+                renderEndAction={renderEndAction}
               />
             ) : (
               <div className="flex items-start gap-3 px-2 py-2">
-                {renderAction?.({ driveId, path, kind: "file", name: item.name })}
-                <span className="wrap-anywhere">{item.name}</span>
+                {renderAction?.(entry)}
+                <span className="min-w-0 flex-1 wrap-anywhere">{item.name}</span>
+                {renderEndAction?.(entry)}
               </div>
             )}
           </li>

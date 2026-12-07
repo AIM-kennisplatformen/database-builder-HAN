@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { ingestDocuments } from "../api/ingestion";
 import { DriveTree, type DriveTreeEntry } from "../components/DriveTree";
@@ -35,24 +35,35 @@ type State =
     }
   | { status: "error" | "cancelled"; message: string; progress?: Progress };
 
-export function TeamIngestion({ groupId, drives }: { groupId: string; drives: Drive[] }) {
+export function TeamIngestion({
+  groupId,
+  drives,
+  renderAnnotationAction,
+  hasUnsavedAnnotation = false,
+}: {
+  groupId: string;
+  drives: Drive[];
+  renderAnnotationAction?: (entry: DriveTreeEntry) => ReactNode;
+  hasUnsavedAnnotation?: boolean;
+}) {
   const [rules, setRules] = useState<SelectionRule[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
   const active = useRef<AbortController | null>(null);
   const running = state.status === "running";
-  const blocker = useBlocker(running);
+  const shouldBlockNavigation = running || hasUnsavedAnnotation;
+  const blocker = useBlocker(shouldBlockNavigation);
   const locked = running || state.status === "preparing" || state.status === "review";
 
   useEffect(() => () => active.current?.abort(), []);
 
   useEffect(() => {
-    if (!running) return;
+    if (!shouldBlockNavigation) return;
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       event.preventDefault();
     }
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [running]);
+  }, [shouldBlockNavigation]);
 
   async function reviewSelection() {
     if (active.current) return;
@@ -162,7 +173,7 @@ export function TeamIngestion({ groupId, drives }: { groupId: string; drives: Dr
 
   return (
     <>
-      <section aria-label="Document ingestion" className="mb-4">
+      <section aria-label="Document ingestion" className="mb-4" hidden={drives.length === 0}>
         <div className="flex flex-wrap gap-2">
           <button
             className="cursor-pointer rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:cursor-default disabled:bg-slate-400"
@@ -217,18 +228,23 @@ export function TeamIngestion({ groupId, drives }: { groupId: string; drives: Dr
         )}
       </section>
 
-      <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white px-2">
-        {drives.map((drive) => (
-          <li key={drive.drive_id}>
-            <DriveTree
-              groupId={groupId}
-              driveId={drive.drive_id}
-              name={drive.name}
-              renderAction={renderSelection}
-            />
-          </li>
-        ))}
-      </ul>
+      {drives.length === 0 ? (
+        <p>No named drives are available for this team.</p>
+      ) : (
+        <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white px-2">
+          {drives.map((drive) => (
+            <li key={drive.drive_id}>
+              <DriveTree
+                groupId={groupId}
+                driveId={drive.drive_id}
+                name={drive.name}
+                renderAction={renderSelection}
+                renderEndAction={renderAnnotationAction}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
 
       {state.status === "review" && (
         <IngestionDialog
@@ -270,9 +286,12 @@ export function TeamIngestion({ groupId, drives }: { groupId: string; drives: Dr
           }}
           onCancel={blocker.reset}
         >
-          <p>
-            Leaving this page can interrupt ingestion. Results already published remain available.
-          </p>
+          {running && (
+            <p>
+              Leaving this page can interrupt ingestion. Results already published remain available.
+            </p>
+          )}
+          {hasUnsavedAnnotation && <p>Unsaved annotation changes may be lost.</p>}
         </IngestionDialog>
       )}
     </>

@@ -4,27 +4,27 @@
 title HAN knowledge platform container diagram
 
 Person(operator, "Ingestion operator", "Runs imports and checks outcomes")
-Person(editor, "Project editor", "Browses groups and their files")
+Person(editor, "Project editor", "Edits team defaults and file and folder annotations")
 System_Ext(graph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
 System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
 
 System_Boundary(han, "HAN knowledge platform") {
-  Container(browser, "Annotation browser", "React / TypeScript", "Browses group files and starts ingestion for selected files")
-  Container(api, "Ingestion API", "Python / FastAPI", "Runs imports and reads live drive contents for browsing")
+  Container(browser, "Annotation browser", "React / TypeScript", "Browses group files, edits annotations, and starts ingestion")
+  Container(api, "Ingestion API", "Python / FastAPI", "Runs imports, reads live drive contents, and serves the annotation editing API")
 
-  ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, checkpoints, operation history, and active document generations")
+  ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, checkpoints, operation history, active document generations, and saved annotations")
   ContainerDb(typedb, "Knowledge graph", "TypeDB", "Published facts and SharePoint document identities")
   ContainerDb(qdrant, "Passage index", "Qdrant", "Passage text and vectors grouped by document generation")
 }
 
 Rel_D(operator, api, "Runs imports and checks status", "HTTP / SSE")
-Rel_D(editor, browser, "Browses teams, drives, and folders")
-Rel_D(browser, api, "Browses drives and starts ingestion", "HTTP / SSE")
+Rel_D(editor, browser, "Browses teams and edits annotations")
+Rel_D(browser, api, "Browses drives, saves annotations, and starts ingestion", "HTTP / SSE")
 
 Rel_D(api, graph, "Reads employees and files", "HTTPS / delegated")
 Rel_D(api, embeddings, "Embeds passages", "HTTPS")
-Rel_D(api, postgres, "Records outcomes and activates generations", "SQL")
-Rel_D(api, typedb, "Publishes facts and records documents", "TypeQL")
+Rel_D(api, postgres, "Records outcomes, activates generations, and saves annotations", "SQL")
+Rel_D(api, typedb, "Publishes facts and finds existing entities", "TypeQL")
 Rel_D(api, qdrant, "Writes passage generations", "HTTP API")
 
 Lay_R(postgres, qdrant)

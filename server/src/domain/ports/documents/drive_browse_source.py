@@ -13,6 +13,10 @@ class DocumentDriveItem:
 
 
 class DocumentDriveBrowseSource(Protocol):
+    async def can_access_item(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> bool: ...
+
     def stream_folder_children(
         self, location: GroupDriveLocation, folder_path: tuple[str, ...]
     ) -> AsyncIterator[DocumentDriveItem]: ...

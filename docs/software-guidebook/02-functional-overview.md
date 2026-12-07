@@ -34,16 +34,16 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 
 ## Feature Summary
 
-| Feature                       | Description                                                                          | Status                                 |
-| ----------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
-| SharePoint search             | Find project context and cited passages from files the reader can access.            | Planned                                |
-| Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned                                |
-| Project discovery             | Find related HAN projects and inspect their context.                                 | Planned                                |
-| SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented                            |
-| SharePoint annotation         | Browse groups, drives, folders, and files.                                           | Browsing implemented. Editing planned. |
-| Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled                            |
-| Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled                            |
-| Team billability              | Review billability for a team.                                                       | Unscheduled                            |
+| Feature                       | Description                                                                          | Status                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| SharePoint search             | Find project context and cited passages from files the reader can access.            | Planned                                        |
+| Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned                                        |
+| Project discovery             | Find related HAN projects and inspect their context.                                 | Planned                                        |
+| SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented                                    |
+| SharePoint annotation         | Browse groups, drives, and items, edit typed annotations, and copy team defaults.    | Editor implemented. Graph publication planned. |
+| Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled                                    |
+| Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled                                    |
+| Team billability              | Review billability for a team.                                                       | Unscheduled                                    |
 
 Stakeholder discussion confirmed the three HR-related user goals and candidate data points.
 The demonstration can exercise import of reported hours with demo workbooks.
@@ -94,7 +94,16 @@ Opening a drive or folder loads its contents on demand. [Browsing API](07-extern
 
 The team page can also start ingestion for selected files and folders and follow the operation. [Start ingestion](sharepoint-documents/selection-and-api.md#start-ingestion-from-the-annotation-interface)
 
-The editing workflow is planned.
+Open the side panel from **Edit team defaults** or **Edit** beside a file or folder.
+The editor can add entities, relations, and metadata, and search TypeDB for existing entities. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
+
+**Fill empty sections** fills entities and relations independently.
+When copied relations need local entities, the editor includes the referenced entities even if the entities section already has values.
+**Replace all values** uses both sections from the team defaults.
+A file copy changes its draft until the editor saves.
+A folder copy asks for confirmation, then saves changes to the folder and its descendants item by item and reports any failures. [Editor](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/annotations/AnnotationPanel.tsx)
+
+Graph publication and the effective project-default workflow are planned.
 
 1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.
 2. The editor sets or updates the group's default project. For an individual file, the editor can override the default with a different project or exclude the file from project linking.
@@ -109,5 +118,5 @@ The [annotation requirements in issue #20](https://github.com/AIM-kennisplatform
 | Term                 | Definition                                                                                                                                                                                                                  |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Expertise connection | A sourced association between a colleague and a topic, such as a recorded skill or participation in a related project. A project association does not by itself establish that the colleague has a verified personal skill. |
-| Document             | A SharePoint file identified by its drive and item IDs that can be annotated before ingestion. [Annotation schema](09-data.md#annotation-schema)                                                                            |
+| Document             | A SharePoint file identified by its drive and item IDs that can be annotated before ingestion. [Annotation schema](09-data.typedb.md#annotations)                                                                           |
 | Project annotation   | An editor's project title, description, and topic tags, together with the rules that link inventoried files to the project.                                                                                                 |

@@ -17,6 +17,7 @@ from api.routes.employees.router import router as employees_router
 from api.routes.operations import router as operations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
+from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
 from infrastructure.documents.source import DocumentSourceMsGraph
 from infrastructure.documents.vector_store.qdrant import (
@@ -101,6 +102,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             app.state.document_vector_store = QdrantDocumentVectorStore(qdrant_base)
             typedb_client = TypeDbClient()
             _ = cleanup.callback(typedb_client.close)
+            app.state.annotation_entity_search = AnnotationEntitySearchTypeDb(
+                typedb_client
+            )
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(
                 typedb_client
             )

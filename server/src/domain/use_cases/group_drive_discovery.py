@@ -97,6 +97,17 @@ async def list_group_drives(
     """
     if not group_id.strip():
         raise ValueError("group_id is required")
+    group = await get_user_group(user_id, group_id, source)
+    locations: dict[str, GroupDriveLocation] = {}
+    async for location in source.stream_group_drive_locations(group_id):
+        _ = locations.setdefault(location.drive_id, location)
+    return GroupDriveCollection(group.id, group.name, tuple(locations.values()))
+
+
+async def get_user_group(
+    user_id: str, group_id: str, source: GroupDriveSource
+) -> UserGroup:
+    """Resolve a group through the user's current direct memberships."""
     group = next(
         (
             group
@@ -107,7 +118,4 @@ async def list_group_drives(
     )
     if group is None:
         raise GroupDriveNotAccessible("Group is not accessible to the caller")
-    locations: dict[str, GroupDriveLocation] = {}
-    async for location in source.stream_group_drive_locations(group_id):
-        _ = locations.setdefault(location.drive_id, location)
-    return GroupDriveCollection(group.id, group.name, tuple(locations.values()))
+    return group

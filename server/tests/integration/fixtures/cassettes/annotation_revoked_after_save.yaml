@@ -1,0 +1,181 @@
+interactions:
+  - &id001
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":"group-1","displayName":"Research","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - &id002
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - &id003
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
+    response:
+      body:
+        string: '{"value":[{"id":"channel-1","membershipType":"private"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - &id004
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels/channel-1/filesFolder
+    response:
+      body:
+        string: '{"id":"channel-root","parentReference":{"driveId":"channel-drive"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - &id005
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive
+    response:
+      body:
+        string: '{"id":"channel-drive","name":"Channel Documents"}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/item-1
+    response:
+      body:
+        string: '{"id":"item-1","name":"Research.pdf","file":{},"parentReference":{"driveId":"channel-drive","id":"nested-folder"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/nested-folder
+    response:
+      body:
+        string: '{"id":"nested-folder","folder":{},"parentReference":{"driveId":"channel-drive","id":"channel-root"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/channel-root
+    response:
+      body:
+        string: '{"id":"channel-root","folder":{},"parentReference":{"driveId":"channel-drive","id":"drive-root"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - &id006
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/me-token-to-replace
+    response:
+      body:
+        string: '{"id":"operator"}'
+      headers:
+        content-type:
+          - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
+      status:
+        code: 200
+        message: OK
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - &id007
+    request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/item-1
+    response:
+      body:
+        string: '{"error":{"code":"accessDenied","message":"Private Graph details"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 403
+        message: Forbidden
+  - *id006
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id007
+version: 1

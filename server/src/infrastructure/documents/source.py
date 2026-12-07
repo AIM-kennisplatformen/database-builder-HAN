@@ -49,6 +49,10 @@ class DocumentSourceMsGraph(DocumentSource):
         return self._groups.stream_group_drive_locations(group_id)
 
     @override
+    async def can_access_item(self, location: GroupDriveLocation, item_id: str) -> bool:
+        return await self._browse.can_access_item(location, item_id)
+
+    @override
     def stream_folder_children(
         self, location: GroupDriveLocation, folder_path: tuple[str, ...]
     ) -> AsyncIterator[DocumentDriveItem]:
