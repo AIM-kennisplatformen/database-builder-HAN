@@ -75,7 +75,9 @@ ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.sonar]
 help = "Run SonarQube analysis"
-cmd = "pysonar --sonar-project-key=han --sonar-python-coverage-report-paths=coverage.xml"
+cmd = "pysonar"
+envfile = { optional = "../.env.sonar" }
+env = { SONAR_TOKEN = "${SONAR_SERVER_TOKEN}" }
 
 [tool.poe.tasks.analyze]
 help = "Run all linting, formatting, typechecking, coverage, and SonarQube tasks"

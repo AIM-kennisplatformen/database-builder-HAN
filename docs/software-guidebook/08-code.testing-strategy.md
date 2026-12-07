@@ -62,7 +62,21 @@ Run the suite from `server/` with `uv run pytest`.
 [pytest.toml](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pytest.toml) configures the test runner.
 Use `uv run poe coverage` to run the [coverage task](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/pyproject.toml).
 
-## Client tests
+## Local SonarQube
+
+Keep `SONAR_TOKEN` in the ignored `.env.sonar` file in the repository root.
+From that directory, start SonarQube and its MCP service with `docker compose --env-file .env.sonar -f compose.development.yaml up -d --wait sonarqube-mcp`.
+Compose passes the token to the MCP service as `SONARQUBE_TOKEN`, and the service connects to SonarQube over the Compose network.
+
+In the same file, set `SONAR_SERVER_TOKEN` to the project analysis token for `han-server` and `SONAR_CLIENT_TOKEN` to the project analysis token for `han-client`.
+Run `uv run poe sonar` from `server/` or `npm run sonar` from `client/` to load and use the matching token automatically.
+The server and client scanners default to `http://localhost:9000`.
+Export `SONAR_HOST_URL` to use a different instance.
+
+## Client development checks
 
 Put client tests in `client/tests/` and mirror the directory structure of `client/src/`.
-Run client tests from `client/` with `npm exec -- vp test run`.
+From `client/`, run `npm run check` for formatting, linting, and type checking, then `npm exec -- vp test run` for tests.
+
+On first setup, create a local project with the key `han-client` if it does not exist.
+Review the results in the `han-client` project in SonarQube or through the SonarQube MCP server.

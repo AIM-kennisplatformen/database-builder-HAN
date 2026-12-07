@@ -111,6 +111,10 @@ For server source, migration or test changes, execute the following from `server
 2. If it succeeds, run `uv run poe coverage --cov <MODULE> <TESTS>` for the affected behaviour.
 3. If tests pass, changes affect `server/src` or `server/tests`, and the SonarQube MCP server is available, run `uv run poe sonar` and inspect the resulting issues through that server.
 
+For changes to `client/src` or `client/tests`, run `npm run check` and `npm exec -- vp test run` from `client/`.
+If both pass and the SonarQube MCP server is available, run `npm run sonar` and inspect the resulting issues for `han-client` through that server.
+For scanner setup, see [Client development checks](docs/software-guidebook/08-code.testing-strategy.md#client-development-checks).
+
 - Select verification scope based on affected behaviour and contracts, not only modified files.
 - Do not weaken assertions, suppress diagnostics, exclude code from verification or change quality gate configurations merely to make checks pass.
 - Resolve findings introduced by the changes and distinguish pre-existing findings.
