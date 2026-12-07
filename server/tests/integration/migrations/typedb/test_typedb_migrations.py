@@ -1,4 +1,5 @@
 from pathlib import Path
+from shutil import copy2
 
 import pytest
 from integration.fixtures.typedb_migrations import migration_database, migrations_dir
@@ -128,3 +129,106 @@ def test_bundled_migrations_round_trip(migration_database: TypeDbClient) -> None
     assert revisions(migration_database) == set()
     assert migrate(migration_database, "down") == []
     assert migrate(migration_database, "up") == expected
+
+
+def test_document_can_exist_without_title_before_ingestion(
+    migration_database: TypeDbClient,
+) -> None:
+    _ = migrate(migration_database, "up")
+    key: dict[str, object] = {"identity": '["drive-1","item-1"]'}
+    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
+        _ = transaction.query(
+            """given $identity: string;
+            insert $document isa document, has identity == $identity,
+              has drive_id "drive-1", has item_id "item-1",
+              has file_name "Source file.pdf";""",
+            given_rows=[key],
+        ).resolve()
+        transaction.commit()
+    with migration_database.sync_transaction(TransactionType.READ) as transaction:
+        result = transaction.query(
+            """given $identity: string;
+            match $document isa document, has identity == $identity,
+              has file_name $file_name;
+            not { $document has title $title; };
+            fetch { "file_name": $file_name };""",
+            given_rows=[key],
+        ).resolve()
+        assert list(result.as_concept_documents()) == [{"file_name": "Source file.pdf"}]
+
+
+def test_annotation_schema_extends_existing_graph_facts(
+    migration_database: TypeDbClient, tmp_path: Path
+) -> None:
+    directory = (
+        Path(__file__).resolve().parents[4] / "migrations" / "typedb" / "versions"
+    )
+    for revision in range(1, 6):
+        _ = copy2(directory / f"{revision:03}.tql", tmp_path)
+    _ = migrate(migration_database, "up", migrations_dir=tmp_path)
+    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
+        _ = transaction.query(
+            """insert
+            $person isa person, has person_id "employee-1";
+            $topic isa topic, has graph_fact_id "topic-1", has name "Research";
+            $project isa project, has project_id_ubwfris "P-1", has name "Imported";
+            (person: $person, topic: $topic) isa competency, has graph_fact_id "skill-1";
+            (person: $person, project: $project) isa project_management,
+              has graph_fact_id "management-1";"""
+        ).resolve()
+        transaction.commit()
+    _ = migrate(migration_database, "up")
+    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
+        _ = transaction.query(
+            r"""match
+            $imported isa project, has project_id_ubwfris "P-1";
+            $topic isa topic, has name "Research";
+            insert
+            $manual isa project, has project_id_manual "M-1", has name "Manual";
+            $card isa contact_card, has graph_fact_id "card-1", has mail "research@example.test";
+            $document isa document, has identity "[\"drive-1\",\"item-1\"]",
+              has drive_id "drive-1", has item_id "item-1", has file_name "notes.pdf", has title "Notes";
+            (owner: $manual, contact: $card) isa contact_association, has graph_fact_id "contact-1";
+            (subject: $manual, topic: $topic) isa competency, has graph_fact_id "topic-project";
+            (subject: $document, topic: $topic) isa competency, has graph_fact_id "topic-document";
+            (subject: $manual, project: $imported) isa project_association,
+              has graph_fact_id "project-association";
+            (subject: $document, project: $manual) isa project_association,
+              has graph_fact_id "document-project";
+            (subject: $document) isa metadata_association,
+              has metadata_key "language", has metadata_value "Dutch";"""
+        ).resolve()
+        transaction.commit()
+    with migration_database.sync_transaction(TransactionType.READ) as transaction:
+        result = transaction.query(
+            """match
+            $person isa person, has person_id $person_id;
+            $topic isa topic, has name $topic_name;
+            $imported isa project, has project_id_ubwfris $imported_id;
+            (subject: $person, topic: $topic) isa competency;
+            (subject: $person, project: $imported) isa project_management;
+            $manual isa project, has project_id_manual $manual_id;
+            (subject: $manual, project: $imported) isa project_association;
+            (owner: $manual, contact: $card) isa contact_association;
+            $card has mail $mail;
+            (subject: $manual, topic: $topic) isa topic_association;
+            (subject: $document, topic: $topic) isa topic_association;
+            (subject: $document, project: $manual) isa project_association;
+            (subject: $document) isa metadata_association,
+              has metadata_key "language", has metadata_value $language;
+            fetch {
+              "person": $person_id, "topic": $topic_name, "imported_project": $imported_id,
+              "manual_project": $manual_id, "mail": $mail,
+              "language": $language
+            };"""
+        ).resolve()
+        assert list(result.as_concept_documents()) == [
+            {
+                "person": "employee-1",
+                "topic": "Research",
+                "imported_project": "P-1",
+                "manual_project": "M-1",
+                "mail": "research@example.test",
+                "language": "Dutch",
+            }
+        ]

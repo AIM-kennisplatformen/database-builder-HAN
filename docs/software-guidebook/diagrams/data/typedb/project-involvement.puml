@@ -1,0 +1,28 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+class person << (E,#B7C7D6) >>
+class document << (E,#B7C7D6) >>
+class "project" as subject_project << (E,#B7C7D6) >>
+class "project" as associated_project << (E,#B7C7D6) >>
+
+class project_association << (R,#F4D376) >> {
+    -- Roles --
+    {field} subject [1]
+    {field} project [1]
+}
+class project_participation << (R,#F4D376) >>
+class project_management << (R,#F4D376) >>
+class project_stakeholding << (R,#F4D376) >>
+class project_consultation << (R,#F4D376) >>
+
+person -- project_association : subject
+document -- project_association : subject
+subject_project -- project_association : subject
+associated_project -- project_association : project
+
+project_association <|-- project_participation
+project_association <|-- project_stakeholding
+project_association <|-- project_consultation
+project_participation <|-- project_management
+@enduml

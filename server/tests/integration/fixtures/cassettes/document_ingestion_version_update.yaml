@@ -263,7 +263,7 @@ interactions:
       uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=cursor-1
     response:
       body:
-        string: '{"value":[{"id":"item-1","name":"report-1.docx","file":{"mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},"size":850,"cTag":"c-tag-2","parentReference":{"id":"root"},"webUrl":"https://example.test/report-1.docx"}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=cursor-2"}'
+        string: '{"value":[{"id":"item-1","name":"renamed-report.docx","file":{"mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},"size":850,"cTag":"c-tag-2","parentReference":{"id":"root"},"webUrl":"https://example.test/report-1.docx"}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=cursor-2"}'
       headers:
         content-type:
           - application/json
@@ -279,7 +279,7 @@ interactions:
       uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta
     response:
       body:
-        string: '{"value":[{"id":"item-1","name":"report-1.docx","file":{"mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},"size":850,"cTag":"c-tag-2","parentReference":{"id":"root"},"webUrl":"https://example.test/report-1.docx"}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=cursor-2"}'
+        string: '{"value":[{"id":"item-1","name":"renamed-report.docx","file":{"mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},"size":850,"cTag":"c-tag-2","parentReference":{"id":"root"},"webUrl":"https://example.test/report-1.docx"}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?$deltatoken=cursor-2"}'
       headers:
         content-type:
           - application/json

@@ -1,0 +1,17 @@
+hide stereotype
+hide empty members
+hide methods
+
+skinparam classBackgroundColor #EFEFEF
+skinparam classBorderColor #808080
+skinparam classFontColor #161616
+skinparam classAttributeFontColor #161616
+skinparam arrowColor #303030
+skinparam arrowFontColor #161616
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classFontSize 13
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 45

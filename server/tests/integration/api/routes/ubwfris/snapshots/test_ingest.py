@@ -284,7 +284,7 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     ) == {employee_name}
     assert (
         graph_values(
-            "match $fact isa project_management, links (person: $person); "
+            "match $fact isa project_management, links (subject: $person); "
             + "$person isa person, has person_id $id; select $id;",
             "id",
         )
@@ -539,7 +539,7 @@ async def test_workbook_deletion_preserves_independent_project_facts(
             + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
             + "insert $child_project isa project, has project_id_ubwfris == $child, has name == $child; "
             + "$structure isa project_structure, has graph_fact_id == $structure_id, links (project_parent: $parent_project, project_child: $child_project); "
-            + "$management isa project_management, has graph_fact_id == $management_id, links (person: $person, project: $parent_project);",
+            + "$management isa project_management, has graph_fact_id == $management_id, links (subject: $person, project: $parent_project);",
             given_rows=[
                 {
                     "parent": "P-1",

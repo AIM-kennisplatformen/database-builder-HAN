@@ -2,7 +2,7 @@
 
 Group-drive discovery, metadata inventory, and document ingestion are implemented. The design below describes query-time reader access, identity binding, and the proposed Studio integration. See [Document ingestion](ingestion.md) for the current API and publication flow.
 
-The [vector storage decision](../adr/ADR-006-document-vector-storage.md) records the original store responsibilities. The [generation activation decision](../adr/ADR-008-document-generation-activation.md) records the implemented TypeDB activation. The [access-first search decision](../adr/ADR-007-access-first-document-search.md) applies to the planned reader workflow.
+The [vector storage decision](../adr/ADR-006-document-vector-storage.md) records the original store responsibilities. PostgreSQL holds the active generation for each file. [Document processing state](../adr/ADR-010-document-processing-state.md) The [access-first search decision](../adr/ADR-007-access-first-document-search.md) applies to the planned reader workflow.
 
 ## Access-first search
 
@@ -12,7 +12,7 @@ This decision accepts additional retrieval latency to check the person's current
 
 Microsoft Search `driveItem` results are one candidate for building the accessible set. That approach still requires a successful tenant test and an exact join to stored file identities. The earlier tenant probe returned HTTP 403. If enumeration is incomplete, the design can use a smaller candidate set and verify those file identities directly with delegated Microsoft Graph access before local retrieval.
 
-Within the verified set, the API can return catalogue metadata and vectorization status. The MCP project-context tool uses annotated project links, and the relevant-passage tool uses the active TypeDB generation to retrieve Qdrant passages with source references.
+Within the verified set, the API can return catalogue metadata and vectorization status. The MCP project-context tool uses annotated project links, and the relevant-passage tool uses the active PostgreSQL generation to retrieve Qdrant passages with source references.
 
 ### Permission observations for future application ingestion
 

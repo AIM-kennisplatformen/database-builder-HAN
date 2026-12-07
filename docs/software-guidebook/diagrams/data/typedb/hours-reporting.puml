@@ -1,0 +1,47 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+skinparam nodesep 52
+skinparam ranksep 44
+
+class person << (E,#B7C7D6) >>
+class "project" as project << (E,#B7C7D6) >>
+class "project" as child_project << (E,#B7C7D6) >>
+class cost_center << (E,#B7C7D6) >>
+abstract class organizational_unit << (E,#B7C7D6) >>
+class department << (E,#B7C7D6) >>
+
+abstract class hours_declaration << (R,#F4D376) >> {
+    -- Roles --
+    {field} person [1]
+    {field} project [1]
+    {field} cost_center [1]
+}
+class ib_hours_declaration << (R,#F4D376) >> {
+    reporting_period
+    budgeted_hours
+    projected_hours
+    booked_hours
+    remaining_hours
+}
+class rha_hours_declaration << (R,#F4D376) >> {
+    registered_hours
+    registered_on
+    -- Roles --
+    {field} child_project [0..1]
+    {field} booking_unit [0..1]
+    {field} main_department [0..1]
+}
+
+person -- hours_declaration : person
+project -- hours_declaration : project
+cost_center -- hours_declaration : cost_center
+
+hours_declaration <|-- ib_hours_declaration
+hours_declaration <|-- rha_hours_declaration
+
+rha_hours_declaration -- child_project : child_project
+rha_hours_declaration -- organizational_unit : booking_unit
+rha_hours_declaration -- department : main_department
+department --|> organizational_unit
+@enduml

@@ -1,0 +1,17 @@
+define
+attribute metadata_key, value string;
+attribute metadata_value, value string;
+
+
+relation metadata_association
+	@doc("One key-value metadata entry for an annotated subject.");
+
+metadata_association relates subject @card(1);
+metadata_association owns metadata_key @card(1);
+metadata_association owns metadata_value @card(1);
+
+person plays metadata_association:subject;
+contact_card plays metadata_association:subject;
+project plays metadata_association:subject;
+document plays metadata_association:subject;
+topic plays metadata_association:subject;

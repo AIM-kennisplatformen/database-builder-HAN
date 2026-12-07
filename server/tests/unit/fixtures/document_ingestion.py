@@ -46,6 +46,7 @@ def writer() -> NonCallableMagicMock:
         NonCallableMagicMock,
         create_autospec(DocumentWriter, instance=True, spec_set=True),
     )
+    writer.is_generation_recorded.return_value = False
     writer.begin_ingestion.return_value = UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f")
     writer.inventory = create_autospec(DocumentInventory, instance=True, spec_set=True)
     writer.inventory.begin_metadata_run.return_value = MetadataDriveIngestRun(
@@ -84,7 +85,6 @@ def ingested_store() -> NonCallableMagicMock:
         NonCallableMagicMock,
         create_autospec(IngestedDocumentStore, instance=True, spec_set=True),
     )
-    writer.get_active_generation.return_value = None
     return writer
 
 

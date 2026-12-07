@@ -194,6 +194,7 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
         outcome: ProcessingOutcome,
         *,
         generation_id: str | None = None,
+        chunk_count: int | None = None,
         update_processing_state: bool = True,
         failure_stage: str | None = None,
         failure_detail: str | None = None,
@@ -201,6 +202,8 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
         vector_store: Mapping[str, object] | None = None,
     ) -> None:
         outcome = ProcessingOutcome(outcome)
+        if chunk_count is not None and chunk_count < 0:
+            raise ValueError("Document chunk count must be nonnegative")
         if (
             outcome == ProcessingOutcome.SUCCEEDED
             and update_processing_state
@@ -236,13 +239,14 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                 )
             _ = await connection.execute(
                 """UPDATE document_ingest_file_runs
-                   SET outcome = %s, generation_id = %s,
+                   SET outcome = %s, generation_id = %s, chunk_count = %s,
                      processing_state_recorded_at = CASE WHEN %s THEN clock_timestamp() ELSE NULL END,
                      updated_at = now()
                    WHERE operation_id = %s AND drive_id = %s AND item_id = %s""",
                 (
                     outcome.value,
                     generation_id,
+                    chunk_count,
                     update_processing_state
                     and not is_conflict
                     and failure_stage not in {"source_changed", "processing_conflict"},
@@ -265,6 +269,23 @@ class DocumentWriterPostgres(PoolStorePostgres, DocumentWriter):
                 "UPDATE operation_runs SET summary = %s WHERE id = %s",
                 (Jsonb(summary), operation_id),
             )
+
+    @override
+    async def is_generation_recorded(
+        self, operation_id: UUID, drive_id: str, item_id: str, generation_id: str
+    ) -> bool:
+        async with pool_transaction(self._pool) as connection:
+            # Lock by file run so an unresolved commit finishes before readback.
+            cursor = await connection.execute(
+                """SELECT generation_id = %s AND outcome = 'succeeded'
+                          AND processing_state_recorded_at IS NOT NULL
+                   FROM document_ingest_file_runs
+                   WHERE operation_id = %s AND drive_id = %s AND item_id = %s
+                   FOR SHARE""",
+                (generation_id, operation_id, drive_id, item_id),
+            )
+            row = await cursor.fetchone()
+            return row is not None and row[0] is True
 
     @override
     async def finish_ingestion(

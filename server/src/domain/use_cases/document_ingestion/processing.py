@@ -123,7 +123,7 @@ async def _publish_document_generation(
         await vector_store.publish(document)
         await anyio.lowlevel.checkpoint()
     except BaseException as exc:
-        await _discard_failed_generation(exc, candidate, generation_id, vector_store)
+        await discard_failed_generation(exc, candidate, generation_id, vector_store)
         if not isinstance(exc, Exception):
             raise
         diagnostics = exc.diagnostics if isinstance(exc, QdrantUploadFailure) else None
@@ -133,41 +133,15 @@ async def _publish_document_generation(
     try:
         with anyio.CancelScope(shield=True):
             await ingested_store.mark_ingested(document)
+        await anyio.lowlevel.checkpoint()
     except BaseException as exc:
-        confirmed = await _verify_document_activation(
-            exc, candidate, generation_id, vector_store, ingested_store
-        )
-        if confirmed and isinstance(exc, Exception):
-            return
+        await discard_failed_generation(exc, candidate, generation_id, vector_store)
         if not isinstance(exc, Exception):
             raise
         raise DocumentStageFailure("typedb", exc) from exc
 
 
-async def _verify_document_activation(
-    exc: BaseException,
-    candidate: DocumentProcessingCandidate,
-    generation_id: str,
-    vector_store: DocumentVectorStore,
-    ingested_store: IngestedDocumentStore,
-) -> bool:
-    """Keep potentially active points when activation cannot be verified."""
-    active = None
-    try:
-        with anyio.CancelScope(shield=True):
-            active = await ingested_store.get_active_generation(
-                candidate.drive_id, candidate.item_id
-            )
-    except Exception as lookup_error:  # noqa: BLE001 - activation may have committed
-        exc.add_note(f"Could not verify TypeDB activation: {lookup_error}")
-        return False
-    if active is not None and active.generation_id == generation_id:
-        return True
-    await _discard_failed_generation(exc, candidate, generation_id, vector_store)
-    return False
-
-
-async def _discard_failed_generation(
+async def discard_failed_generation(
     exc: BaseException,
     candidate: DocumentProcessingCandidate,
     generation_id: str,

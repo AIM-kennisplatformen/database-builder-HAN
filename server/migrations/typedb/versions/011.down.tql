@@ -1,0 +1,15 @@
+undefine
+@doc from contact_association relates owner;
+@doc from project_association relates subject;
+@doc from project_association relates project;
+@doc from topic_association relates topic;
+
+
+plays topic_association:subject from document;
+plays topic_association:subject from project;
+plays project_association:subject from document;
+plays project_association:subject from project;
+
+
+owns project_id_manual from project;
+project_id_manual;

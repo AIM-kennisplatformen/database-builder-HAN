@@ -10,7 +10,6 @@ from domain.models.documents.content_preparation import (
     PreparedChunk,
     ProcessedContent,
     ProseSection,
-    PublishedDocumentGeneration,
     SourceFile,
 )
 from domain.models.documents.ingestion import DocumentProcessingCandidate
@@ -127,9 +126,7 @@ async def test_single_oversized_chunk_is_sent_alone_and_succeeds(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("activation_state", ["active", "missing", "unavailable"])
-async def test_uncertain_activation_checks_active_generation_before_discard(
-    activation_state: str,
+async def test_graph_write_failure_discards_unactivated_generation(
     source: MagicMock,
     processor: MagicMock,
     vectorizer: MagicMock,
@@ -145,26 +142,9 @@ async def test_uncertain_activation_checks_active_generation_before_discard(
         chunks=(PreparedChunk("Text", 1, "guide.docx"),),
     )
     vectorizer.vectorize.return_value = ((0.1, 0.2),)
-
-    async def activate(document: IngestedDocument) -> None:
-        if activation_state == "active":
-            ingested_store.get_active_generation.return_value = (
-                PublishedDocumentGeneration(
-                    document.generation_id,
-                    "v1",
-                    "policy-v1",
-                    1,
-                )
-            )
-        elif activation_state == "unavailable":
-            ingested_store.get_active_generation.side_effect = RuntimeError(
-                "TypeDB read unavailable"
-            )
-        raise RuntimeError("TypeDB activation response lost")
-
-    ingested_store.mark_ingested.side_effect = activate
-    if activation_state == "active":
-        generation = await process_document(
+    ingested_store.mark_ingested.side_effect = RuntimeError("TypeDB response lost")
+    with pytest.raises(DocumentStageFailure) as failure:
+        await process_document(
             "user-1",
             candidate,
             source,
@@ -175,34 +155,13 @@ async def test_uncertain_activation_checks_active_generation_before_discard(
             max_tokens=128,
             processing_policy_version="policy-v1",
         )
-        assert (
-            generation.generation_id
-            == vector_store.publish.await_args.args[0].generation_id
-        )
-    else:
-        with pytest.raises(DocumentStageFailure) as failure:
-            await process_document(
-                "user-1",
-                candidate,
-                source,
-                processor,
-                vectorizer,
-                vector_store,
-                ingested_store,
-                max_tokens=128,
-                processing_policy_version="policy-v1",
-            )
-        assert failure.value.stage == "typedb"
-    ingested_store.get_active_generation.assert_awaited_once_with("drive-1", "item-1")
+    assert failure.value.stage == "typedb"
     vector_store.publish.assert_awaited_once()
-    if activation_state == "missing":
-        vector_store.discard.assert_awaited_once_with(
-            "drive-1",
-            "item-1",
-            vector_store.publish.await_args.args[0].generation_id,
-        )
-    else:
-        vector_store.discard.assert_not_awaited()
+    vector_store.discard.assert_awaited_once_with(
+        "drive-1",
+        "item-1",
+        vector_store.publish.await_args.args[0].generation_id,
+    )
 
 
 @pytest.mark.anyio

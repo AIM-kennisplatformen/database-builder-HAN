@@ -111,12 +111,17 @@ class DocumentWriter(Protocol):
         outcome: ProcessingOutcome,
         *,
         generation_id: str | None = None,
+        chunk_count: int | None = None,
         update_processing_state: bool = True,
         failure_stage: str | None = None,
         failure_detail: str | None = None,
         vectorization: Mapping[str, object] | None = None,
         vector_store: Mapping[str, object] | None = None,
     ) -> None: ...
+
+    async def is_generation_recorded(
+        self, operation_id: UUID, drive_id: str, item_id: str, generation_id: str
+    ) -> bool: ...
 
     async def finish_ingestion(
         self,

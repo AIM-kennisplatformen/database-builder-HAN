@@ -1,0 +1,22 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+class person << (E,#B7C7D6) >>
+class project << (E,#B7C7D6) >>
+class document << (E,#B7C7D6) >>
+class topic << (E,#B7C7D6) >>
+class contact_card << (E,#B7C7D6) >>
+
+class metadata_association << (R,#F4D376) >> {
+    metadata_key
+    metadata_value
+    -- Roles --
+    {field} subject [1]
+}
+
+metadata_association -- person : subject
+metadata_association -- project : subject
+metadata_association -- document : subject
+metadata_association -- topic : subject
+metadata_association -- contact_card : subject
+@enduml

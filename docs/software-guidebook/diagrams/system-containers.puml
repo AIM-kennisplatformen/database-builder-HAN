@@ -12,8 +12,8 @@ System_Boundary(han, "HAN knowledge platform") {
   Container(browser, "Annotation browser", "React / TypeScript", "Browses group files and starts ingestion for selected files")
   Container(api, "Ingestion API", "Python / FastAPI", "Runs imports and reads live drive contents for browsing")
 
-  ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, inventory, checkpoints, and operation history")
-  ContainerDb(typedb, "Knowledge graph", "TypeDB", "Published facts and active document generations")
+  ContainerDb(postgres, "Ingestion store", "PostgreSQL", "Source records, checkpoints, operation history, and active document generations")
+  ContainerDb(typedb, "Knowledge graph", "TypeDB", "Published facts and SharePoint document identities")
   ContainerDb(qdrant, "Passage index", "Qdrant", "Passage text and vectors grouped by document generation")
 }
 
@@ -23,8 +23,8 @@ Rel_D(browser, api, "Browses drives and starts ingestion", "HTTP / SSE")
 
 Rel_D(api, graph, "Reads employees and files", "HTTPS / delegated")
 Rel_D(api, embeddings, "Embeds passages", "HTTPS")
-Rel_D(api, postgres, "Stages data and records outcomes", "SQL")
-Rel_D(api, typedb, "Publishes facts and activates generations", "TypeQL")
+Rel_D(api, postgres, "Records outcomes and activates generations", "SQL")
+Rel_D(api, typedb, "Publishes facts and records documents", "TypeQL")
 Rel_D(api, qdrant, "Writes passage generations", "HTTP API")
 
 Lay_R(postgres, qdrant)

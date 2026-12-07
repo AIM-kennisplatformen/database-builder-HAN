@@ -4,7 +4,6 @@ from typing import Protocol
 
 from domain.models.documents.content_preparation import (
     IngestedDocument,
-    PublishedDocumentGeneration,
 )
 
 
@@ -17,8 +16,4 @@ class DocumentVectorStore(Protocol):
 
 
 class IngestedDocumentStore(Protocol):
-    async def get_active_generation(
-        self, drive_id: str, item_id: str
-    ) -> PublishedDocumentGeneration | None: ...
-
     async def mark_ingested(self, document: IngestedDocument) -> None: ...

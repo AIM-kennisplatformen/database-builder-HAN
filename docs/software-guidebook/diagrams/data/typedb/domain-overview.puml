@@ -1,0 +1,145 @@
+@startuml
+' !include diagrams/data/typedb/style.puml
+!include ./style.puml
+
+skinparam nodesep 24
+skinparam ranksep 64
+skinparam classBackgroundColor<<role>> #FFFFFF
+skinparam classFontSize<<role>> 12
+hide <<role>> circle
+
+abstract class organizational_unit << (E,#B7C7D6) >>
+class contact_card << (E,#B7C7D6) >>
+abstract class external_identity << (E,#B7C7D6) >>
+class person << (E,#B7C7D6) >>
+class cost_center << (E,#B7C7D6) >>
+class project << (E,#B7C7D6) >>
+class document << (E,#B7C7D6) >>
+class topic << (E,#B7C7D6) >>
+
+class employment << (R,#F4D376) >>
+class "employment:employee" as employment_employee <<role>>
+class "employment:employer" as employment_employer <<role>>
+
+class project_association << (R,#F4D376) >>
+class "project_association:subject" as project_association_subject <<role>>
+class "project_association:project" as project_association_project <<role>>
+
+abstract class topic_association << (R,#F4D376) >>
+class "topic_association:subject" as topic_association_subject <<role>>
+class "topic_association:topic" as topic_association_topic <<role>>
+
+abstract class hours_declaration << (R,#F4D376) >>
+class "hours_declaration:person" as hours_declaration_person <<role>>
+class "hours_declaration:project" as hours_declaration_project <<role>>
+class "hours_declaration:cost_center" as hours_declaration_cost_center <<role>>
+
+class contact_association << (R,#F4D376) >>
+class "contact_association:owner" as contact_association_owner <<role>>
+class "contact_association:contact" as contact_association_contact <<role>>
+
+class document_involvement << (R,#F4D376) >>
+class "document_involvement:document" as document_involvement_document <<role>>
+class "document_involvement:subject" as document_involvement_subject <<role>>
+
+abstract class identity_association << (R,#F4D376) >>
+class "identity_association:subject" as identity_association_subject <<role>>
+class "identity_association:identity" as identity_association_identity <<role>>
+
+abstract class organizational_structure << (R,#F4D376) >>
+class "organizational_structure:parent" as organizational_structure_parent <<role>>
+class "organizational_structure:child" as organizational_structure_child <<role>>
+
+class project_structure << (R,#F4D376) >>
+class "project_structure:project_parent" as project_structure_project_parent <<role>>
+class "project_structure:project_child" as project_structure_project_child <<role>>
+
+class project_name_observation << (R,#F4D376) >>
+class "project_name_observation:project" as project_name_observation_project <<role>>
+
+class project_observation << (R,#F4D376) >>
+class "project_observation:project" as project_observation_project <<role>>
+
+' class metadata_association << (R,#F4D376) >>
+' class "metadata_association:subject" as metadata_association_subject <<role>>
+
+' employment
+employment -[dotted]down-> "1" employment_employee
+person -up-> employment_employee
+employment -[dotted]down-> "1" employment_employer
+organizational_unit -up-> employment_employer
+
+' project_association
+project_association -[dotted]down-> "1" project_association_subject
+person -up-> project_association_subject
+document -down-> project_association_subject
+project -up-> project_association_subject
+project_association -[dotted]down-> "1" project_association_project
+project -up-> project_association_project
+
+' document_involvement
+document_involvement -[dotted]down-> "1" document_involvement_subject
+person -up-> document_involvement_subject
+document -down-> document_involvement_document
+
+' topic_association
+topic_association -[dotted]down-> "1" topic_association_subject
+person -up-> topic_association_subject
+document -down-> topic_association_subject
+project -up-> topic_association_subject
+topic_association -[dotted]down-> "1" topic_association_topic
+topic -up-> topic_association_topic
+
+' hours_declaration
+hours_declaration -[dotted]down-> "1" hours_declaration_person
+person -up-> hours_declaration_person
+hours_declaration -[dotted]down-> "1" hours_declaration_project
+project -up-> hours_declaration_project
+hours_declaration -[dotted]up-> "1" hours_declaration_cost_center
+cost_center -down-> hours_declaration_cost_center
+
+' contact_association
+contact_association -[dotted]up-> "1" contact_association_owner
+organizational_unit --> contact_association_owner
+person --> contact_association_owner
+project --> contact_association_owner
+contact_association -[dotted]down-> "1" contact_association_contact
+contact_card -up-> contact_association_contact
+
+' identity_association
+identity_association -[dotted]up-> "1" identity_association_subject
+person -[dashed]down-> identity_association_subject
+identity_association -[dotted]down-> "1" identity_association_identity
+external_identity -[dashed]up-> identity_association_identity
+
+' organizational_structure
+organizational_unit -[dashed]-> organizational_structure_parent
+organizational_unit -[dashed]-> organizational_structure_child
+organizational_structure -[dotted]up-> "1" organizational_structure_parent
+organizational_structure -[dotted]up-> "1" organizational_structure_child
+
+' project_structure
+project_structure -[dotted]up-> "1" project_structure_project_parent
+project -down-> project_structure_project_parent
+project_structure -[dotted]up-> "1" project_structure_project_child
+project -down-> project_structure_project_child
+
+' project_name_observation
+project_name_observation -[dotted]up-> "1" project_name_observation_project
+project -down-> project_name_observation_project
+
+' project_observation
+project_observation -[dotted]up-> "1" project_observation_project
+project -down-> project_observation_project
+
+' metadata_association
+' metadata_association -[dotted]up-> "1" metadata_association_subject
+' person -down-> metadata_association_subject
+' contact_card -down-> metadata_association_subject
+' project -down-> metadata_association_subject
+' document -down-> metadata_association_subject
+' topic -down-> metadata_association_subject
+
+' project -[hidden]right- person
+' project -[hidden]left- contact_card
+@enduml

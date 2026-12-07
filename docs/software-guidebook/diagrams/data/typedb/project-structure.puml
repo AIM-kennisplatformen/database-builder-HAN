@@ -1,0 +1,29 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+class project << (E,#B7C7D6) >>
+
+class project_structure << (R,#F4D376) >> {
+    -- Roles --
+    {field} project_parent [1]
+    {field} project_child [1]
+}
+class project_name_observation << (R,#F4D376) >> {
+    name
+    reported_as
+    -- Roles --
+    {field} project [1]
+}
+class project_observation << (R,#F4D376) >> {
+    project_status
+    project_type
+    reported_as
+    -- Roles --
+    {field} project [1]
+}
+
+project_structure -- project : project_parent
+project_structure -- project : project_child
+project -- project_name_observation : project
+project -- project_observation : project
+@enduml

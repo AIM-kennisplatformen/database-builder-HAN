@@ -1,0 +1,26 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+class project << (E,#B7C7D6) >>
+class person << (E,#B7C7D6) >>
+abstract class organizational_unit << (E,#B7C7D6) >>
+class contact_card << (E,#B7C7D6) >>
+class contact_association << (R,#F4D376) >> {
+    -- Roles --
+    {field} owner [1]
+    {field} contact [1]
+}
+class employment << (R,#F4D376) >> {
+    job_title
+    -- Roles --
+    {field} employee [1]
+    {field} employer [1]
+}
+
+contact_card -- "1" contact_association : contact
+contact_association -- project : owner
+contact_association -- person : owner
+contact_association -- organizational_unit : owner
+person -- employment : employee
+organizational_unit -- employment : employer
+@enduml

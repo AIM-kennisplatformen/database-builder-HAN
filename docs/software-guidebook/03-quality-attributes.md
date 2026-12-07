@@ -32,11 +32,11 @@ Withholding unsupported or disputed claims protects the accuracy of results at t
 A failed refresh or rebuild can interrupt ingestion after staff already have useful results.
 Keeping the last complete publication available protects those results, while recording the failure lets operators distinguish retained data from a successful refresh. The trade-off is that readers can see older information and need provenance and age to interpret it.
 
-| API integration test coverage                                        | Expected outcome                                                        |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A document rebuild fails or a source changes during ingest.          | The prior complete generation stays active and the failure is recorded. |
-| An ingestion run is interrupted.                                     | The interrupted work has a durable outcome the operator can inspect.    |
-| TypeDB activates a generation before PostgreSQL records the outcome. | A later eligible attempt reconciles the recorded outcome.               |
+| API integration test coverage                               | Expected outcome                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| A document rebuild fails or a source changes during ingest. | The prior complete generation stays active and the failure is recorded.     |
+| An ingestion run is interrupted.                            | The interrupted work has a durable outcome the operator can inspect.        |
+| PostgreSQL fails to commit the successful file outcome.     | The prior complete generation stays active and a later attempt can rebuild. |
 
 [Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py) · [Interrupted ingestion](12-operation-support.md#interrupted-ingestion)
 

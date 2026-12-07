@@ -242,7 +242,7 @@ class EmployeeProfilePublicationTypeDb:
                     match $person_entity isa person, has person_id == $person;
                     put $topic_entity isa topic, has graph_fact_id == $topic, has name == $name;
                     put $association_entity isa {kind}, has graph_fact_id == $association,
-                      links (person: $person_entity, topic: $topic_entity);""",
+                      links (subject: $person_entity, topic: $topic_entity);""",
                     [
                         {
                             "person": person.id.id,

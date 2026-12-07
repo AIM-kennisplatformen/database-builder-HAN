@@ -438,7 +438,7 @@ class WorkbookProjection:
             self._insert_fact(
                 "project_management",
                 "$manager isa person, has person_id == $manager_id; $project isa project, has project_id_ubwfris == $project_code;",
-                "$fact isa project_management, links (person: $manager, project: $project);",
+                "$fact isa project_management, links (subject: $manager, project: $project);",
                 {"manager_id": manager.id.id, "project_code": row.project_id},
                 stable_graph_id("project_management", manager.id.id, row.project_id),
                 row.row_number,

@@ -17,8 +17,8 @@ Container_Boundary(api, "Ingestion API") {
   Component(documents, "Document ingestion", "Python use cases")
 
   Component(sources, "MS Graph source access", "Microsoft Graph SDK", "Supplies employee profiles and SharePoint files")
-  Component(state, "Ingestion state", "PostgreSQL adapters", "Retains source records, checkpoints, and outcomes")
-  Component(facts, "Knowledge Graph Publication", "TypeDB adapters", "Publishes employee and workbook facts")
+  Component(state, "Ingestion state", "PostgreSQL adapters", "Retains source records, checkpoints, outcomes, and active document generations")
+  Component(facts, "Knowledge Graph Publication", "TypeDB adapters", "Publishes employee and workbook facts and SharePoint documents")
   Component(passages, "Passage publication", "Python and database adapters", "Embeds passages and publishes complete generations")
 }
 
@@ -35,11 +35,11 @@ Rel_D(workbook, facts, "Publishes snapshot facts")
 Rel_D(documents, passages, "Publishes passages")
 Rel_D(sync, state, "Tracks sync")
 Rel_D(workbook, state, "Tracks import")
-Rel_D(documents, state, "Tracks ingestion")
+Rel_D(documents, state, "Tracks ingestion and activates generations")
+Rel_D(documents, facts, "Records documents")
 
 Rel_D(state, postgres, "Stores records and outcomes", "SQL")
 Rel_D(facts, typedb, "Writes facts", "TypeQL")
-Rel_D(passages, typedb, "Activates generations", "TypeQL")
 Rel_D(passages, qdrant, "Writes generations", "HTTP API")
 Rel_D(sources, msgraph, "Reads employees and files", "HTTPS / delegated")
 Rel_D(passages, embeddings, "Embeds passages", "HTTPS")

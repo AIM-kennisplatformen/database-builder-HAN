@@ -600,7 +600,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
                 "given $id: string; match $identity isa microsoft_identity, "
                 + "has microsoft_identity_id == $id; "
                 + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-                + f"$association isa {relation}, links (person: $person, topic: $topic); "
+                + f"$association isa {relation}, links (subject: $person, topic: $topic); "
                 + "$topic isa topic, has name $name; select $name;",
                 "name",
                 {"id": "employee-1"},
@@ -620,8 +620,8 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
                     + '$second_identity isa microsoft_identity, has microsoft_identity_id "employee-2"; '
                     + "(microsoft_subject: $first_person, microsoft_identity: $first_identity) isa microsoft_association; "
                     + "(microsoft_subject: $second_person, microsoft_identity: $second_identity) isa microsoft_association; "
-                    + f"(person: $first_person, topic: $topic) isa {relation}; "
-                    + f"(person: $second_person, topic: $topic) isa {relation}; "
+                    + f"(subject: $first_person, topic: $topic) isa {relation}; "
+                    + f"(subject: $second_person, topic: $topic) isa {relation}; "
                     + "$topic isa topic, has name == $name, has graph_fact_id $id; select $id;",
                     "id",
                     {"name": name},

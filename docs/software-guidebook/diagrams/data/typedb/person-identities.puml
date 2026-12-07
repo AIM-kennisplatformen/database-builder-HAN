@@ -1,0 +1,40 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+class person << (E,#B7C7D6) >>
+abstract class external_identity << (E,#B7C7D6) >>
+class microsoft_identity << (E,#B7C7D6) >> {
+    account_enabled
+}
+class ubwfris_identity << (E,#B7C7D6) >>
+
+abstract class identity_association << (R,#F4D376) >> {
+    -- Roles --
+    {field} subject [1]
+    {field} identity [1]
+}
+class microsoft_association << (R,#F4D376) >> {
+    -- Roles --
+    {field} microsoft_subject as subject
+    {field} microsoft_identity as identity
+}
+class ubwfris_association << (R,#F4D376) >> {
+    -- Roles --
+    {field} ubwfris_subject as subject
+    {field} ubwfris_identity as identity
+}
+
+identity_association <|-- microsoft_association
+identity_association <|-- ubwfris_association
+
+microsoft_association "0..*" -- person : microsoft_subject
+ubwfris_association "0..1" -- person : ubwfris_subject
+microsoft_association "1" -- microsoft_identity : microsoft_identity
+ubwfris_association "1" -- ubwfris_identity : ubwfris_identity
+
+microsoft_identity --|> external_identity
+ubwfris_identity --|> external_identity
+
+microsoft_identity -[hidden]right- person
+person -[hidden]right- ubwfris_identity
+@enduml

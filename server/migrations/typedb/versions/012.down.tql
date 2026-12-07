@@ -1,0 +1,11 @@
+undefine
+plays metadata_association:subject from person;
+plays metadata_association:subject from contact_card;
+plays metadata_association:subject from project;
+plays metadata_association:subject from document;
+plays metadata_association:subject from topic;
+metadata_association;
+
+
+metadata_value;
+metadata_key;

@@ -25,7 +25,6 @@ from domain.models.documents.content_preparation import (
     PreparedChunk,
     ProcessedContent,
     ProseSection,
-    PublishedDocumentGeneration,
     SourceFile,
 )
 from domain.models.documents.ingestion import (
@@ -1148,7 +1147,7 @@ async def test_cancelling_discovery_discards_staging_and_aborts(
 
 
 @pytest.mark.anyio
-async def test_retry_records_already_active_generation_after_postgres_failure(
+async def test_retry_prepares_new_generation_after_uncommitted_postgres_failure(
     source: MagicMock,
     writer: MagicMock,
     processor: MagicMock,
@@ -1189,9 +1188,6 @@ async def test_retry_records_already_active_generation_after_postgres_failure(
         with pytest.raises(RuntimeError, match="PostgreSQL unavailable"):
             await anext(events)
     published = ingested_store.mark_ingested.await_args.args[0]
-    ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
-        published.generation_id, "v1", "policy-v1", 1
-    )
     async with aclosing(
         ingest_documents(
             "user-1",
@@ -1208,18 +1204,22 @@ async def test_retry_records_already_active_generation_after_postgres_failure(
         results = [event async for event in events]
     assert isinstance(results[-1], DocumentIngestionCompleted)
     assert results[-1].succeeded_count == 1
-    source.download.assert_awaited_once()
-    processor.process.assert_awaited_once()
-    vectorizer.vectorize.assert_awaited_once()
-    vector_store.publish.assert_awaited_once()
-    vector_store.discard.assert_not_awaited()
-    ingested_store.mark_ingested.assert_awaited_once()
+    assert source.download.await_count == 2
+    assert processor.process.await_count == 2
+    assert vectorizer.vectorize.await_count == 2
+    assert vector_store.publish.await_count == 2
+    vector_store.discard.assert_awaited_once_with(
+        "drive-1", "item-1", published.generation_id
+    )
+    replacement = ingested_store.mark_ingested.await_args.args[0]
+    assert replacement.generation_id != published.generation_id
+    assert ingested_store.mark_ingested.await_count == 2
     writer.abort_ingestion.assert_awaited_once()
     assert writer.record_file_outcome.await_count == 2
     assert writer.record_file_outcome.await_args.args[3] == ProcessingOutcome.SUCCEEDED
     assert (
         writer.record_file_outcome.await_args.kwargs["generation_id"]
-        == published.generation_id
+        == replacement.generation_id
     )
 
 
@@ -1286,7 +1286,6 @@ async def test_already_processed_after_discovery_completes_without_expensive_wor
     processor.process.assert_not_awaited()
     vectorizer.vectorize.assert_not_awaited()
     vector_store.publish.assert_not_awaited()
-    ingested_store.get_active_generation.assert_not_awaited()
     writer.record_file_outcome.assert_awaited_once_with(
         UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"),
         "drive-1",
@@ -1328,9 +1327,15 @@ async def test_stale_source_preserves_processing_state_and_never_publishes(
     )
     source.get_content_version.return_value = live_version
     if active_version is not None:
-        ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
-            "generation-newer", active_version, "policy-v1", 1
+        candidate = replace(
+            candidate,
+            state=DocumentProcessingState(
+                active_content_version=active_version,
+                active_policy_version="policy-v1",
+                active_generation_id="generation-newer",
+            ),
         )
+        writer.claim_file.return_value = DocumentFileClaim(candidate)
     if response_status is not None:
         source.get_content_version.side_effect = MetadataSourceError(
             response_status, "File no longer accessible"
@@ -1396,9 +1401,6 @@ async def test_claim_reselection_preserves_forced_processing_and_failed_retry(
         else ProcessingOutcome.SUCCEEDED,
     )
     candidate = _candidate("drive-1", "item-1", "guide.docx", "", state=state)
-    ingested_store.get_active_generation.return_value = PublishedDocumentGeneration(
-        "generation-existing", "v1", "policy-v1", 1
-    )
     include = ()
     if force_mode == "exact":
         include = (IngestionDriveSelector("drive-1", paths=("guide.docx",)),)
@@ -1442,7 +1444,9 @@ async def test_claim_reselection_preserves_forced_processing_and_failed_retry(
 
 
 @pytest.mark.anyio
-async def test_cancelling_outcome_recording_preserves_activated_generation(
+@pytest.mark.parametrize("committed", [False, True])
+async def test_cancelling_outcome_recording_checks_postgres_before_cleanup(
+    committed: bool,
     source: MagicMock,
     writer: MagicMock,
     processor: MagicMock,
@@ -1466,6 +1470,7 @@ async def test_cancelling_outcome_recording_preserves_activated_generation(
         await anyio.lowlevel.checkpoint()
 
     writer.record_file_outcome.side_effect = record
+    writer.is_generation_recorded.return_value = committed
     with anyio.CancelScope() as cancellation:
         async with aclosing(
             ingest_documents(
@@ -1485,6 +1490,81 @@ async def test_cancelling_outcome_recording_preserves_activated_generation(
     assert cancellation.cancelled_caught
     ingested_store.mark_ingested.assert_awaited_once()
     writer.record_file_outcome.assert_awaited_once()
-    vector_store.discard.assert_not_awaited()
+    generation = vector_store.publish.await_args.args[0].generation_id
+    writer.is_generation_recorded.assert_awaited_once_with(
+        UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"), "drive-1", "item-1", generation
+    )
+    if committed:
+        vector_store.discard.assert_not_awaited()
+    else:
+        vector_store.discard.assert_awaited_once_with("drive-1", "item-1", generation)
     writer.abort_ingestion.assert_awaited_once()
     assert writer.abort_ingestion.await_args.kwargs["interrupted"] is True
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("receipt", ["committed", "missing", "unavailable"])
+async def test_uncertain_postgres_commit_preserves_only_potentially_active_points(
+    receipt: str,
+    source: MagicMock,
+    writer: MagicMock,
+    processor: MagicMock,
+    vectorizer: MagicMock,
+    vector_store: MagicMock,
+    ingested_store: MagicMock,
+) -> None:
+    candidate = _candidate("drive-1", "item-1", "guide.docx", "")
+    source.stream_group_drive_locations.side_effect = partial(_locations, ("drive-1",))
+    writer.inventory.query_visible_document_candidates.return_value = (candidate,)
+    writer.claim_file.return_value = DocumentFileClaim(candidate)
+    source.download.return_value = SourceFile("guide.docx", b"content")
+    processor.process.return_value = ProcessedContent(
+        (ProseSection(filename="guide.docx", markdown="Text"),),
+        (PreparedChunk("Text", 1, "guide.docx"),),
+    )
+    vectorizer.vectorize.return_value = ((0.1, 0.2),)
+    writer.record_file_outcome.side_effect = RuntimeError("Commit response lost")
+    writer.is_generation_recorded.return_value = receipt == "committed"
+    if receipt == "unavailable":
+        writer.is_generation_recorded.side_effect = RuntimeError(
+            "PostgreSQL unavailable"
+        )
+    async with aclosing(
+        ingest_documents(
+            "user-1",
+            DocumentIngestRequest("group-1", "policy-v1"),
+            source,
+            writer,
+            processor,
+            vectorizer,
+            vector_store,
+            ingested_store,
+            max_tokens=128,
+        )
+    ) as events:
+        assert isinstance(await anext(events), IngestionStarted)
+        assert isinstance(await anext(events), DocumentProcessingStarted)
+        if receipt == "committed":
+            assert isinstance(await anext(events), DocumentProcessingCompleted)
+            assert isinstance(await anext(events), DocumentIngestionCompleted)
+        else:
+            with pytest.raises(RuntimeError, match="Commit response lost"):
+                await anext(events)
+    generation_id = vector_store.publish.await_args.args[0].generation_id
+    writer.is_generation_recorded.assert_awaited_once_with(
+        UUID("4f7c22b0-2be7-4614-9b1e-228f82f4560f"),
+        "drive-1",
+        "item-1",
+        generation_id,
+    )
+    assert writer.record_file_outcome.await_args.kwargs["chunk_count"] == 1
+    if receipt == "missing":
+        vector_store.discard.assert_awaited_once_with(
+            "drive-1", "item-1", generation_id
+        )
+    else:
+        vector_store.discard.assert_not_awaited()
+    if receipt == "committed":
+        writer.abort_ingestion.assert_not_awaited()
+    else:
+        writer.abort_ingestion.assert_awaited_once()

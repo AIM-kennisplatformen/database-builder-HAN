@@ -1,0 +1,21 @@
+define
+attribute project_id_manual sub project_id
+	@doc("An identifier assigned to an editor-created project.");
+
+project owns project_id_manual;
+
+
+project plays project_association:subject;
+document plays project_association:subject;
+project plays topic_association:subject;
+document plays topic_association:subject;
+
+
+contact_association relates owner
+	@doc("The person, organizational unit, or project whose contact details are listed.");
+project_association relates subject
+	@doc("The person, project, or document associated with a project. For people, a subtype can describe participation, management, stakeholding, or consultation.");
+project_association relates project
+	@doc("The project to which the subject is connected. For people, this association can exist independently of employment.");
+topic_association relates topic
+	@doc("The topic associated with a person, project, or document. For people, a subtype can describe competency, interest, or responsibility.");

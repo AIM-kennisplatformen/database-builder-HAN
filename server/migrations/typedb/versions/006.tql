@@ -1,0 +1,17 @@
+define
+attribute drive_id sub id, value string;
+attribute item_id sub id, value string;
+attribute identity sub id, value string;
+attribute file_name sub name;
+attribute title sub name;
+
+entity document
+	@doc("An annotatable SharePoint file identity that can exist before ingestion.");
+
+document owns identity @key;
+document owns drive_id @card(1);
+document owns item_id @card(1);
+document owns file_name @card(1);
+document owns title @card(0..1);
+
+project plays contact_association:owner;

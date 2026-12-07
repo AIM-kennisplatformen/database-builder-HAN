@@ -1,0 +1,44 @@
+@startuml
+!include diagrams/data/typedb/style.puml
+
+abstract class organizational_structure << (R,#F4D376) >> {
+    -- Roles --
+    {field} parent [1]
+    {field} child [1]
+}
+class organization_structure << (R,#F4D376) >> {
+    -- Roles --
+    {field} organization_parent as parent
+    {field} organization_child as child
+}
+class department_structure << (R,#F4D376) >> {
+    -- Roles --
+    {field} department_parent as parent
+    {field} department_child as child
+}
+class team_structure << (R,#F4D376) >> {
+    -- Roles --
+    {field} team_parent as parent
+    {field} team_child as child
+}
+
+abstract class organizational_unit << (E,#B7C7D6) >>
+class organization << (E,#B7C7D6) >>
+class department << (E,#B7C7D6) >>
+class team << (E,#B7C7D6) >>
+
+organizational_structure <|-- organization_structure
+organizational_structure <|-- department_structure
+organizational_structure <|-- team_structure
+
+organization_structure -- organization : organization_parent,\norganization_child
+organization_structure -- department : organization_child
+organization_structure -- team : organization_child
+department_structure -- department : department_parent,\ndepartment_child
+department_structure -- team : department_child
+team_structure -- team : team_parent,\nteam_child
+
+organization --|> organizational_unit
+department --|> organizational_unit
+team --|> organizational_unit
+@enduml

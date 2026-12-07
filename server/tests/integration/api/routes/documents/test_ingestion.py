@@ -13,12 +13,12 @@ from typedb.driver import Transaction, TransactionType
 from vcr.cassette import Cassette
 
 import main
+from domain.models.documents.content_preparation import PublishedDocumentGeneration
 from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
     ProcessingStatus,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
-from domain.ports.documents.vector_store import IngestedDocumentStore
 from infrastructure.documents.vector_store.qdrant_base import QdrantBase
 from infrastructure.documents.writer.postgres import DocumentWriterPostgres
 from infrastructure.shared.typedb.client import TypeDbClient
@@ -35,7 +35,6 @@ pytestmark = pytest.mark.usefixtures("_document_ingestion_http")
 async def test_successful_content_ingestion_completes_operation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
     qdrant_base: QdrantBase,
     vcr: Cassette,
 ) -> None:
@@ -86,11 +85,22 @@ async def test_successful_content_ingestion_completes_operation(
     assert state[:2] == ("c-tag-1", "content-v2")
     assert state[3] == "succeeded"
 
-    active = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    active = await _read_active_generation(postgres, "drive-1", "item-1")
     assert active is not None
     assert active.generation_id == state[2]
     assert active.content_version == "c-tag-1"
     assert active.chunk_count == 1
+    with closing(TypeDbClient()) as typedb_client:
+        assert await typedb_client.transaction(
+            TransactionType.READ, _read_document
+        ) == [
+            {
+                "identity": '["drive-1","item-1"]',
+                "drive_id": "drive-1",
+                "item_id": "item-1",
+                "file_name": "report-1.docx",
+            }
+        ]
 
     cursor = await postgres.execute(
         """SELECT drive_id, item_id, generation_id, source_content_version
@@ -270,7 +280,6 @@ async def test_ingestion_without_selected_content_completes_operation(
 async def test_failed_content_ingestion_is_durable_and_visible_on_operation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
     vcr: Cassette,
 ) -> None:
     response = await api_client.post(
@@ -335,13 +344,8 @@ async def test_failed_content_ingestion_is_durable_and_visible_on_operation(
         ("item-1", "succeeded", True),
         ("item-2", "failed", True),
     ]
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        is not None
-    )
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-2") is None
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") is not None
+    assert await _read_active_generation(postgres, "drive-1", "item-2") is None
 
     cursor = await postgres.execute(
         """SELECT item_id, source_content_version FROM document_ingest_file_runs
@@ -359,7 +363,6 @@ async def test_failed_content_ingestion_is_durable_and_visible_on_operation(
 async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
     vcr: Cassette,
 ) -> None:
     first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
@@ -369,9 +372,7 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     assert first_events[-1][0] == "complete"
     assert first_events[-1][1]["failed_count"] == 0
 
-    kept_generation = await ingested_document_store.get_active_generation(
-        "drive-1", "item-1"
-    )
+    kept_generation = await _read_active_generation(postgres, "drive-1", "item-1")
     assert kept_generation is not None
 
     second = await api_client.post(
@@ -422,13 +423,10 @@ async def test_delta_cursor_and_unchanged_file_survive_failed_processing(
     assert retry_operation.json()["status"] == "complete"
 
     assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == kept_generation
+        await _read_active_generation(postgres, "drive-1", "item-1") == kept_generation
     )
 
-    retry_generation = await ingested_document_store.get_active_generation(
-        "drive-1", "item-3"
-    )
+    retry_generation = await _read_active_generation(postgres, "drive-1", "item-3")
     assert retry_generation is not None
 
     cursor = await postgres.execute(
@@ -472,7 +470,6 @@ async def test_cancelled_ingestion_records_failures_for_selected_files(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     pause_embedding_request: tuple[anyio.Event, anyio.Event],
-    ingested_document_store: IngestedDocumentStore,
 ) -> None:
     embedding_started, _ = pause_embedding_request
 
@@ -526,9 +523,7 @@ async def test_cancelled_ingestion_records_failures_for_selected_files(
         (operation_id,),
     )
     assert await cursor.fetchall() == [("failed", False)]
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1") is None
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") is None
 
     cursor = await postgres.execute(
         """SELECT COUNT(*) FROM document_ingest_file_runs
@@ -591,7 +586,6 @@ async def test_file_claim_conflict_preserves_other_operation_state(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     pause_embedding_request: tuple[anyio.Event, anyio.Event],
-    ingested_document_store: IngestedDocumentStore,
     vcr: Cassette,
 ) -> None:
     embedding_started, release_embedding = pause_embedding_request
@@ -644,7 +638,7 @@ async def test_file_claim_conflict_preserves_other_operation_state(
     assert first_operation.json()["status"] == "complete"
     assert second_operation.json()["status"] == "failed"
 
-    active = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    active = await _read_active_generation(postgres, "drive-1", "item-1")
     assert active is not None
 
     cursor = await postgres.execute(
@@ -669,7 +663,6 @@ async def test_file_claim_conflict_preserves_other_operation_state(
 async def test_same_content_ingestion_preserves_published_generation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
     qdrant_base: QdrantBase,
     vcr: Cassette,
 ) -> None:
@@ -680,7 +673,7 @@ async def test_same_content_ingestion_preserves_published_generation(
     assert first_events[-1][0] == "complete"
     assert first_events[-1][1]["succeeded_count"] == 1
 
-    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
 
     points_before, _ = await qdrant_base.client.scroll(
@@ -709,10 +702,7 @@ async def test_same_content_ingestion_preserves_published_generation(
         operation_response.json()["summary"]["content_ingestion"]["selected_count"] == 0
     )
 
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == published
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") == published
 
     points_after, _ = await qdrant_base.client.scroll(
         collection_name=qdrant_base.collection, with_payload=True, with_vectors=True
@@ -750,14 +740,13 @@ async def test_same_content_ingestion_preserves_published_generation(
 async def test_deferred_file_run_preserves_active_generation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
 ) -> None:
     response = await api_client.post(
         "/api/v1/documents/groups/group-1/ingestion", json={}
     )
     assert response.status_code == 200
     assert parse_sse(response.text)[-1][1]["succeeded_count"] == 1
-    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
     writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
     selection = DocumentFileIngestSelection(
@@ -798,10 +787,7 @@ async def test_deferred_file_run_preserves_active_generation(
         ("succeeded", published.generation_id, True),
         ("deferred", None, True),
     ]
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == published
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") == published
 
 
 @pytest.mark.anyio
@@ -810,12 +796,11 @@ async def test_deferred_file_run_preserves_active_generation(
 async def test_failed_new_content_keeps_latest_successful_generation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
 ) -> None:
     first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
     assert first.status_code == 200
     assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
-    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
 
     second = await api_client.post(
@@ -850,24 +835,20 @@ async def test_failed_new_content_keeps_latest_successful_generation(
         ("succeeded", "c-tag-1", published.generation_id, True),
         ("failed", "c-tag-2", None, True),
     ]
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == published
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") == published
 
 
 @pytest.mark.anyio
 @pytest.mark.vcr("document_ingestion_reconcile.yaml")
 @pytest.mark.default_cassette("me.yaml")
-async def test_ingestion_reconciles_unrecorded_generation(
+async def test_missing_postgres_publication_reprocesses_document(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
 ) -> None:
     first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
     assert first.status_code == 200
     assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
-    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
 
     await postgres.execute(
@@ -893,10 +874,9 @@ async def test_ingestion_reconciles_unrecorded_generation(
     ]
     assert events[-1][1]["succeeded_count"] == 1
     assert events[-1][1]["failed_count"] == 0
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == published
-    )
+    current = await _read_active_generation(postgres, "drive-1", "item-1")
+    assert current is not None
+    assert current.generation_id != published.generation_id
     cursor = await postgres.execute(
         """SELECT provenance.generation_id, provenance.source_content_version,
                   state.active_generation_id, state.last_outcome
@@ -907,7 +887,7 @@ async def test_ingestion_reconciles_unrecorded_generation(
              AND provenance.drive_id = 'drive-1' AND provenance.item_id = 'item-1'"""
     )
     assert await cursor.fetchall() == [
-        (published.generation_id, "c-tag-1", published.generation_id, "succeeded")
+        (current.generation_id, "c-tag-1", current.generation_id, "succeeded")
     ]
 
 
@@ -917,15 +897,14 @@ async def test_ingestion_reconciles_unrecorded_generation(
 async def test_new_content_preserves_document_identity_and_generation_provenance(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
 ) -> None:
     def read_document_identity(transaction: Transaction) -> str:
         documents = list(
             rows(
                 transaction,
                 """given $identity: string;
-                match $document isa source_file_ingestion,
-                  has source_file_identity == $identity;
+                match $document isa document,
+                  has identity == $identity;
                 select $document;""",
                 [{"identity": '["drive-1","item-1"]'}],
             )
@@ -938,19 +917,29 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
     first = await api_client.post("/api/v1/documents/groups/group-1/ingestion", json={})
     assert first.status_code == 200
     assert parse_sse(first.text)[-1][1]["succeeded_count"] == 1
-    previous = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    previous = await _read_active_generation(postgres, "drive-1", "item-1")
     assert previous is not None
     with closing(TypeDbClient()) as typedb_client:
         document_id = await typedb_client.transaction(
             TransactionType.READ, read_document_identity
         )
 
+    def annotate_title(transaction: Transaction) -> None:
+        _ = transaction.query(
+            """match $document isa document, has drive_id "drive-1", has item_id "item-1";
+            insert $document has title "Editor title";"""
+        ).resolve()
+        transaction.commit()
+
+    with closing(TypeDbClient()) as typedb_client:
+        await typedb_client.transaction(TransactionType.WRITE, annotate_title)
+
     second = await api_client.post(
         "/api/v1/documents/groups/group-1/ingestion", json={}
     )
     assert second.status_code == 200
     assert parse_sse(second.text)[-1][1]["succeeded_count"] == 1
-    current = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    current = await _read_active_generation(postgres, "drive-1", "item-1")
     assert current is not None
     assert current.generation_id != previous.generation_id
     assert current.content_version == "c-tag-2"
@@ -961,6 +950,19 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
             )
             == document_id
         )
+
+    def read_annotated_document(transaction: Transaction) -> list[dict[str, object]]:
+        answer = transaction.query(
+            """match $document isa document, has drive_id "drive-1", has item_id "item-1",
+              has file_name $file_name, has title $title;
+            fetch { "file_name": $file_name, "title": $title };"""
+        ).resolve()
+        return list(answer.as_concept_documents())
+
+    with closing(TypeDbClient()) as typedb_client:
+        assert await typedb_client.transaction(
+            TransactionType.READ, read_annotated_document
+        ) == [{"file_name": "renamed-report.docx", "title": "Editor title"}]
 
     cursor = await postgres.execute(
         """SELECT generation_id, source_content_version FROM document_ingest_file_runs
@@ -973,6 +975,18 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
         (current.generation_id, "c-tag-2"),
     ]
 
+    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    first_operation_id = UUID(str(parse_sse(first.text)[0][1]["operation_id"]))
+    assert await writer.is_generation_recorded(
+        first_operation_id, "drive-1", "item-1", previous.generation_id
+    )
+    assert not await writer.is_generation_recorded(
+        first_operation_id, "drive-1", "item-1", current.generation_id
+    )
+    assert not await writer.is_generation_recorded(
+        uuid4(), "drive-1", "item-1", previous.generation_id
+    )
+
 
 @pytest.mark.anyio
 @pytest.mark.vcr("document_ingestion_source_changed.yaml")
@@ -980,7 +994,6 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
 async def test_changed_source_rejects_stale_content_and_preserves_published_generation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
-    ingested_document_store: IngestedDocumentStore,
     qdrant_base: QdrantBase,
     vcr: Cassette,
 ) -> None:
@@ -991,7 +1004,7 @@ async def test_changed_source_rejects_stale_content_and_preserves_published_gene
     assert first_events[-1][0] == "complete"
     assert first_events[-1][1]["succeeded_count"] == 1
 
-    published = await ingested_document_store.get_active_generation("drive-1", "item-1")
+    published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
 
     points_before, _ = await qdrant_base.client.scroll(
@@ -1034,10 +1047,7 @@ async def test_changed_source_rejects_stale_content_and_preserves_published_gene
         }
     ]
 
-    assert (
-        await ingested_document_store.get_active_generation("drive-1", "item-1")
-        == published
-    )
+    assert await _read_active_generation(postgres, "drive-1", "item-1") == published
 
     points_after, _ = await qdrant_base.client.scroll(
         collection_name=qdrant_base.collection, with_payload=True, with_vectors=True
@@ -1140,3 +1150,29 @@ def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
         )
         events.append((event, data))
     return events
+
+
+async def _read_active_generation(
+    postgres: AsyncConnection, drive_id: str, item_id: str
+) -> PublishedDocumentGeneration | None:
+    cursor = await postgres.execute(
+        """SELECT active_generation_id, active_content_version, active_policy_version,
+                  active_chunk_count FROM document_current_processing
+           WHERE drive_id = %s AND item_id = %s""",
+        (drive_id, item_id),
+    )
+    state = await cursor.fetchone()
+    if state is None or state[0] is None:
+        return None
+    return PublishedDocumentGeneration(*state)
+
+
+def _read_document(transaction: Transaction) -> list[dict[str, object]]:
+    answer = transaction.query(
+        """match $document isa document, has identity $identity,
+          has drive_id $drive_id, has item_id $item_id, has file_name $file_name;
+        not { $document has title $title; };
+        fetch { "identity": $identity, "drive_id": $drive_id,
+                "item_id": $item_id, "file_name": $file_name };"""
+    ).resolve()
+    return list(answer.as_concept_documents())

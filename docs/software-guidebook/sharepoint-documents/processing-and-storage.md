@@ -21,10 +21,14 @@ Files are processed independently. Publish a new result only after all required 
 For a file with usable passages:
 
 1. Write the passage points to a new Qdrant generation.
-2. After the generation is complete, activate it in TypeDB together with its source content version, processing policy, and chunk count.
-3. Record that generation and the successful outcome in PostgreSQL. Retain prior generations for separate offline cleanup.
+2. Record the canonical document in TypeDB, using the current SharePoint file name and preserving any annotated title.
+3. Record the successful file outcome and chunk count in PostgreSQL. That transaction makes the new generation active with its content version and processing policy.
+   Prior generations remain in Qdrant for offline cleanup.
 
-If any step fails before the switch, leave the previous successful generation active and clean up the incomplete generation where possible. Record the failed stage and a file-level `failed` outcome. A crash may leave inactive points for later cleanup, but cleanup must not remove the active generation.
+A failed rebuild leaves the previous complete generation active.
+When the new generation is known to be inactive, ingestion discards its passage points where possible.
+A failure during extraction, embedding, Qdrant publication, or the TypeDB document write is recorded against the file.
+A PostgreSQL error whose commit cannot be confirmed aborts the request.
 
 If extraction yields no readable text, record a chunking-stage failure and do not create a new Qdrant generation. If a known source content tag changes or disappears before publication, discard unpublished work and record a `source_changed` file failure without overwriting shared processing state. A later refresh can select its current version.
 
@@ -34,7 +38,11 @@ File processing runs within the ingestion request. An unsupported extension or a
 
 ## Storage responsibilities
 
-PostgreSQL stores `(drive_id, item_id)`, source observations, checkpoint scopes, processing selections, and durable outcomes. TypeDB identifies the live active Qdrant generation. PostgreSQL records the last successfully reconciled generation and can temporarily lag TypeDB after a publication succeeds but its outcome write fails. Qdrant stores passage text and vectors with source location, Microsoft Graph drive/item identity, generation ID, and passage identity. Qdrant is not exposed directly to Studio or API callers.
+PostgreSQL stores source observations, checkpoints, and file attempts.
+Its `document_current_processing` view exposes the latest successful generation ID, content version, processing policy, and chunk count per SharePoint drive and item.
+TypeDB stores the canonical document with its encoded identity, drive and item IDs, file name, and optional title.
+Qdrant stores passage text and vectors with source location, drive and item IDs, generation ID, and passage identity.
+The API controls access to the indexed passages.
 
 The active-generation reference ensures search sees a complete generation. Keep the prior complete generation active when a rebuild fails; do not expose partial points. A new embedding model must not be mixed with incompatible vectors in one similarity search. Model cutover tooling and corpus migration are outside this delivery; use one configured embedding model for the demonstration corpus.
 
@@ -48,22 +56,27 @@ A delegated deleted marker or missing item can mean the ingesting operator lost 
 
 After acquiring a file claim, ingestion reads its current observation and processing state again. If those values changed, it reapplies the original selection. A file already completed by another run becomes a successful no-op unless an explicit selector still requests reprocessing. A changed observation or lost visibility records a file failure without changing shared processing state.
 
-For a known content tag, ingestion asks Microsoft Graph for the current `cTag` after embedding and immediately before Qdrant publication. Reusing a matching TypeDB generation performs that check before recording its outcome instead. A conflicting known TypeDB tag also causes an early check before conversion, preventing an older observation from replacing a newer publication. Unknown tags cannot establish immutable content: they receive normal processing, cannot use generation recovery, and have no tag-based freshness guarantee. A `cTag` check and activation are separate remote calls; a change between them remains possible.
+For a known content tag, ingestion asks Microsoft Graph for the current `cTag` after embedding and before Qdrant publication.
+When the discovered tag differs from the known active tag in PostgreSQL, ingestion also checks it before downloading.
+A changed or disappearing tag fails as `source_changed`.
+Files with unknown tags are processed without a version check.
+A source version can change between the check and the PostgreSQL commit.
 
-A selected file can reuse an active TypeDB generation when its known `cTag` and processing-policy version match that generation and PostgreSQL has yet to record the TypeDB generation. Microsoft Graph must confirm the known tag before the outcome is recorded. A changed or disappearing tag fails as `source_changed`. When no reusable generation exists, a selected file follows ordinary processing with the source-version checks above.
+| Interruption point                                           | Preserved state and recovery                                                                             |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Discovery before checkpoint publication                      | Discard unpublished staging and retain the prior inventory and cursor.                                   |
+| Download, conversion, or embedding before Qdrant publication | Retain the prior publication. Cancellation aborts the operation and releases its file claims.            |
+| Qdrant publication or TypeDB document write                  | A failure or cancellation before PostgreSQL activation discards staged passage points where possible.    |
+| During the PostgreSQL outcome transaction                    | The successful file outcome and activation commit together.                                              |
+| PostgreSQL outcome response is ambiguous                     | Read back the successful file attempt. Keep the points if the commit succeeded or could not be verified. |
+| Process crash                                                | Startup marks running operations and claims interrupted and removes unfinished inventory staging.        |
 
-| Interruption point                                           | Preserved state and recovery                                                                                                                                                                                     |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discovery before checkpoint publication                      | Discard unpublished staging. Retain the prior catalog and cursor.                                                                                                                                                |
-| Download, conversion, or embedding before Qdrant publication | No new generation is active. Retain the prior publication. Cancellation aborts the operation and releases its file claims.                                                                                       |
-| Qdrant publication before TypeDB activation                  | Cancellation reaches an explicit checkpoint and discards the known unactivated generation. A process crash can leave orphan points.                                                                              |
-| TypeDB activation response is ambiguous                      | Read back activation. Retain a confirmed active generation. If readback fails, preserve potentially active points.                                                                                               |
-| TypeDB activation succeeds, PostgreSQL outcome fails         | Keep the active generation. A later selected attempt can reconcile PostgreSQL under the generation-reuse conditions above.                                                                                       |
-| During the PostgreSQL outcome transaction                    | The attempt and shared processing state commit together or roll back together. A published TypeDB generation remains active. A later selected attempt can reconcile under the generation-reuse conditions above. |
-| Process crash                                                | At next startup mark running operations and file claims interrupted and clear unfinished inventory staging. Retain completed checkpoints and publications.                                                       |
+A TypeDB document write can survive an interrupted file attempt.
+The graph document can be annotated independently of whether that attempt activates a passage generation.
 
 Run one application instance with one worker. Startup recovery treats every running row as belonging to a previous process.
 
-Offline orphan cleanup requires ingestion to be stopped. Group Qdrant points by `(drive_id, item_id, generation_id)` and read the raw TypeDB `source_file_active_generation` attribute for each identity, including legacy entities without content, policy, or chunk-count attributes. Preserve the referenced generation. Preserve every generation when the TypeDB read fails or its identity/activation is ambiguous. Delete only generations confirmed unreferenced, including replaced prior generations. Do not use `get_active_generation()` for this decision: it intentionally omits incomplete legacy publication metadata. Automatic orphan deletion and immediate prior-generation removal are outside the current workflow.
-
-Claims prevent concurrent local processing of the same file. They cannot make PostgreSQL, Microsoft Graph, Qdrant, and TypeDB one transaction. Cancellation has explicit cleanup boundaries; a process crash can occur between any two remote writes and requires reconciliation or the offline cleanup described above.
+Offline orphan cleanup requires ingestion to be stopped.
+Group Qdrant points by `(drive_id, item_id, generation_id)` and look up the active generation in the PostgreSQL `document_current_processing` view.
+Keep the active generation and any points whose status cannot be verified.
+Remove only confirmed unreferenced generations.

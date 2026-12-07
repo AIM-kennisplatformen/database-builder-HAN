@@ -31,6 +31,7 @@ from domain.ports.documents.vectorizer import DocumentVectorizer
 from domain.ports.documents.writer import DocumentWriter
 from domain.use_cases.document_ingestion.discovery import discover_documents
 from domain.use_cases.document_ingestion.processing import (
+    discard_failed_generation,
     process_document,
     verify_content_version,
 )
@@ -91,53 +92,42 @@ async def _record_unprocessed_file(
     ), False
 
 
-async def _resolve_generation(
-    user_id: str,
-    request: DocumentIngestRequest,
+async def _record_published_generation(
+    writer: DocumentWriter,
+    operation_id: UUID,
     candidate: DocumentProcessingCandidate,
-    content_source: DocumentContentSource,
-    processor: ContentProcessor,
-    vectorizer: DocumentVectorizer,
+    generation: PublishedDocumentGeneration,
     vector_store: DocumentVectorStore,
-    ingested_store: IngestedDocumentStore,
-    max_tokens: int,
-) -> PublishedDocumentGeneration:
-    """Reconcile an active publication before preparing a fresh generation."""
-    active = None
-    if candidate.content_version is not None:
-        active = await ingested_store.get_active_generation(
-            candidate.drive_id, candidate.item_id
+) -> None:
+    """Activate in PostgreSQL and preserve points if commit is uncertain."""
+    try:
+        await writer.record_file_outcome(
+            operation_id,
+            candidate.drive_id,
+            candidate.item_id,
+            ProcessingOutcome.SUCCEEDED,
+            generation_id=generation.generation_id,
+            chunk_count=generation.chunk_count,
         )
-    if (
-        active is not None
-        and active.content_version is not None
-        and active.content_version != candidate.content_version
-    ):
-        await verify_content_version(candidate, content_source)
-    if (
-        active is not None
-        and active.content_version == candidate.content_version
-        and active.processing_policy_version == request.processing_policy_version
-        and active.generation_id
-        != (
-            candidate.state.active_generation_id
-            if candidate.state is not None
-            else None
-        )
-    ):
-        await verify_content_version(candidate, content_source)
-        return active
-    return await process_document(
-        user_id,
-        candidate,
-        content_source,
-        processor,
-        vectorizer,
-        vector_store,
-        ingested_store,
-        max_tokens=max_tokens,
-        processing_policy_version=request.processing_policy_version,
-    )
+    except BaseException as exc:
+        is_recorded = False
+        try:
+            with anyio.CancelScope(shield=True):
+                is_recorded = await writer.is_generation_recorded(
+                    operation_id,
+                    candidate.drive_id,
+                    candidate.item_id,
+                    generation.generation_id,
+                )
+        except Exception as lookup_error:
+            exc.add_note(f"Could not verify PostgreSQL activation: {lookup_error}")
+            raise exc from lookup_error
+        if not is_recorded:
+            await discard_failed_generation(
+                exc, candidate, generation.generation_id, vector_store
+            )
+        if not is_recorded or not isinstance(exc, Exception):
+            raise
 
 
 async def _ingest_one_candidate(
@@ -193,16 +183,23 @@ async def _ingest_one_candidate(
     candidate = fresh_candidate
     path = build_candidate_path(candidate)
     try:
-        generation = await _resolve_generation(
+        if (
+            candidate.content_version is not None
+            and candidate.state is not None
+            and candidate.state.active_content_version is not None
+            and candidate.state.active_content_version != candidate.content_version
+        ):
+            await verify_content_version(candidate, content_source)
+        generation = await process_document(
             user_id,
-            request,
             candidate,
             content_source,
             processor,
             vectorizer,
             vector_store,
             ingested_store,
-            max_tokens,
+            max_tokens=max_tokens,
+            processing_policy_version=request.processing_policy_version,
         )
     except Exception as exc:  # noqa: BLE001 - record the file failure and continue
         failure_stage = "processing"
@@ -235,14 +232,8 @@ async def _ingest_one_candidate(
             failure_stage,
             detail,
         ), False
-    # Publication is already active. A PostgreSQL failure must abort the run;
-    # recording it as a processing failure would hide the recoverable generation.
-    await writer.record_file_outcome(
-        operation_id,
-        candidate.drive_id,
-        candidate.item_id,
-        ProcessingOutcome.SUCCEEDED,
-        generation_id=generation.generation_id,
+    await _record_published_generation(
+        writer, operation_id, candidate, generation, vector_store
     )
     return _completed_event(
         request, candidate, index, total, generation.chunk_count

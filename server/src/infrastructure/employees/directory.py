@@ -147,7 +147,7 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
             match $identity isa microsoft_identity, has microsoft_identity_id == $graph_id;
             $identity_association isa microsoft_association,
               links (microsoft_identity: $identity, microsoft_subject: $person);
-            $association isa topic_association, links (person: $person, topic: $topic),
+            $association isa topic_association, links (subject: $person, topic: $topic),
               has graph_fact_id $id;
             $topic has name $name; select $association, $id, $name;""",
             [{"graph_id": graph_id}],
