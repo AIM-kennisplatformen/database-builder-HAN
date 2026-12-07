@@ -14,6 +14,14 @@ An unknown operation and an operation owned by another identity both return HTTP
 
 The employee and workbook delete endpoints clear shared data when enabled. Check the README for their scope and guards before using them to reset a local environment. [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)
 
+### Repeat an employee sync
+
+The Microsoft Graph ID identifies the account across syncs, even when profile details change.
+Employee publication compares staged profiles with the published graph and applies changes in batches within one TypeDB transaction.
+An identical sync keeps the existing person and account identities and reports those profiles as unchanged.
+After the graph commits, PostgreSQL records source ownership and the final counts.
+If publication stops between those two steps, recovery replays the staged profiles against the same graph identities and retains the original publication counts. [Profile publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/profile_publication.py) · [Publication recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/typedb.py)
+
 ## TypeDB schema replacement
 
 The renamed graph schema replaces the earlier revisions `006`–`013` and requires an empty graph database.

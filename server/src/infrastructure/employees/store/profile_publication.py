@@ -17,6 +17,15 @@ from domain.ports.employees.store import (
     EmployeeWriteOutcome,
 )
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
+from infrastructure.employees.store.profile_mutations import (
+    EmployeeProfileUpdate,
+    insert_employee_identities,
+    load_employee_contact_cards,
+    update_employee_identities,
+    write_employee_contacts,
+    write_employee_relations,
+)
+from infrastructure.employees.store.profile_snapshot import load_employee_profiles
 from infrastructure.shared.postgres.graph_provenance import (
     GraphProvenanceRecord,
     load_profile_facts,
@@ -47,6 +56,19 @@ def _normalize_employee(employee: Employee) -> Employee:
         ),
         account_enabled=employee.account_enabled,
     )
+
+
+def _employee_topics(employee: Employee) -> list[tuple[str, str]]:
+    details = employee.self_reported_details or EmployeeSelfReportedDetails()
+    return [
+        (kind, entry)
+        for kind, entries in (
+            ("competency", details.skills),
+            ("responsibility", details.responsibilities),
+            ("interest", details.interests),
+        )
+        for entry in entries or []
+    ]
 
 
 class EmployeeProfilePublicationTypeDb:
@@ -262,13 +284,6 @@ class EmployeeProfilePublicationTypeDb:
         person: Person,
         provenance: list[GraphProvenanceRecord],
     ) -> None:
-        facts = [
-            ("person", person.id.id),
-            (
-                "account_link_microsoft",
-                stable_graph_id("account_link_microsoft", person.id.id, employee.id),
-            ),
-        ]
         card_id = stable_graph_id(
             "contact_card", "microsoft_graph", employee.id, person.id.id
         )
@@ -280,7 +295,26 @@ class EmployeeProfilePublicationTypeDb:
             ),
             None,
         )
-        if card is not None:
+        self._record_employee_evidence(employee, person, provenance, card is not None)
+
+    def _record_employee_evidence(
+        self,
+        employee: Employee,
+        person: Person,
+        provenance: list[GraphProvenanceRecord],
+        contact_exists: bool,
+    ) -> None:
+        facts = [
+            ("person", person.id.id),
+            (
+                "account_link_microsoft",
+                stable_graph_id("account_link_microsoft", person.id.id, employee.id),
+            ),
+        ]
+        if contact_exists:
+            card_id = stable_graph_id(
+                "contact_card", "microsoft_graph", employee.id, person.id.id
+            )
             facts.extend(
                 (
                     ("contact_card", card_id),
@@ -306,24 +340,11 @@ class EmployeeProfilePublicationTypeDb:
                     stable_graph_id("organization_structure", units[0][1], units[1][1]),
                 )
             )
-        details = employee.self_reported_details or EmployeeSelfReportedDetails()
-        for kind, entries in (
-            ("competency", details.skills),
-            ("responsibility", details.responsibilities),
-            ("interest", details.interests),
-        ):
-            for entry in entries or []:
-                facts.extend(
-                    (
-                        ("topic", stable_graph_id("topic", entry)),
-                        (
-                            kind,
-                            stable_graph_id(
-                                kind, person.id.id, stable_graph_id("topic", entry)
-                            ),
-                        ),
-                    )
-                )
+        for kind, entry in _employee_topics(employee):
+            topic = stable_graph_id("topic", entry)
+            facts.extend(
+                (("topic", topic), (kind, stable_graph_id(kind, person.id.id, topic)))
+            )
         provenance.extend(
             GraphProvenanceRecord("microsoft_graph", employee.id, 0, kind, fact_id)
             for kind, fact_id in facts
@@ -461,6 +482,112 @@ class EmployeeProfilePublicationTypeDb:
         protected_fact_ids: set[str] | None,
         profile_facts: dict[str, dict[str, set[str]]],
     ) -> EmployeeSyncCounts:
+        result = self._write_profiles(
+            transaction,
+            employees,
+            provenance,
+            protected_fact_ids or set(),
+            profile_facts,
+        )
+        if before_commit is not None:
+            before_commit(result)
+        transaction.commit()
+        return result
+
+    def _write_profiles(
+        self,
+        transaction: Transaction,
+        employees: Sequence[Employee],
+        provenance: list[GraphProvenanceRecord] | None,
+        protected_fact_ids: set[str],
+        profile_facts: dict[str, dict[str, set[str]]],
+    ) -> EmployeeSyncCounts:
+        identifiers = {employee.id for employee in employees}
+        existing = load_employee_profiles(transaction, identifiers, profile_facts)
+        # Multiple Microsoft accounts can point to one person. Preserve the
+        # input order when their updates can affect the same graph facts.
+        if len(identifiers) != len(employees) or len(
+            {profile.person.id for profile in existing.values()}
+        ) != len(existing):
+            return self._write_profiles_in_order(
+                transaction, employees, provenance, protected_fact_ids, profile_facts
+            )
+
+        profiles: list[tuple[Employee, Person]] = []
+        new_profiles: list[tuple[Employee, Person]] = []
+        changes: list[tuple[Employee, Person]] = []
+        updates: list[EmployeeProfileUpdate] = []
+        people = {}
+        for record in employees:
+            employee = _normalize_employee(record)
+            current = existing.get(employee.id)
+            if current is None:
+                person = Person(
+                    PersonId(stable_graph_id("person", "microsoft_graph", employee.id)),
+                    employee.display_name,
+                    employee.given_name,
+                    employee.surname,
+                )
+                new_profiles.append((employee, person))
+                changes.append((employee, person))
+            else:
+                person = current.person
+                people[employee.id] = current.person_concept
+                if current.employee != employee:
+                    changes.append((employee, person))
+                    updates.append(
+                        EmployeeProfileUpdate(
+                            employee,
+                            current.person_concept,
+                            current.account_concept,
+                            profile_facts.get(employee.id, {}),
+                        )
+                    )
+            profiles.append((employee, person))
+
+        people.update(insert_employee_identities(transaction, new_profiles))
+        update_employee_identities(transaction, updates, protected_fact_ids)
+        cards = load_employee_contact_cards(
+            transaction,
+            {
+                stable_graph_id(
+                    "contact_card", "microsoft_graph", employee.id, person.id.id
+                )
+                for employee, person in (
+                    profiles if provenance is not None else changes
+                )
+            },
+        )
+        retained_cards = write_employee_contacts(
+            transaction, changes, people, cards, protected_fact_ids
+        )
+        write_employee_relations(
+            transaction,
+            changes,
+            people,
+            {employee.id: self._employee_units(employee) for employee, _ in changes},
+            {employee.id: _employee_topics(employee) for employee, _ in changes},
+        )
+        if provenance is not None:
+            for employee, person in profiles:
+                card_id = stable_graph_id(
+                    "contact_card", "microsoft_graph", employee.id, person.id.id
+                )
+                self._record_employee_evidence(
+                    employee, person, provenance, card_id in retained_cards
+                )
+        return EmployeeSyncCounts(
+            len(new_profiles), len(updates), len(employees) - len(changes)
+        )
+
+    def _write_profiles_in_order(
+        self,
+        transaction: Transaction,
+        employees: Sequence[Employee],
+        provenance: list[GraphProvenanceRecord] | None,
+        protected_fact_ids: set[str],
+        profile_facts: dict[str, dict[str, set[str]]],
+    ) -> EmployeeSyncCounts:
         counts = dict.fromkeys(EmployeeWriteOutcome, 0)
         for employee in employees:
             counts[
@@ -472,15 +599,11 @@ class EmployeeProfilePublicationTypeDb:
                     profile_facts.get(employee.id, {}),
                 )
             ] += 1
-        result = EmployeeSyncCounts(
+        return EmployeeSyncCounts(
             counts[EmployeeWriteOutcome.CREATED],
             counts[EmployeeWriteOutcome.UPDATED],
             counts[EmployeeWriteOutcome.UNCHANGED],
         )
-        if before_commit is not None:
-            before_commit(result)
-        transaction.commit()
-        return result
 
     def _delete_employee_profile(
         self,
