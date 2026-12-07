@@ -60,9 +60,8 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         rows = _rows(
             transaction,
             """given $graph_id: string;
-            match $identity isa microsoft_identity, has microsoft_identity_id == $graph_id;
-            $association isa microsoft_association,
-              links (microsoft_identity: $identity, microsoft_subject: $person);
+            match $account isa account_link_microsoft, has external_id_microsoft == $graph_id,
+              links (microsoft_subject: $person);
             $person has person_id $id;
             select $id;""",
             [{"graph_id": graph_id}],
@@ -100,9 +99,9 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         employers = _rows(
             transaction,
             """given $id: string;
-            match $employment isa employment, has graph_fact_id == $id,
+            match $employment isa employment, has provenance_id == $id,
               links (employer: $unit);
-            $unit has name $name;
+            $unit has organization_name $name;
             select $unit, $name;""",
             [{"id": fact_id}],
         )
@@ -119,18 +118,20 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
             companies = self._read_values(
                 transaction,
                 """given $id: string;
-                match $employment isa employment, has graph_fact_id == $id,
+                match $employment isa employment, has provenance_id == $id,
                   links (employer: $department);
                 $structure isa organization_structure,
                   links (organization_parent: $organization, organization_child: $department);
-                $organization has name $value; select $value;""",
+                $organization has organization_name $value; select $value;""",
                 {"id": fact_id},
             )
-            company_name = cast(str | None, next(iter(companies.get("name", [])), None))
+            company_name = cast(
+                str | None, next(iter(companies.get("organization_name", [])), None)
+            )
         titles = self._read_values(
             transaction,
             """given $id: string;
-            match $employment isa employment, has graph_fact_id == $id,
+            match $employment isa employment, has provenance_id == $id,
               has job_title $value; select $value;""",
             {"id": fact_id},
         )
@@ -144,12 +145,11 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         for row in _rows(
             transaction,
             """given $graph_id: string;
-            match $identity isa microsoft_identity, has microsoft_identity_id == $graph_id;
-            $identity_association isa microsoft_association,
-              links (microsoft_identity: $identity, microsoft_subject: $person);
-            $association isa topic_association, links (subject: $person, topic: $topic),
-              has graph_fact_id $id;
-            $topic has name $name; select $association, $id, $name;""",
+            match $account isa account_link_microsoft, has external_id_microsoft == $graph_id,
+              links (microsoft_subject: $person);
+            $association isa topic_assignment, links (subject: $person, topic: $topic),
+              has provenance_id $id;
+            $topic has topic_name $name; select $association, $id, $name;""",
             [{"graph_id": graph_id}],
         ):
             association, identifier, name = (
@@ -187,15 +187,15 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         enabled = self._read_values(
             transaction,
             """given $graph_id: string;
-            match $identity isa microsoft_identity, has microsoft_identity_id == $graph_id,
-              has account_enabled $value; select $value;""",
+            match $identity isa account_link_microsoft, has external_id_microsoft == $graph_id,
+              has is_active $value; select $value;""",
             {"graph_id": graph_id},
         )
         card_id = next(iter(owned_facts.get("contact_card", set())), "")
         contacts = self._read_values(
             transaction,
             """given $id: string;
-            match $card isa contact_card, has graph_fact_id == $id, has mail $value;
+            match $card isa contact_card, has provenance_id == $id, has mail $value;
             select $value;""",
             {"id": card_id},
         )
@@ -207,7 +207,7 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
             cast(str | None, next(iter(contacts.get("mail", [])), None)),
             self._get_employee_employment(transaction, owned_facts),
             self._get_employee_topics(transaction, graph_id, owned_facts),
-            cast(bool | None, next(iter(enabled.get("account_enabled", [])), None)),
+            cast(bool | None, next(iter(enabled.get("is_active", [])), None)),
         )
 
     @override
@@ -232,9 +232,8 @@ class EmployeeDirectoryTypeDb(EmployeeDirectory):
         for row in _rows(
             transaction,
             """match
-            $identity isa microsoft_identity, has microsoft_identity_id $id;
-            $association isa microsoft_association,
-              links (microsoft_identity: $identity, microsoft_subject: $person);
+            $account isa account_link_microsoft, has external_id_microsoft $id,
+              links (microsoft_subject: $person);
             $person has given_name $given, has surname $surname;
             select $id, $given, $surname;""",
         ):

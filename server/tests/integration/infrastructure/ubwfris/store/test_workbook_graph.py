@@ -47,7 +47,7 @@ async def test_workbook_publication_keeps_event_loop_responsive(
         assert publication_yielded.is_set()
         facts = cast(list[dict[str, str]], resolutions[ib_row.row_number]["facts"])
         declaration_id = next(
-            fact["id"] for fact in facts if fact["type"] == "ib_hours_declaration"
+            fact["id"] for fact in facts if fact["type"] == "hours_declaration_ib"
         )
         assert profiles == []
         assert await graph.has_workbook("ib", declaration_id)
@@ -58,7 +58,7 @@ async def test_workbook_publication_keeps_event_loop_responsive(
             declarations = list(
                 rows(
                     transaction,
-                    """match $declaration isa ib_hours_declaration,
+                    """match $declaration isa hours_declaration_ib,
                       has booked_hours $booked;
                     select $declaration, $booked;""",
                 )
@@ -112,29 +112,22 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
             declarations = list(
                 rows(
                     transaction,
-                    """given $number: integer, $declaration_id: string, $observation_id: string;
+                    """given $number: integer, $declaration_id: string;
                     match
-                    $declaration isa ib_hours_declaration, has graph_fact_id == $declaration_id,
+                    $declaration isa hours_declaration_ib, has provenance_id == $declaration_id,
                       links (person: $person, project: $project, cost_center: $cost),
                       has booked_hours $booked;
                     $person has display_name $employee;
-                    $project has project_id_ubwfris $project_id, has name $canonical;
+                    $project has project_id_ubwfris $project_id, has project_name $canonical;
                     $cost has cost_center_id_ubwfris $cost_id;
-                    $observation isa project_name_observation, has graph_fact_id == $observation_id,
-                      links (project: $project), has name $observed;
-                    select $number, $employee, $project_id, $canonical, $observed, $cost_id, $booked;""",
+                    select $number, $employee, $project_id, $canonical, $cost_id, $booked;""",
                     [
                         {
                             "number": row.row_number,
                             "declaration_id": next(
                                 fact["id"]
                                 for fact in facts_by_row[row.row_number]
-                                if fact["type"] == "ib_hours_declaration"
-                            ),
-                            "observation_id": next(
-                                fact["id"]
-                                for fact in facts_by_row[row.row_number]
-                                if fact["type"] == "project_name_observation"
+                                if fact["type"] == "hours_declaration_ib"
                             ),
                         }
                         for row in workbook_rows
@@ -151,7 +144,6 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
                     "employee",
                     "project_id",
                     "canonical",
-                    "observed",
                     "cost_id",
                 ):
                     value = declaration.get(name)
@@ -170,14 +162,13 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
                     ib_row.project_name
                     if row.project_id == ib_row.project_id
                     else row.project_name,
-                    row.project_name,
                     row.cost_center,
                     str(row.booked_hours),
                 )
                 for row in workbook_rows
             }
         assert profiles == []
-        assert sum(len(facts) for facts in facts_by_row.values()) == 15
+        assert sum(len(facts) for facts in facts_by_row.values()) == 12
         assert {
             (fact["type"], number)
             for number, facts in facts_by_row.items()
@@ -188,8 +179,7 @@ async def test_ib_publication_preserves_row_roles_names_and_provenance(
                 "person",
                 "project",
                 "cost_center",
-                "project_name_observation",
-                "ib_hours_declaration",
+                "hours_declaration_ib",
             )
             for row in workbook_rows
         }

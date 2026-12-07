@@ -284,8 +284,8 @@ async def test_employee_delete_removes_records(
         _ = transaction.query(
             "given $id: string, $mail: string, $card_id: string, $contact_id: string; insert "
             + "$person isa person, has person_id == $id; "
-            + "$card isa contact_card, has graph_fact_id == $card_id, has mail == $mail; "
-            + "$association isa contact_association, has graph_fact_id == $contact_id, links (owner: $person, contact: $card);",
+            + "$card isa contact_card, has provenance_id == $card_id, has mail == $mail; "
+            + "$association isa contact_channel, has provenance_id == $contact_id, links (contactable: $person, information: $card);",
             given_rows=[
                 {
                     "id": annotated_person_id,
@@ -301,7 +301,7 @@ async def test_employee_delete_removes_records(
              (source_type, source_id, row_number, fact_type, fact_id)
            VALUES ('annotation', %s, 0, 'person', %s),
                   ('annotation', %s, 0, 'contact_card', %s),
-                  ('annotation', %s, 0, 'contact_association', %s)""",
+                  ('annotation', %s, 0, 'contact_channel', %s)""",
         (
             annotation_id,
             annotated_person_id,
@@ -321,7 +321,7 @@ async def test_employee_delete_removes_records(
     ) == {annotated_person_id}
     assert graph_values(
         "given $id: string; match $person isa person, has person_id == $id; "
-        + "(owner: $person, contact: $card) isa contact_association; "
+        + "(contactable: $person, information: $card) isa contact_channel; "
         + "$card has mail $mail; select $mail;",
         "mail",
         {"id": annotated_person_id},
@@ -408,7 +408,7 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
     )
     assert len(person_ids_before) == 2
     fact_ids_before = graph_values(
-        "match $fact has graph_fact_id $id; select $id;", "id"
+        "match $fact has provenance_id $id; select $id;", "id"
     )
     assert fact_ids_before
     cursor = await postgres.execute(
@@ -472,7 +472,7 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
         == person_ids_before
     )
     assert (
-        graph_values("match $fact has graph_fact_id $id; select $id;", "id")
+        graph_values("match $fact has provenance_id $id; select $id;", "id")
         == fact_ids_before
     )
     cursor = await postgres.execute(
@@ -517,7 +517,7 @@ async def published_employees() -> list[Employee]:
         )
         with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             answer = transaction.query(
-                "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;"
+                "match $identity isa account_link_microsoft, has external_id_microsoft $id; select $id;"
             ).resolve()
             rows = cast(Iterator[ConceptRow], cast(object, answer.as_concept_rows()))
             identifiers: list[str] = []
@@ -543,49 +543,49 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
     response = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
     assert parse_sse(response.text)[-1][0] == "complete"
     assert graph_values(
-        "given $id: string; match $identity isa microsoft_identity, "
-        + "has microsoft_identity_id == $id, has account_enabled true; "
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        "given $id: string; match $identity isa account_link_microsoft, "
+        + "has external_id_microsoft == $id, has is_active true; "
+        + "$identity links (microsoft_subject: $person); "
         + "$person isa person, has given_name $given, has surname $surname; "
         + "select $given;",
         "given",
         {"id": "employee-1"},
     ) == {"Noor"}
     assert graph_values(
-        "given $id: string; match $identity isa microsoft_identity, "
-        + "has microsoft_identity_id == $id; "
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-        + "$association isa contact_association, links (owner: $person, contact: $card); "
+        "given $id: string; match $identity isa account_link_microsoft, "
+        + "has external_id_microsoft == $id; "
+        + "$identity links (microsoft_subject: $person); "
+        + "$association isa contact_channel, links (contactable: $person, information: $card); "
         + "$card isa contact_card, has mail $mail; select $mail;",
         "mail",
         {"id": "employee-1"},
     ) == {"employee-1@example.test"}
     assert graph_values(
-        "given $id: string; match $identity isa microsoft_identity, "
-        + "has microsoft_identity_id == $id; "
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        "given $id: string; match $identity isa account_link_microsoft, "
+        + "has external_id_microsoft == $id; "
+        + "$identity links (microsoft_subject: $person); "
         + "$employment isa employment, links (employee: $person, employer: $unit), has job_title $title; "
-        + "$unit isa department, has name $name; select $name;",
+        + "$unit isa department, has organization_name $name; select $name;",
         "name",
         {"id": "employee-1"},
     ) == {"Redacted Department"}
     assert graph_values(
-        "given $id: string; match $identity isa microsoft_identity, "
-        + "has microsoft_identity_id == $id; "
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        "given $id: string; match $identity isa account_link_microsoft, "
+        + "has external_id_microsoft == $id; "
+        + "$identity links (microsoft_subject: $person); "
         + "(employee: $person, employer: $department) isa employment; "
-        + "$department isa department, has name $department_name; "
+        + "$department isa department, has organization_name $department_name; "
         + "(organization_parent: $company, organization_child: $department) isa organization_structure; "
-        + "$company isa organization, has name $company_name; select $company_name;",
+        + "$company isa organizational_unit, has organization_name $company_name; select $company_name;",
         "company_name",
         {"id": "employee-1"},
     ) == {"Redacted Company"}
     assert graph_values(
-        "given $id: string; match $identity isa microsoft_identity, "
-        + "has microsoft_identity_id == $id; "
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        "given $id: string; match $identity isa account_link_microsoft, "
+        + "has external_id_microsoft == $id; "
+        + "$identity links (microsoft_subject: $person); "
         + "(employee: $person, employer: $department) isa employment; "
-        + "$department isa department, has name $name; "
+        + "$department isa department, has organization_name $name; "
         + "not { (organization_child: $department) isa organization_structure; }; select $name;",
         "name",
         {"id": "employee-2"},
@@ -597,11 +597,11 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
     ):
         assert (
             graph_values(
-                "given $id: string; match $identity isa microsoft_identity, "
-                + "has microsoft_identity_id == $id; "
-                + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+                "given $id: string; match $identity isa account_link_microsoft, "
+                + "has external_id_microsoft == $id; "
+                + "$identity links (microsoft_subject: $person); "
                 + f"$association isa {relation}, links (subject: $person, topic: $topic); "
-                + "$topic isa topic, has name $name; select $name;",
+                + "$topic isa topic, has topic_name $name; select $name;",
                 "name",
                 {"id": "employee-1"},
             )
@@ -615,14 +615,14 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
         assert (
             len(
                 graph_values(
-                    "given $name: string; match $first_identity isa microsoft_identity, "
-                    + 'has microsoft_identity_id "employee-1"; '
-                    + '$second_identity isa microsoft_identity, has microsoft_identity_id "employee-2"; '
-                    + "(microsoft_subject: $first_person, microsoft_identity: $first_identity) isa microsoft_association; "
-                    + "(microsoft_subject: $second_person, microsoft_identity: $second_identity) isa microsoft_association; "
+                    "given $name: string; match $first_identity isa account_link_microsoft, "
+                    + 'has external_id_microsoft "employee-1"; '
+                    + '$second_identity isa account_link_microsoft, has external_id_microsoft "employee-2"; '
+                    + "$first_identity links (microsoft_subject: $first_person); "
+                    + "$second_identity links (microsoft_subject: $second_person); "
                     + f"(subject: $first_person, topic: $topic) isa {relation}; "
                     + f"(subject: $second_person, topic: $topic) isa {relation}; "
-                    + "$topic isa topic, has name == $name, has graph_fact_id $id; select $id;",
+                    + "$topic isa topic, has topic_name == $name, has provenance_id $id; select $id;",
                     "id",
                     {"name": name},
                 )
@@ -633,7 +633,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
         "match $person isa person, has $attribute; $attribute isa! $type; "
         + "let $name = label($type); select $name;",
         "name",
-    ) == {"person_id", "given_name", "surname", "display_name"}
+    ) == {"person_id", "provenance_id", "given_name", "surname", "display_name"}
     cursor = await postgres.execute(
         """SELECT fact_type FROM graph_provenance
            WHERE source_type = 'microsoft_graph' AND source_id = 'employee-1'
@@ -641,7 +641,7 @@ async def test_employee_sync_publishes_person_identity_contacts_and_topics(
     )
     assert {row[0] for row in await cursor.fetchall()} >= {
         "person",
-        "microsoft_identity",
+        "account_link_microsoft",
         "contact_card",
         "employment",
         "competency",

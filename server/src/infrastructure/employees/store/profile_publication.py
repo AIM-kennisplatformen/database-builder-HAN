@@ -93,7 +93,7 @@ class EmployeeProfilePublicationTypeDb:
             if fact_id not in protected:
                 _execute(
                     transaction,
-                    f"given $id: string; match $fact isa {kind}, has graph_fact_id == $id; delete $fact;",
+                    f"given $id: string; match $fact isa {kind}, has provenance_id == $id; delete $fact;",
                     [{"id": fact_id}],
                 )
 
@@ -107,13 +107,13 @@ class EmployeeProfilePublicationTypeDb:
         card_id = stable_graph_id(
             "contact_card", "microsoft_graph", employee.id, person.id.id
         )
-        contact_id = stable_graph_id("contact_association", person.id.id, card_id)
+        contact_id = stable_graph_id("contact_channel", person.id.id, card_id)
         protected = protected_fact_ids or set()
         if card_id not in protected and contact_id not in protected:
             _execute(
                 transaction,
                 """given $id: string;
-            match $card isa contact_card, has graph_fact_id == $id, has mail $mail;
+            match $card isa contact_card, has provenance_id == $id, has mail $mail;
             delete has $mail of $card;""",
                 [{"id": card_id}],
             )
@@ -122,9 +122,9 @@ class EmployeeProfilePublicationTypeDb:
                 transaction,
                 """given $card: string, $contact: string, $person: string, $mail: string;
                 match $owner isa person, has person_id == $person;
-                put $card_entity isa contact_card, has graph_fact_id == $card;
-                put $association isa contact_association, has graph_fact_id == $contact,
-                  links (owner: $owner, contact: $card_entity);
+                put $card_entity isa contact_card, has provenance_id == $card;
+                put $association isa contact_channel, has provenance_id == $contact,
+                  links (contactable: $owner, information: $card_entity);
                 insert $card_entity has mail == $mail;""",
                 [
                     {
@@ -138,9 +138,9 @@ class EmployeeProfilePublicationTypeDb:
         _execute(
             transaction,
             """given $id: string;
-            match $card isa contact_card, has graph_fact_id == $id;
-            not { $card has contact_value $value; };
-            $association isa contact_association, links (contact: $card);
+            match $card isa contact_card, has provenance_id == $id;
+            not { $card has contact_information $value; };
+            $association isa contact_channel, links (information: $card);
             delete $association; $card;""",
             [{"id": card_id}],
         )
@@ -152,8 +152,8 @@ class EmployeeProfilePublicationTypeDb:
         if employment.company_name:
             units.append(
                 (
-                    "organization",
-                    stable_graph_id("organization", employment.company_name),
+                    "organizational_unit",
+                    stable_graph_id("organizational_unit", employment.company_name),
                     employment.company_name,
                 )
             )
@@ -178,7 +178,7 @@ class EmployeeProfilePublicationTypeDb:
         for kind, identifier, name in units:
             _execute(
                 transaction,
-                f"given $id: string, $name: string; put $unit isa {kind}, has graph_fact_id == $id, has name == $name;",
+                f"given $id: string, $name: string; put $unit isa {kind}, has provenance_id == $id, has organization_name == $name;",
                 [{"id": identifier, "name": name}],
             )
         if not units:
@@ -188,9 +188,9 @@ class EmployeeProfilePublicationTypeDb:
             _execute(
                 transaction,
                 """given $id: string, $parent: string, $child: string;
-                match $parent_unit isa organization, has graph_fact_id == $parent;
-                $child_unit isa department, has graph_fact_id == $child;
-                put $structure isa organization_structure, has graph_fact_id == $id,
+                match $parent_unit isa organizational_unit, has provenance_id == $parent;
+                $child_unit isa department, has provenance_id == $child;
+                put $structure isa organization_structure, has provenance_id == $id,
                   links (organization_parent: $parent_unit, organization_child: $child_unit);""",
                 [
                     {
@@ -212,8 +212,8 @@ class EmployeeProfilePublicationTypeDb:
             transaction,
             """given $id: string, $person: string, $unit: string;
             match $person_entity isa person, has person_id == $person;
-            $unit_entity isa organizational_unit, has graph_fact_id == $unit;
-            put $employment isa employment, has graph_fact_id == $id,
+            $unit_entity isa organization, has provenance_id == $unit;
+            put $employment isa employment, has provenance_id == $id,
               links (employee: $person_entity, employer: $unit_entity);""",
             [parameters],
         )
@@ -221,7 +221,7 @@ class EmployeeProfilePublicationTypeDb:
             _execute(
                 transaction,
                 """given $id: string, $title: string;
-                match $employment isa employment, has graph_fact_id == $id;
+                match $employment isa employment, has provenance_id == $id;
                 insert $employment has job_title == $title;""",
                 [{"id": parameters["id"], "title": employment.job_title}],
             )
@@ -240,8 +240,8 @@ class EmployeeProfilePublicationTypeDb:
                     transaction,
                     f"""given $person: string, $topic: string, $name: string, $association: string;
                     match $person_entity isa person, has person_id == $person;
-                    put $topic_entity isa topic, has graph_fact_id == $topic, has name == $name;
-                    put $association_entity isa {kind}, has graph_fact_id == $association,
+                    put $topic_entity isa topic, has provenance_id == $topic, has topic_name == $name;
+                    put $association_entity isa {kind}, has provenance_id == $association,
                       links (subject: $person_entity, topic: $topic_entity);""",
                     [
                         {
@@ -264,10 +264,9 @@ class EmployeeProfilePublicationTypeDb:
     ) -> None:
         facts = [
             ("person", person.id.id),
-            ("microsoft_identity", employee.id),
             (
-                "microsoft_association",
-                stable_graph_id("microsoft_association", person.id.id, employee.id),
+                "account_link_microsoft",
+                stable_graph_id("account_link_microsoft", person.id.id, employee.id),
             ),
         ]
         card_id = stable_graph_id(
@@ -276,7 +275,7 @@ class EmployeeProfilePublicationTypeDb:
         card = next(
             _rows(
                 transaction,
-                "given $id: string; match $card isa contact_card, has graph_fact_id == $id; select $card;",
+                "given $id: string; match $card isa contact_card, has provenance_id == $id; select $card;",
                 [{"id": card_id}],
             ),
             None,
@@ -286,8 +285,8 @@ class EmployeeProfilePublicationTypeDb:
                 (
                     ("contact_card", card_id),
                     (
-                        "contact_association",
-                        stable_graph_id("contact_association", person.id.id, card_id),
+                        "contact_channel",
+                        stable_graph_id("contact_channel", person.id.id, card_id),
                     ),
                 )
             )
@@ -355,7 +354,7 @@ class EmployeeProfilePublicationTypeDb:
         _execute(
             transaction,
             """given $id: string;
-            match $identity isa microsoft_identity, has microsoft_identity_id == $id, has account_enabled $enabled;
+            match $identity isa account_link_microsoft, has external_id_microsoft == $id, has is_active $enabled;
             delete has $enabled of $identity;""",
             [{"id": employee.id}],
         )
@@ -363,8 +362,8 @@ class EmployeeProfilePublicationTypeDb:
             _execute(
                 transaction,
                 """given $id: string, $enabled: boolean;
-                match $identity isa microsoft_identity, has microsoft_identity_id == $id;
-                insert $identity has account_enabled == $enabled;""",
+                match $identity isa account_link_microsoft, has external_id_microsoft == $id;
+                insert $identity has is_active == $enabled;""",
                 [{"id": employee.id, "enabled": employee.account_enabled}],
             )
 
@@ -399,16 +398,15 @@ class EmployeeProfilePublicationTypeDb:
             _execute(
                 transaction,
                 """given $person: string, $identity: string, $association: string;
-                insert $person_entity isa person, has person_id == $person;
-                $identity_entity isa microsoft_identity, has microsoft_identity_id == $identity;
-                $association_entity isa microsoft_association, has graph_fact_id == $association,
-                  links (microsoft_subject: $person_entity, microsoft_identity: $identity_entity);""",
+                insert $person_entity isa person, has person_id == $person, has provenance_id == $person;
+                $account isa account_link_microsoft, has external_id_microsoft == $identity,
+                  has provenance_id == $association, links (microsoft_subject: $person_entity);""",
                 [
                     {
                         "person": person.id.id,
                         "identity": employee.id,
                         "association": stable_graph_id(
-                            "microsoft_association", person.id.id, employee.id
+                            "account_link_microsoft", person.id.id, employee.id
                         ),
                     }
                 ],
@@ -500,19 +498,19 @@ class EmployeeProfilePublicationTypeDb:
         card_id = stable_graph_id(
             "contact_card", "microsoft_graph", graph_id, person.id.id
         )
-        contact_id = stable_graph_id("contact_association", person.id.id, card_id)
+        contact_id = stable_graph_id("contact_channel", person.id.id, card_id)
         if card_id not in protected_fact_ids and contact_id not in protected_fact_ids:
             self._write_employee_contact(transaction, Employee(graph_id), person)
         _execute(
             transaction,
             """given $id: string;
-            match $identity isa microsoft_identity, has microsoft_identity_id == $id,
-              has account_enabled $enabled;
+            match $identity isa account_link_microsoft, has external_id_microsoft == $id,
+              has is_active $enabled;
             delete has $enabled of $identity;""",
             [{"id": graph_id}],
         )
         association_id = stable_graph_id(
-            "microsoft_association", person.id.id, graph_id
+            "account_link_microsoft", person.id.id, graph_id
         )
         if any(
             identifier in protected_fact_ids
@@ -524,7 +522,7 @@ class EmployeeProfilePublicationTypeDb:
             """given $person: string, $association: string;
             match $person_entity isa person, has person_id == $person;
             $reference links ($person_entity);
-            not { $reference has graph_fact_id == $association; };
+            not { $reference has provenance_id == $association; };
             select $reference; limit 1;""",
             [{"person": person.id.id, "association": association_id}],
         )
@@ -534,9 +532,9 @@ class EmployeeProfilePublicationTypeDb:
             transaction,
             """given $person: string, $identity: string, $association: string;
             match $person_entity isa person, has person_id == $person;
-            $identity_entity isa microsoft_identity, has microsoft_identity_id == $identity;
-            $association_entity isa microsoft_association, has graph_fact_id == $association;
-            delete $association_entity; $identity_entity; $person_entity;""",
+            $account isa account_link_microsoft, has external_id_microsoft == $identity,
+              has provenance_id == $association, links (microsoft_subject: $person_entity);
+            delete $account; $person_entity;""",
             [
                 {
                     "person": person.id.id,
@@ -567,7 +565,7 @@ class EmployeeProfilePublicationTypeDb:
             value.as_attribute().get_string()
             for row in _rows(
                 transaction,
-                "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;",
+                "match $identity isa account_link_microsoft, has external_id_microsoft $id; select $id;",
             )
             if (value := row.get("id")) is not None
         ]

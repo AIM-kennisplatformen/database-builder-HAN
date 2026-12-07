@@ -1,1 +1,227 @@
-redefine project owns project_id_ubwfris @card(0..1);
+define
+attribute metadata_key, value string;
+attribute metadata_value, value string;
+
+attribute id @abstract, value string;
+	attribute provenance_id sub id;
+	attribute cost_center_id @abstract, sub id;
+		attribute cost_center_id_ubwfris sub cost_center_id;
+	attribute document_id sub id;
+	attribute drive_id sub id;
+	attribute item_id sub id;
+	attribute person_id sub id;
+	attribute organizational_unit_id_ubwfris sub id;
+	attribute project_id @abstract, sub id;
+		attribute project_id_ubwfris sub project_id;
+		attribute project_id_manual sub project_id;
+
+	attribute external_id @abstract, sub id;
+		attribute external_id_microsoft sub external_id;
+		attribute external_id_ubwfris sub external_id;
+
+attribute contact_information, value string;
+	attribute mail sub contact_information;
+	attribute phone sub contact_information;
+	attribute website sub contact_information;
+
+attribute name @abstract, value string;
+	attribute given_name sub name;
+	attribute surname sub name;
+	attribute display_name sub name;
+	attribute project_name sub name;
+	attribute organization_name sub name;
+	attribute topic_name sub name;
+
+attribute title, value string;
+attribute file_name, value string;
+
+attribute is_active, value boolean;
+attribute job_title, value string;
+attribute reporting_period, value integer;
+attribute registered_on, value date;
+attribute hours @abstract, value decimal;
+	attribute budgeted_hours sub hours;
+	attribute projected_hours sub hours;
+	attribute booked_hours sub hours;
+	attribute remaining_hours sub hours;
+	attribute registered_hours sub hours;
+
+entity contact_card;
+contact_card owns provenance_id @unique;
+contact_card owns contact_information @card(1..);
+contact_card owns mail;
+contact_card owns phone;
+contact_card owns website;
+contact_card plays contact_channel:information;
+
+entity cost_center;
+cost_center owns cost_center_id @key;
+cost_center owns cost_center_id_ubwfris @unique @card(1);
+cost_center owns provenance_id @unique;
+cost_center plays hours_declaration:cost_center;
+
+entity document;
+document owns document_id @key;
+document owns drive_id @card(1);
+document owns item_id @card(1);
+document owns title;
+document owns file_name @card(1);
+document plays annotated_metadata:subject;
+document plays project_material:document;
+document plays document_contribution:document;
+document plays topic_assignment:subject;
+
+entity person;
+person owns person_id @key;
+person owns provenance_id @unique;
+person owns given_name;
+person owns surname;
+person owns display_name;
+person plays account_link_microsoft:microsoft_subject;
+person plays account_link_ubwfris:ubwfris_subject @card(0..1);
+person plays annotated_metadata:subject;
+person plays contact_channel:contactable;
+person plays document_contribution:person;
+person plays project_participation:person;
+person plays employment:employee;
+person plays hours_declaration:person;
+person plays topic_assignment:subject;
+
+entity organization @abstract;
+organization owns organization_name;
+organization owns organizational_unit_id_ubwfris @unique;
+organization owns provenance_id @unique;
+organization plays contact_channel:contactable;
+organization plays employment:employer;
+organization plays hours_declaration_rha:booking_unit;
+	entity organizational_unit sub organization;
+	organizational_unit plays organization_structure:organization_parent;
+	organizational_unit plays organization_structure:organization_child;
+
+	entity department sub organization;
+	department plays organization_structure:organization_child;
+	department plays department_structure:department_parent;
+	department plays department_structure:department_child;
+	department plays hours_declaration_rha:main_department;
+
+	entity team sub organization;
+	team plays organization_structure:organization_child;
+	team plays department_structure:department_child;
+	team plays team_structure:team_parent;
+	team plays team_structure:team_child;
+
+entity project;
+project owns project_id @key;
+project owns project_id_ubwfris @unique @card(0..1);
+project owns project_id_manual;
+project owns provenance_id @unique;
+project owns project_name;
+project plays annotated_metadata:subject;
+project plays contact_channel:contactable;
+project plays project_material:project;
+project plays project_participation:project;
+project plays project_structure:parent;
+project plays project_structure:child;
+project plays hours_declaration:project;
+project plays hours_declaration_rha:child_project;
+project plays topic_assignment:subject;
+
+entity topic;
+topic owns topic_name @key;
+topic owns provenance_id @unique;
+topic plays annotated_metadata:subject;
+topic plays topic_assignment:topic;
+
+relation project_structure;
+project_structure owns provenance_id @unique;
+project_structure relates parent @card(1);
+project_structure relates child @card(1);
+
+relation contribution, relates contributed @card(1), relates contributor @card(1);
+contribution plays annotated_metadata:subject;
+	relation project_material sub contribution;
+	project_material relates project as contributed;
+	project_material relates document as contributor;
+
+	relation document_contribution sub contribution;
+	document_contribution relates document as contributed;
+	document_contribution relates person as contributor;
+		relation authoring sub document_contribution;
+
+	relation project_participation sub contribution;
+	project_participation relates project as contributed;
+	project_participation relates person as contributor;
+	project_participation owns provenance_id @unique;
+		relation project_management sub project_participation;
+
+relation organizational_structure @abstract;
+organizational_structure owns provenance_id @unique;
+organizational_structure relates parent @abstract @card(1);
+organizational_structure relates child @abstract @card(1);
+	relation organization_structure sub organizational_structure;
+	organization_structure relates organization_parent as parent;
+	organization_structure relates organization_child as child;
+
+	relation department_structure sub organizational_structure;
+	department_structure relates department_parent as parent;
+	department_structure relates department_child as child;
+
+	relation team_structure sub organizational_structure;
+	team_structure relates team_parent as parent;
+	team_structure relates team_child as child;
+
+relation employment;
+employment relates employee @card(1);
+employment relates employer @card(1);
+employment owns job_title;
+employment owns provenance_id @unique;
+
+relation hours_declaration @abstract;
+hours_declaration owns provenance_id @unique;
+hours_declaration relates person @card(1);
+hours_declaration relates project @card(1);
+hours_declaration relates cost_center @card(1);
+	relation hours_declaration_ib sub hours_declaration;
+	hours_declaration_ib owns reporting_period @card(1);
+	hours_declaration_ib owns budgeted_hours @card(1);
+	hours_declaration_ib owns projected_hours @card(1);
+	hours_declaration_ib owns booked_hours @card(1);
+	hours_declaration_ib owns remaining_hours @card(1);
+
+	relation hours_declaration_rha sub hours_declaration;
+	hours_declaration_rha owns registered_on @card(1);
+	hours_declaration_rha owns registered_hours @card(1);
+	hours_declaration_rha relates child_project @card(0..1);
+	hours_declaration_rha relates booking_unit @card(1);
+	hours_declaration_rha relates main_department @card(0..1);
+
+relation account_link @abstract;
+account_link relates subject @abstract @card(1);
+account_link owns external_id;
+account_link owns provenance_id @unique;
+	relation account_link_microsoft sub account_link;
+	account_link_microsoft relates microsoft_subject as subject;
+	account_link_microsoft owns is_active;
+	account_link_microsoft owns external_id_microsoft @key;
+
+	relation account_link_ubwfris sub account_link;
+	account_link_ubwfris relates ubwfris_subject as subject;
+	account_link_ubwfris owns external_id_ubwfris @key;
+
+relation contact_channel;
+contact_channel owns provenance_id @unique;
+contact_channel relates information @card(1);
+contact_channel relates contactable @card(1);
+
+relation topic_assignment;
+topic_assignment owns provenance_id @unique;
+topic_assignment relates topic @card(1);
+topic_assignment relates subject @card(1);
+	relation competency sub topic_assignment;
+	relation interest sub topic_assignment;
+	relation responsibility sub topic_assignment;
+
+relation annotated_metadata;
+annotated_metadata relates subject @card(1);
+annotated_metadata owns metadata_key @card(1);
+annotated_metadata owns metadata_value @card(1);

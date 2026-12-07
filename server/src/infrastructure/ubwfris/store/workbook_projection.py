@@ -58,11 +58,8 @@ class WorkbookProjection:
             "id": fact_id,
         }
 
-    def _row_fact_id(self, kind: str, row_number: int, qualifier: str = "") -> str:
-        parts: tuple[str | int, ...] = (self._row_type, self._snapshot_id, row_number)
-        if qualifier:
-            parts += (qualifier,)
-        return stable_graph_id(kind, *parts)
+    def _row_fact_id(self, kind: str, row_number: int) -> str:
+        return stable_graph_id(kind, self._row_type, self._snapshot_id, row_number)
 
     def _queue_row_query(self, query: str, parameters: dict[str, object]) -> None:
         pending = self._row_queries.setdefault(query, [])
@@ -97,21 +94,20 @@ class WorkbookProjection:
     ) -> None:
         self._record_fact("person", person.id.id, row_number)
         if employee_number is not None:
-            self._record_fact("ubwfris_identity", employee_number, row_number)
             self._record_fact(
-                "ubwfris_association",
-                stable_graph_id("ubwfris_association", person.id.id, employee_number),
+                "account_link_ubwfris",
+                stable_graph_id("account_link_ubwfris", person.id.id, employee_number),
                 row_number,
             )
 
     def is_published(self, representative_fact_id: str) -> bool:
-        relation = f"{self._row_type}_hours_declaration"
+        relation = f"hours_declaration_{self._row_type}"
         return (
             next(
                 rows(
                     self._transaction,
                     f"""given $id: string;
-                match $declaration isa {relation}, has graph_fact_id == $id;
+                match $declaration isa {relation}, has provenance_id == $id;
                 select $declaration; limit 1;""",
                     [{"id": representative_fact_id}],
                 ),
@@ -120,25 +116,18 @@ class WorkbookProjection:
             is not None
         )
 
-    def _project(self, code: str, name: str, row_number: int, reported_as: str) -> None:
+    def _project(self, code: str, name: str, row_number: int) -> None:
         if code not in self._project_codes:
             execute(
                 self._transaction,
                 """given $code: string, $name: string;
                 match not { $existing isa project, has project_id_ubwfris == $code; };
-                insert $project isa project, has project_id_ubwfris == $code, has name == $name;""",
+                insert $project isa project, has project_id_ubwfris == $code,
+                  has project_name == $name, has provenance_id == $code;""",
                 [{"code": code, "name": name}],
             )
             self._project_codes.add(code)
         self._record_fact("project", code, row_number)
-        self._insert_fact(
-            "project_name_observation",
-            "$project isa project, has project_id_ubwfris == $code;",
-            "$fact isa project_name_observation, links (project: $project), has name == $name, has reported_as == $reported_as;",
-            {"code": code, "name": name, "reported_as": reported_as},
-            self._row_fact_id("project_name_observation", row_number, reported_as),
-            row_number,
-        )
 
     def _organizational_unit(
         self, kind: str, code: str, name: str, row_number: int
@@ -150,8 +139,8 @@ class WorkbookProjection:
             rows(
                 self._transaction,
                 """given $code: string;
-                match $unit isa organizational_unit, has organizational_unit_id_ubwfris == $code,
-                  has graph_fact_id $id;
+                match $unit isa organization, has organizational_unit_id_ubwfris == $code,
+                  has provenance_id $id;
                 select $unit, $id;""",
                 [{"code": code}],
             ),
@@ -164,7 +153,7 @@ class WorkbookProjection:
                 self._transaction,
                 f"""given $code: string, $name: string, $id: string;
                 insert $unit isa {kind}, has organizational_unit_id_ubwfris == $code,
-                  has name == $name, has graph_fact_id == $id;""",
+                  has organization_name == $name, has provenance_id == $id;""",
                 [{"code": code, "name": name, "id": fact_id}],
             )
         else:
@@ -217,44 +206,17 @@ class WorkbookProjection:
                 return
             self._shared_fact_ids.add(fact_id)
         parameters = {**parameters, "fact_id": fact_id}
-        insertion = insertion.removesuffix(";") + ", has graph_fact_id == $fact_id;"
+        insertion = insertion.removesuffix(";") + ", has provenance_id == $fact_id;"
         operation = "put" if shared else "insert"
         self._queue_row_query(
             f"{_given({**parameters, 'input': 0})}match {matches} {operation} {insertion} select $input;",
             parameters,
         )
 
-    def _observation(
-        self,
-        code: str,
-        status: str,
-        reported_as: str,
-        row_number: int,
-        project_type: str | None = None,
-    ) -> None:
-        parameters: dict[str, object] = {
-            "project_code": code,
-            "status": status,
-            "reported_as": reported_as,
-        }
-        type_attribute = ""
-        if project_type is not None:
-            parameters["type"] = project_type
-            type_attribute = ", has project_type == $type"
-        self._insert_fact(
-            "project_observation",
-            "$project isa project, has project_id_ubwfris == $project_code;",
-            f"""$fact isa project_observation, links (project: $project), has project_status == $status,
-            has reported_as == $reported_as{type_attribute};""",
-            parameters,
-            self._row_fact_id("project_observation", row_number, reported_as),
-            row_number,
-        )
-
     def _rha_context(self, row: RhaRow) -> tuple[str, str, dict[str, object]]:
         parameters: dict[str, object] = {"department_code": row.department}
         roles = ", booking_unit: $booking_unit"
-        matches = "$booking_unit isa organizational_unit, has organizational_unit_id_ubwfris == $department_code;"
+        matches = "$booking_unit isa organization, has organizational_unit_id_ubwfris == $department_code;"
         if row.department == row.main_department:
             self._organizational_unit(
                 "department", row.department, row.department_name, row.row_number
@@ -275,41 +237,25 @@ class WorkbookProjection:
             self._structure(
                 "department_structure",
                 """$parent isa department, has organizational_unit_id_ubwfris == $parent_code;
-                $child isa organizational_unit, has organizational_unit_id_ubwfris == $child_code;
+                $child isa organization, has organizational_unit_id_ubwfris == $child_code;
                 { $child isa department; } or { $child isa team; };""",
                 "department_parent: $parent, department_child: $child",
                 {"parent_code": row.main_department, "child_code": row.department},
                 row.row_number,
             )
         if row.project_id != row.subproject_id:
-            self._project(
-                row.subproject_id, row.subproject_name, row.row_number, "child_project"
-            )
+            self._project(row.subproject_id, row.subproject_name, row.row_number)
             self._structure(
                 "project_structure",
                 """$parent isa project, has project_id_ubwfris == $parent_code;
                 $child isa project, has project_id_ubwfris == $child_code;""",
-                "project_parent: $parent, project_child: $child",
+                "parent: $parent, child: $child",
                 {"parent_code": row.project_id, "child_code": row.subproject_id},
                 row.row_number,
             )
             parameters["child_project_code"] = row.subproject_id
             matches += " $child_project isa project, has project_id_ubwfris == $child_project_code;"
             roles += ", child_project: $child_project"
-        if row.project_id == row.subproject_id:
-            self._project(
-                row.subproject_id, row.subproject_name, row.row_number, "child_project"
-            )
-        self._observation(
-            row.project_id,
-            row.project_status,
-            "project",
-            row.row_number,
-            row.project_type,
-        )
-        self._observation(
-            row.subproject_id, row.subproject_status, "child_project", row.row_number
-        )
         return matches, roles, parameters
 
     def write_ib_rows(self, resolved_rows: Sequence[tuple[IbRow, Person]]) -> None:
@@ -324,15 +270,8 @@ class WorkbookProjection:
             self._record_fact("project", row.project_id, row.row_number)
             self._record_fact("cost_center", row.cost_center, row.row_number)
             self._record_fact(
-                "project_name_observation",
-                self._row_fact_id(
-                    "project_name_observation", row.row_number, "project"
-                ),
-                row.row_number,
-            )
-            self._record_fact(
-                "ib_hours_declaration",
-                self._row_fact_id("ib_hours_declaration", row.row_number),
+                "hours_declaration_ib",
+                self._row_fact_id("hours_declaration_ib", row.row_number),
                 row.row_number,
             )
         for batch in batched(projects_by_code.values(), 200):
@@ -340,13 +279,14 @@ class WorkbookProjection:
                 self._transaction,
                 """given $code: string, $name: string;
                 match not { $existing isa project, has project_id_ubwfris == $code; };
-                insert $project isa project, has project_id_ubwfris == $code, has name == $name;""",
+                insert $project isa project, has project_id_ubwfris == $code,
+                  has project_name == $name, has provenance_id == $code;""",
                 batch,
             )
         for batch in batched(costs_by_code.values(), 200):
             execute(
                 self._transaction,
-                "given $code: string; put $cost isa cost_center, has cost_center_id_ubwfris == $code;",
+                "given $code: string; put $cost isa cost_center, has cost_center_id_ubwfris == $code, has provenance_id == $code;",
                 batch,
             )
         for batch in batched(resolved_rows, 200):
@@ -355,12 +295,8 @@ class WorkbookProjection:
                     "person_id": person.id.id,
                     "project_code": row.project_id,
                     "cost_code": row.cost_center,
-                    "name": row.project_name,
-                    "observation_id": self._row_fact_id(
-                        "project_name_observation", row.row_number, "project"
-                    ),
                     "declaration_id": self._row_fact_id(
-                        "ib_hours_declaration", row.row_number
+                        "hours_declaration_ib", row.row_number
                     ),
                     "row": row.row_number,
                     "period": row.period,
@@ -375,19 +311,17 @@ class WorkbookProjection:
                 rows(
                     self._transaction,
                     """given $person_id: string, $project_code: string, $cost_code: string,
-                    $name: string, $observation_id: string, $declaration_id: string,
+                    $declaration_id: string,
                     $row: integer, $period: integer,
                     $budgeted: decimal, $projected: decimal, $booked: decimal, $remaining: decimal;
                     match $person isa person, has person_id == $person_id;
                     $project isa project, has project_id_ubwfris == $project_code;
                     $cost isa cost_center, has cost_center_id_ubwfris == $cost_code;
-                    insert $observation isa project_name_observation, links (project: $project),
-                      has name == $name, has reported_as "project", has graph_fact_id == $observation_id;
-                    $declaration isa ib_hours_declaration,
+                    insert $declaration isa hours_declaration_ib,
                       links (person: $person, project: $project, cost_center: $cost),
                       has reporting_period == $period, has budgeted_hours == $budgeted,
                       has projected_hours == $projected, has booked_hours == $booked,
-                      has remaining_hours == $remaining, has graph_fact_id == $declaration_id;
+                      has remaining_hours == $remaining, has provenance_id == $declaration_id;
                     select $row;""",
                     parameters,
                 )
@@ -409,11 +343,11 @@ class WorkbookProjection:
     def write_rha_row(
         self, row: RhaRow, person: Person, manager: Person | None
     ) -> None:
-        self._project(row.project_id, row.project_name, row.row_number, "project")
+        self._project(row.project_id, row.project_name, row.row_number)
         if row.cost_center not in self._cost_codes:
             execute(
                 self._transaction,
-                "given $code: string; put $cost isa cost_center, has cost_center_id_ubwfris == $code;",
+                "given $code: string; put $cost isa cost_center, has cost_center_id_ubwfris == $code, has provenance_id == $code;",
                 [{"code": row.cost_center}],
             )
             self._cost_codes.add(row.cost_center)
@@ -438,18 +372,18 @@ class WorkbookProjection:
             self._insert_fact(
                 "project_management",
                 "$manager isa person, has person_id == $manager_id; $project isa project, has project_id_ubwfris == $project_code;",
-                "$fact isa project_management, links (subject: $manager, project: $project);",
+                "$fact isa project_management, links (person: $manager, project: $project);",
                 {"manager_id": manager.id.id, "project_code": row.project_id},
                 stable_graph_id("project_management", manager.id.id, row.project_id),
                 row.row_number,
                 shared=True,
             )
         self._insert_fact(
-            "rha_hours_declaration",
+            "hours_declaration_rha",
             matches,
-            f"$fact isa rha_hours_declaration, links ({roles}), has registered_on == $registered, has registered_hours == $hours;",
+            f"$fact isa hours_declaration_rha, links ({roles}), has registered_on == $registered, has registered_hours == $hours;",
             parameters,
-            self._row_fact_id("rha_hours_declaration", row.row_number),
+            self._row_fact_id("hours_declaration_rha", row.row_number),
             row.row_number,
         )
 
@@ -458,10 +392,8 @@ class WorkbookProjection:
         transaction: Transaction, facts: Sequence[tuple[str, str]]
     ) -> None:
         removable_types = {
-            "ib_hours_declaration",
-            "rha_hours_declaration",
-            "project_name_observation",
-            "project_observation",
+            "hours_declaration_ib",
+            "hours_declaration_rha",
             "project_management",
             "project_structure",
             "organization_structure",
@@ -474,7 +406,7 @@ class WorkbookProjection:
                 execute(
                     transaction,
                     f"""given $id: string;
-                    match $fact isa {kind}, has graph_fact_id == $id;
+                    match $fact isa {kind}, has provenance_id == $id;
                     delete $fact;""",
                     [{"id": fact_id} for fact_id in batch],
                 )

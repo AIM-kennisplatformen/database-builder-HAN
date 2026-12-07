@@ -1,9 +1,0 @@
-define
-contact_association relates owner
-	@doc("The person or organizational unit whose contact details are listed.");
-project_association relates subject
-	@doc("The associated person. The relation subtype describes participation, management, stakeholding, or consultation.");
-project_association relates project
-	@doc("The project to which the person is connected. The association can exist independently of employment.");
-topic_association relates topic
-	@doc("The subject of the person's competency, interest, or responsibility, as expressed by the relation subtype.");

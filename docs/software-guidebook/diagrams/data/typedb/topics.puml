@@ -6,7 +6,7 @@ class project << (E,#B7C7D6) >>
 class document << (E,#B7C7D6) >>
 class topic << (E,#B7C7D6) >>
 
-abstract class topic_association << (R,#F4D376) >> {
+class topic_assignment << (R,#F4D376) >> {
     -- Roles --
     {field} subject [1]
     {field} topic [1]
@@ -15,12 +15,12 @@ class competency << (R,#F4D376) >>
 class interest << (R,#F4D376) >>
 class responsibility << (R,#F4D376) >>
 
-person -- topic_association : subject
-project -- topic_association : subject
-document -- topic_association : subject
-topic -- topic_association : topic
+person -- topic_assignment : subject
+project -- topic_assignment : subject
+document -- topic_assignment : subject
+topic -- topic_assignment : topic
 
-topic_association <|-- competency
-topic_association <|-- interest
-topic_association <|-- responsibility
+topic_assignment <|-- competency
+topic_assignment <|-- interest
+topic_assignment <|-- responsibility
 @enduml

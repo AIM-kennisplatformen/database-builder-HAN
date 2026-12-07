@@ -61,22 +61,22 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
     # Each upload authenticates its principal. Employee lookup stays local.
     assert vcr.play_count == graph_request_count + 2
     assert graph_values(
-        "match $fact isa ib_hours_declaration, links ($person); "
-        + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+        "match $fact isa hours_declaration_ib, links ($person); "
+        + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
         "id",
     ) == {"employee-1"}
     assert graph_values(
-        "match $fact isa rha_hours_declaration, links ($person); "
-        + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+        "match $fact isa hours_declaration_rha, links ($person); "
+        + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
         "id",
     ) == {"employee-1"}
     assert graph_values(
         "match $fact isa project_management, links ($person); "
-        + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+        + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
         "id",
     ) == {"employee-2"}
     assert graph_values(
-        'match $identity isa microsoft_identity, has microsoft_identity_id "employee-1"; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; $person isa person, '
+        'match $identity isa account_link_microsoft, has external_id_microsoft "employee-1"; $identity links (microsoft_subject: $person); $person isa person, '
         + "has display_name $name; select $name;",
         "name",
     ) == {"Noor de Vries"}
@@ -98,14 +98,14 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
     ) == {"P-1", "SP-1"}
     assert graph_values(
         "given $project_code: string; match $project isa project, has project_id_ubwfris == $project_code; "
-        + "$observation isa project_name_observation, links (project: $project), has name $name; "
+        + "$project has project_name $name; "
         + "select $name;",
         "name",
         {"project_code": "P-1"},
-    ) == {"IB project title", "Research project"}
+    ) == {"IB project title"}
     for response, declaration, table in (
-        (ib, "ib_hours_declaration", "ubwfris_ib_rows"),
-        (rha, "rha_hours_declaration", "ubwfris_rha_rows"),
+        (ib, "hours_declaration_ib", "ubwfris_ib_rows"),
+        (rha, "hours_declaration_rha", "ubwfris_rha_rows"),
     ):
         cursor = await postgres.execute(
             """SELECT fact_id FROM workbook_fact_support
@@ -118,7 +118,7 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
             ),
         )
         assert {row[0] for row in await cursor.fetchall()} == graph_values(
-            f"match $fact isa {declaration}, has graph_fact_id $id; select $id;", "id"
+            f"match $fact isa {declaration}, has provenance_id $id; select $id;", "id"
         )
         cursor = await postgres.execute(
             sql.SQL(
@@ -133,7 +133,7 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
             "status": "matched",
             "person_id": stable_graph_id("person", "microsoft_graph", "employee-1"),
         }
-        if declaration == "rha_hours_declaration":
+        if declaration == "hours_declaration_rha":
             assert resolution["manager"] == {
                 "status": "matched",
                 "person_id": stable_graph_id("person", "microsoft_graph", "employee-2"),
@@ -179,20 +179,20 @@ async def test_workbooks_link_stored_employees_by_given_name_and_surname(
     )
     assert {row[0] for row in await cursor.fetchall()} == person_ids
     registered_person_ids = graph_values(
-        "match $fact isa rha_hours_declaration, links ($person); "
+        "match $fact isa hours_declaration_rha, links ($person); "
         + "$person isa person, has person_id $id; select $id;",
         "id",
     )
     assert len(registered_person_ids) == 1
     assert registered_person_ids <= person_ids
     assert graph_values(
-        "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;",
+        "match $identity isa account_link_microsoft, has external_id_microsoft $id; select $id;",
         "id",
     ) == {"employee-1", "employee-2"}
     assert (
         graph_values(
-            "match $identity isa microsoft_identity, has account_enabled $enabled, "
-            + "has microsoft_identity_id $id; select $id;",
+            "match $identity isa account_link_microsoft, has is_active $enabled, "
+            + "has external_id_microsoft $id; select $id;",
             "id",
         )
         == set()
@@ -224,14 +224,14 @@ async def test_workbook_import_fetches_inactive_employee_once_and_reuses_stored_
     assert response.json()["created_rows"] == 1
     assert vcr.play_count == 3
     assert graph_values(
-        "match $identity isa microsoft_identity, has microsoft_identity_id $id, "
-        + "has account_enabled false; select $id;",
+        "match $identity isa account_link_microsoft, has external_id_microsoft $id, "
+        + "has is_active false; select $id;",
         "id",
     ) == {"inactive-1"}
-    for relation in ("rha_hours_declaration", "project_management"):
+    for relation in ("hours_declaration_rha", "project_management"):
         assert graph_values(
             f"match $fact isa {relation}, links ($person); "
-            + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+            + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
             "id",
         ) == {"inactive-1"}
 
@@ -242,8 +242,8 @@ async def test_workbook_import_fetches_inactive_employee_once_and_reuses_stored_
     assert second.status_code == 200
     assert vcr.play_count == 4
     assert graph_values(
-        "match $fact isa ib_hours_declaration, links ($person); "
-        + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+        "match $fact isa hours_declaration_ib, links ($person); "
+        + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
         "id",
     ) == {"inactive-1"}
 
@@ -251,8 +251,8 @@ async def test_workbook_import_fetches_inactive_employee_once_and_reuses_stored_
     assert synced.status_code == 200
     assert "event: complete" in synced.text
     assert graph_values(
-        "match $identity isa microsoft_identity, has microsoft_identity_id $id, "
-        + "has account_enabled false; select $id;",
+        "match $identity isa account_link_microsoft, has external_id_microsoft $id, "
+        + "has is_active false; select $id;",
         "id",
     ) == {"inactive-1"}
 
@@ -278,13 +278,13 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     assert response.status_code == 200
     assert response.json()["created_rows"] == 1
     assert graph_values(
-        "match $fact isa rha_hours_declaration, links (person: $person); "
+        "match $fact isa hours_declaration_rha, links (person: $person); "
         + "$person isa person, has display_name $name; select $name;",
         "name",
     ) == {employee_name}
     assert (
         graph_values(
-            "match $fact isa project_management, links (subject: $person); "
+            "match $fact isa project_management, links (person: $person); "
             + "$person isa person, has person_id $id; select $id;",
             "id",
         )
@@ -292,13 +292,13 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     )
     assert (
         graph_values(
-            "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;",
+            "match $identity isa account_link_microsoft, has external_id_microsoft $id; select $id;",
             "id",
         )
         == set()
     )
     assert graph_values(
-        "match $identity isa ubwfris_identity, has ubwfris_person_id $id; select $id;",
+        "match $identity isa account_link_ubwfris, has external_id_ubwfris $id; select $id;",
         "id",
     ) == {"E-1"}
     cursor = await postgres.execute(
@@ -309,7 +309,7 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     assert stored is not None
     resolution = stored[0]
     person_ids = graph_values(
-        "match $declaration isa rha_hours_declaration, links (person: $person); "
+        "match $declaration isa hours_declaration_rha, links (person: $person); "
         + "$person has person_id $id; select $id;",
         "id",
     )
@@ -320,9 +320,9 @@ async def test_unmatched_and_ambiguous_names_preserve_workbook_facts(
     }
     assert resolution["manager"] == {"status": "ambiguous"}
     assert {
-        "type": "rha_hours_declaration",
+        "type": "hours_declaration_rha",
         "id": stable_graph_id(
-            "rha_hours_declaration", "rha", response.json()["snapshot_id"], 2
+            "hours_declaration_rha", "rha", response.json()["snapshot_id"], 2
         ),
     } in resolution["facts"]
     assert vcr.play_count == 2
@@ -344,7 +344,7 @@ async def test_lookup_failure_preserves_retry_of_same_workbook(
     assert failed.json()["error"]["code"] == "ubwfris.employee_lookup_unavailable"
     assert (
         graph_values(
-            "match $fact isa ib_hours_declaration, links (person: $person); $person has person_id $id; select $id;",
+            "match $fact isa hours_declaration_ib, links (person: $person); $person has person_id $id; select $id;",
             "id",
         )
         == set()
@@ -362,8 +362,8 @@ async def test_lookup_failure_preserves_retry_of_same_workbook(
     assert retried.status_code == 200
     assert retried.json()["created_rows"] == 1
     assert graph_values(
-        "match $fact isa ib_hours_declaration, links ($person); "
-        + "$person isa person; $identity isa microsoft_identity, has microsoft_identity_id $id; (microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; select $id;",
+        "match $fact isa hours_declaration_ib, links ($person); "
+        + "$person isa person; $identity isa account_link_microsoft, has external_id_microsoft $id; $identity links (microsoft_subject: $person); select $id;",
         "id",
     ) == {"inactive-1"}
 
@@ -394,9 +394,9 @@ async def test_workbook_only_person_gains_ubwfris_identity_and_reuses_it(
     )
     assert (
         graph_values(
-            "given $employee_number: string; match $identity isa ubwfris_identity, "
-            + "has ubwfris_person_id == $employee_number; "
-            + "(ubwfris_subject: $person, ubwfris_identity: $identity) isa ubwfris_association; "
+            "given $employee_number: string; match $identity isa account_link_ubwfris, "
+            + "has external_id_ubwfris == $employee_number; "
+            + "$identity links (ubwfris_subject: $person); "
             + "$person has person_id $id; select $id;",
             "id",
             {"employee_number": "E-1"},
@@ -419,7 +419,7 @@ async def test_workbook_only_person_gains_ubwfris_identity_and_reuses_it(
     )
     assert (
         graph_values(
-            "match $identity isa microsoft_identity, has microsoft_identity_id $id; select $id;",
+            "match $identity isa account_link_microsoft, has external_id_microsoft $id; select $id;",
             "id",
         )
         == set()
@@ -435,6 +435,7 @@ async def test_workbook_only_person_gains_ubwfris_identity_and_reuses_it(
 )
 async def test_project_and_organizational_hierarchies_are_independent(
     api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
     child_project_code: str,
     department_code: str,
     main_department_code: str,
@@ -459,47 +460,44 @@ async def test_project_and_organizational_hierarchies_are_independent(
     )
     assert response.status_code == 200
     assert graph_values(
-        "match $registration isa rha_hours_declaration, links (booking_unit: $unit); "
+        "match $registration isa hours_declaration_rha, links (booking_unit: $unit); "
         + "$unit has organizational_unit_id_ubwfris $id; select $id;",
         "id",
     ) == {department_code}
     assert graph_values(
         "match $parent isa project, has project_id_ubwfris $id; "
-        + "(project_parent: $parent, project_child: $child) isa project_structure; select $id;",
+        + "(parent: $parent, child: $child) isa project_structure; select $id;",
         "id",
     ) == ({"P-1"} if child_project_code != "P-1" else set())
     assert graph_values(
-        "match $registration isa rha_hours_declaration, links (main_department: $unit); "
+        "match $registration isa hours_declaration_rha, links (main_department: $unit); "
         + "$unit has organizational_unit_id_ubwfris $id; select $id;",
         "id",
     ) == ({main_department_code} if main_department_code != department_code else set())
-    for role, status in (("project", "Active"), ("child_project", "Closed")):
-        assert graph_values(
-            "given $role: string, $status: string; match $observation isa project_observation, "
-            + "has reported_as == $role, has project_status == $status; "
-            + "$observation links (project: $project); $project has project_id_ubwfris $id; select $id;",
-            "id",
-            {"role": role, "status": status},
-        ) == ({"P-1"} if role == "project" else {child_project_code})
-    for role, name in (
-        ("project", "Research project"),
-        ("child_project", "Research subproject"),
-    ):
-        assert graph_values(
-            "given $role: string, $name: string; "
-            + "match $observation isa project_name_observation, has reported_as == $role, has name == $name; "
-            + "$observation links (project: $project); $project has project_id_ubwfris $id; select $id;",
-            "id",
-            {"role": role, "name": name},
-        ) == ({"P-1"} if role == "project" else {child_project_code})
     assert graph_values(
-        "match $registration isa rha_hours_declaration, has $attribute; $attribute isa! $type; "
+        "given $code: string; match $project isa project, has project_id_ubwfris == $code, "
+        + "has project_name $name; select $name;",
+        "name",
+        {"code": "P-1"},
+    ) == {"Research project"}
+    cursor = await postgres.execute(
+        "SELECT resolution FROM ubwfris_rha_rows WHERE snapshot_id = %s",
+        (response.json()["snapshot_id"],),
+    )
+    stored = await cursor.fetchone()
+    assert stored is not None
+    assert all(
+        fact["type"] not in {"project_name_observation", "project_observation"}
+        for fact in stored[0]["facts"]
+    )
+    assert graph_values(
+        "match $registration isa hours_declaration_rha, has $attribute; $attribute isa! $type; "
         + "let $name = label($type); select $name;",
         "name",
     ) == {
         "registered_on",
         "registered_hours",
-        "graph_fact_id",
+        "provenance_id",
     }
 
 
@@ -518,8 +516,8 @@ async def test_workbook_deletion_preserves_independent_project_facts(
     )
     assert ib.status_code == 200
     manager_ids = graph_values(
-        'match $identity isa microsoft_identity, has microsoft_identity_id "employee-2"; '
-        + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
+        'match $identity isa account_link_microsoft, has external_id_microsoft "employee-2"; '
+        + "$identity links (microsoft_subject: $person); "
         + "$person has person_id $id; select $id;",
         "id",
     )
@@ -535,11 +533,11 @@ async def test_workbook_deletion_preserves_independent_project_facts(
         _ = transaction.query(
             "given $parent: string, $child: string, $manager: string, $structure_id: string, $management_id: string; "
             + "match $parent_project isa project, has project_id_ubwfris == $parent; "
-            + "$identity isa microsoft_identity, has microsoft_identity_id == $manager; "
-            + "(microsoft_subject: $person, microsoft_identity: $identity) isa microsoft_association; "
-            + "insert $child_project isa project, has project_id_ubwfris == $child, has name == $child; "
-            + "$structure isa project_structure, has graph_fact_id == $structure_id, links (project_parent: $parent_project, project_child: $child_project); "
-            + "$management isa project_management, has graph_fact_id == $management_id, links (subject: $person, project: $parent_project);",
+            + "$identity isa account_link_microsoft, has external_id_microsoft == $manager; "
+            + "$identity links (microsoft_subject: $person); "
+            + "insert $child_project isa project, has project_id_ubwfris == $child, has project_name == $child; "
+            + "$structure isa project_structure, has provenance_id == $structure_id, links (parent: $parent_project, child: $child_project); "
+            + "$management isa project_management, has provenance_id == $management_id, links (person: $person, project: $parent_project);",
             given_rows=[
                 {
                     "parent": "P-1",
@@ -567,37 +565,29 @@ async def test_workbook_deletion_preserves_independent_project_facts(
     deleted = await api_client.delete("/api/v1/ubwfris/snapshots/rha")
     assert deleted.status_code == 200
     assert graph_values(
-        "match $fact isa ib_hours_declaration, links (project: $project); "
+        "match $fact isa hours_declaration_ib, links (project: $project); "
         + "$project has project_id_ubwfris $id; select $id;",
         "id",
     ) == {"P-1"}
     assert (
         graph_values(
-            "match $fact isa rha_hours_declaration, links (project: $project); "
+            "match $fact isa hours_declaration_rha, links (project: $project); "
             + "$project has project_id_ubwfris $id; select $id;",
             "id",
         )
         == set()
     )
     assert graph_values(
-        "given $fact_id: string; match $fact isa project_management, has graph_fact_id == $fact_id; "
+        "given $fact_id: string; match $fact isa project_management, has provenance_id == $fact_id; "
         + "$fact links (project: $project); $project has project_id_ubwfris $id; select $id;",
         "id",
         {"fact_id": management_id},
     ) == {"P-1"}
     assert graph_values(
-        "match (project_parent: $parent, project_child: $child) isa project_structure; "
+        "match (parent: $parent, child: $child) isa project_structure; "
         + "$child has project_id_ubwfris $id; select $id;",
         "id",
     ) == {"SP-1"}
-    assert (
-        graph_values(
-            "match $observation isa project_observation, links (project: $project); "
-            + "$project has project_id_ubwfris $id; select $id;",
-            "id",
-        )
-        == set()
-    )
 
     cursor = await postgres.execute(
         "SELECT COUNT(*) FROM workbook_fact_support WHERE source_type = 'ubwfris.rha'"
@@ -617,7 +607,7 @@ async def test_workbook_deletion_preserves_independent_project_facts(
     assert ib_deleted.json() == {"deleted": True}
     assert (
         graph_values(
-            "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;",
+            "match $fact isa hours_declaration_ib, has provenance_id $id; select $id;",
             "id",
         )
         == set()
@@ -672,24 +662,23 @@ async def test_duplicate_workbook_import_preserves_first_family_provenance(
     cursor = await postgres.execute(
         """SELECT fact_id FROM workbook_fact_support
            WHERE source_type = 'ubwfris.ib' AND source_id = %s
-             AND fact_type = 'ib_hours_declaration'""",
+             AND fact_type = 'hours_declaration_ib'""",
         (ib.json()["snapshot_id"],),
     )
     assert {row[0] for row in await cursor.fetchall()} == graph_values(
-        "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;", "id"
+        "match $fact isa hours_declaration_ib, has provenance_id $id; select $id;", "id"
     )
     cursor = await postgres.execute(
         "SELECT COUNT(*) FROM workbook_fact_support WHERE source_type = 'ubwfris.rha'"
     )
     assert await cursor.fetchone() == (0,)
     assert graph_values(
-        "match $observation isa project_name_observation, has name $name; "
-        + "select $name;",
+        "match $project isa project, has project_name $name; " + "select $name;",
         "name",
     ) == {"IB project title"}
     assert (
         graph_values(
-            "match $fact isa rha_hours_declaration, links (project: $project); "
+            "match $fact isa hours_declaration_rha, links (project: $project); "
             + "$project has project_id_ubwfris $id; select $id;",
             "id",
         )
@@ -723,10 +712,10 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
     snapshot_id = response.json()["snapshot_id"]
     operation_id = response.json()["operation_id"]
     declaration_ids = graph_values(
-        "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;", "id"
+        "match $fact isa hours_declaration_ib, has provenance_id $id; select $id;", "id"
     )
     assert declaration_ids == {
-        stable_graph_id("ib_hours_declaration", "ib", snapshot_id, 2)
+        stable_graph_id("hours_declaration_ib", "ib", snapshot_id, 2)
     }
     cursor = await postgres.execute(
         "SELECT summary FROM operation_runs WHERE id = %s", (operation_id,)
@@ -749,7 +738,7 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
     assert len(stored_plan) == 1
     assert stored_plan[0][0] == 2
     assert stored_plan[0][1] is not None
-    assert {"type": "ib_hours_declaration", "id": next(iter(declaration_ids))} in (
+    assert {"type": "hours_declaration_ib", "id": next(iter(declaration_ids))} in (
         stored_plan[0][1]["facts"]
     )
 
@@ -769,7 +758,13 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
             (snapshot_id,),
         )
         evidence = await cursor.fetchall()
-        assert len(evidence) == 5
+        assert len(evidence) == 4
+        assert {row[1] for row in evidence} == {
+            "person",
+            "project",
+            "cost_center",
+            "hours_declaration_ib",
+        }
         assert all(row[0] == 2 for row in evidence)
         assert len(evidence) == len(set(evidence))
         await workbook_writer_module.interrupt_ubwfris_imports(
@@ -782,7 +777,7 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
     assert operation.json()["summary"] == summary
     assert (
         graph_values(
-            "match $fact isa ib_hours_declaration, has graph_fact_id $id; select $id;",
+            "match $fact isa hours_declaration_ib, has provenance_id $id; select $id;",
             "id",
         )
         == declaration_ids

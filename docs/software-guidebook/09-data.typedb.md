@@ -7,9 +7,9 @@ Several entity types connected to the same role are alternatives. A count by a r
 
 ## Domain overview
 
-This overview shows all top-level domain entities and relations.
-Solid arrows point from role players to roles, and dashed arrows show players through subtypes.
-Dotted arrows point from relations to their declared roles and show how many players each role takes per relation.
+This overview connects the main domain entities through named relations.
+Hours declarations have three required role players.
+The detailed views show subtype roles, cardinalities, and metadata annotations.
 Select the diagram to zoom in.
 
 ```plantuml
@@ -27,7 +27,10 @@ Select the diagram to zoom in.
 
 ## Person identities
 
-HAN uses Microsoft's `account_enabled` as an employment indicator. An absent value means unknown.
+A keyed account-link relation connects each external account to a person.
+A person can have multiple Microsoft accounts and at most one UBWFRIS account.
+HAN stores Microsoft's `account_enabled` value as `is_active` on `account_link_microsoft` and uses it as an employment indicator.
+An absent value means unknown.
 
 ```plantuml
 {{#include diagrams/data/typedb/person-identities.puml}}
@@ -78,9 +81,13 @@ A unit can have multiple parents. The schema permits cycles.
 
 ## Projects
 
-### Structure and observations
+### Structure and identity
 
-A child can belong to several parent projects. IB and RHA use the same project codes, and workbook observations have an unspecified effective date.
+A child can belong to several parent projects.
+IB and RHA use the same UBWFRIS project codes.
+Editor-created projects use manual identifiers.
+The first published project name is stored directly on the project.
+Source-reported project names, statuses, and types remain available in the retained workbook rows.
 
 ```plantuml
 {{#include diagrams/data/typedb/project-structure.puml}}
@@ -97,7 +104,9 @@ A child can belong to several parent projects. IB and RHA use the same project c
 
 ### Involvement
 
-A person's involvement in a project can exist independently of their employment.
+`project_material` connects a document to a project.
+`document_contribution` connects a person to a document and includes `authoring`.
+`project_participation` connects a person to a project and includes `project_management`, which represents workbook managers.
 
 ```plantuml
 {{#include diagrams/data/typedb/project-involvement.puml}}
@@ -114,7 +123,9 @@ A person's involvement in a project can exist independently of their employment.
 
 ## Hours reporting
 
-RHA records when hours were entered, which can be later than when the work took place. Its booking unit may differ from the employee's employing unit.
+RHA records when hours were entered, which can be later than when the work took place.
+Its required booking unit may differ from the employee's employing unit.
+The child project and main department are included when their source codes differ from the row's project and booking unit.
 IB remaining hours come from the workbook. Choose which snapshots to use before summing figures across overlapping exports. [Workbook fields and semantics](../data-sources/ubwfris.md#how-han-uses-the-data)
 
 ```plantuml
@@ -153,7 +164,7 @@ People, projects and documents can share a topic, such as data management.
 
 ### Metadata
 
-Each metadata entry adds one text key and value to a single subject.
+Each metadata entry adds one text key and value to a person, project, document, topic, or contribution of any subtype.
 
 ```plantuml
 {{#include diagrams/data/typedb/metadata.puml}}
@@ -167,3 +178,19 @@ Each metadata entry adds one text key and value to a single subject.
 ```
 
 </details>
+
+## Source evidence
+
+Graph facts that participate in PostgreSQL source tracking expose a `provenance_id`.
+The PostgreSQL `fact_type` and `fact_id` fields identify the graph type and its provenance value.
+Account source evidence belongs to the account-link relation.
+Workbook row facts retain their snapshot and row references in PostgreSQL.
+[Graph provenance storage](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/013_graph_provenance.py) · [Workbook fact support view](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/014_workbook_resolution.py)
+
+## Schema replacement
+
+Migrations `001`–`005` retain the historical schema definitions.
+Migration `006` removes that schema, and `007` defines the current graph model.
+This replacement requires an empty graph database and source re-ingestion.
+A database with the earlier `006`–`013` revisions requires a fresh graph database with its migration ledger recreated.
+[Migration runner](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/migrate.py)

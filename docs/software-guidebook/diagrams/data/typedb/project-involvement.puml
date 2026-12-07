@@ -3,26 +3,39 @@
 
 class person << (E,#B7C7D6) >>
 class document << (E,#B7C7D6) >>
-class "project" as subject_project << (E,#B7C7D6) >>
-class "project" as associated_project << (E,#B7C7D6) >>
-
-class project_association << (R,#F4D376) >> {
+class project << (E,#B7C7D6) >>
+class contribution << (R,#F4D376) >> {
     -- Roles --
-    {field} subject [1]
-    {field} project [1]
+    {field} contributed [1]
+    {field} contributor [1]
 }
-class project_participation << (R,#F4D376) >>
+class project_material << (R,#F4D376) >> {
+    -- Roles --
+    {field} project as contributed
+    {field} document as contributor
+}
+class document_contribution << (R,#F4D376) >> {
+    -- Roles --
+    {field} document as contributed
+    {field} person as contributor
+}
+class project_participation << (R,#F4D376) >> {
+    provenance_id
+    -- Roles --
+    {field} project as contributed
+    {field} person as contributor
+}
+class authoring << (R,#F4D376) >>
 class project_management << (R,#F4D376) >>
-class project_stakeholding << (R,#F4D376) >>
-class project_consultation << (R,#F4D376) >>
-
-person -- project_association : subject
-document -- project_association : subject
-subject_project -- project_association : subject
-associated_project -- project_association : project
-
-project_association <|-- project_participation
-project_association <|-- project_stakeholding
-project_association <|-- project_consultation
+contribution <|-- project_material
+contribution <|-- document_contribution
+contribution <|-- project_participation
+document_contribution <|-- authoring
 project_participation <|-- project_management
+project_material -- project : project
+project_material -- document : document
+document_contribution -- document : document
+document_contribution -- person : person
+project_participation -- project : project
+project_participation -- person : person
 @enduml

@@ -54,10 +54,9 @@ async def test_employee_publication_preserves_person_contact_cards(
     first = Employee(id="contact-first", mail="shared@example.test")
     second = Employee(id="contact-second", mail="shared@example.test")
     contact_query = """match
-        $identity isa microsoft_identity, has microsoft_identity_id $id;
-        $association isa microsoft_association,
-          links (microsoft_identity: $identity, microsoft_subject: $person);
-        $contact isa contact_association, links (owner: $person, contact: $card);
+        $identity isa account_link_microsoft, has external_id_microsoft $id;
+        $identity links (microsoft_subject: $person);
+        $contact isa contact_channel, links (contactable: $person, information: $card);
         $card has mail $mail;
         select $id, $card, $mail;"""
 
@@ -90,11 +89,11 @@ async def test_employee_publication_preserves_person_contact_cards(
             execute(
                 transaction,
                 """given $id: string, $phone: string;
-                match $identity isa microsoft_identity, has microsoft_identity_id == $id;
-                (microsoft_identity: $identity, microsoft_subject: $person) isa microsoft_association;
-                (owner: $person, contact: $card) isa contact_association;
+                match $identity isa account_link_microsoft, has external_id_microsoft == $id;
+                $identity links (microsoft_subject: $person);
+                (contactable: $person, information: $card) isa contact_channel;
                 $card isa contact_card;
-                insert $card has phone_number == $phone;""",
+                insert $card has phone == $phone;""",
                 [{"id": first.id, "phone": "+31 20 123 4567"}],
             )
             transaction.commit()
@@ -125,10 +124,10 @@ async def test_employee_publication_preserves_person_contact_cards(
                 rows(
                     transaction,
                     """given $id: string;
-                    match $identity isa microsoft_identity, has microsoft_identity_id == $id;
-                    (microsoft_identity: $identity, microsoft_subject: $person) isa microsoft_association;
-                    (owner: $person, contact: $card) isa contact_association;
-                    $card isa contact_card, has phone_number $phone;
+                    match $identity isa account_link_microsoft, has external_id_microsoft == $id;
+                    $identity links (microsoft_subject: $person);
+                    (contactable: $person, information: $card) isa contact_channel;
+                    $card isa contact_card, has phone $phone;
                     select $phone;""",
                     [{"id": first.id}],
                 )

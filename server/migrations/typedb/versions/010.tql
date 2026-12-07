@@ -1,5 +1,0 @@
-undefine
-@doc from contact_association relates owner;
-@doc from project_association relates subject;
-@doc from project_association relates project;
-@doc from topic_association relates topic;

@@ -3,12 +3,12 @@
 
 class project << (E,#B7C7D6) >>
 class person << (E,#B7C7D6) >>
-abstract class organizational_unit << (E,#B7C7D6) >>
+abstract class organization << (E,#B7C7D6) >>
 class contact_card << (E,#B7C7D6) >>
-class contact_association << (R,#F4D376) >> {
+class contact_channel << (R,#F4D376) >> {
     -- Roles --
-    {field} owner [1]
-    {field} contact [1]
+    {field} contactable [1]
+    {field} information [1]
 }
 class employment << (R,#F4D376) >> {
     job_title
@@ -17,10 +17,10 @@ class employment << (R,#F4D376) >> {
     {field} employer [1]
 }
 
-contact_card -- "1" contact_association : contact
-contact_association -- project : owner
-contact_association -- person : owner
-contact_association -- organizational_unit : owner
+contact_card -- contact_channel : information
+contact_channel -- project : contactable
+contact_channel -- person : contactable
+contact_channel -- organization : contactable
 person -- employment : employee
-organizational_unit -- employment : employer
+organization -- employment : employer
 @enduml

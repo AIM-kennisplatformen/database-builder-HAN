@@ -51,9 +51,8 @@ class WorkbookGraphTypeDb:
         identities = _rows(
             transaction,
             """given $id: string;
-            match $identity isa ubwfris_identity, has ubwfris_person_id == $id;
-            $association isa ubwfris_association,
-              links (ubwfris_identity: $identity, ubwfris_subject: $person);
+            match $link isa account_link_ubwfris, has external_id_ubwfris == $id,
+              links (ubwfris_subject: $person);
             $person has person_id $person_id;
             select $person_id;""",
             [{"id": employee_number}],
@@ -121,8 +120,8 @@ class WorkbookGraphTypeDb:
                     transaction,
                     """given $id: string;
             match $person isa person, has person_id == $id;
-            $association isa ubwfris_association, links (ubwfris_subject: $person);
-            select $association;""",
+            $link isa account_link_ubwfris, links (ubwfris_subject: $person);
+            select $link;""",
                     [{"id": person.id.id}],
                 ),
                 None,
@@ -202,23 +201,23 @@ class WorkbookGraphTypeDb:
             _execute(
                 transaction,
                 """given $id: string, $name: string;
-                insert $person isa person, has person_id == $id, has display_name == $name;""",
+                insert $person isa person, has person_id == $id, has provenance_id == $id, has display_name == $name;""",
                 [{"id": person.id.id, "name": row.employee_name}],
             )
         people_by_name[normalized_name] = person
         if isinstance(row, RhaRow):
             _execute(
                 transaction,
-                """given $person_id: string, $employee_number: string, $association_id: string;
+                """given $person_id: string, $employee_number: string, $link_id: string;
                 match $person isa person, has person_id == $person_id;
-                insert $identity isa ubwfris_identity, has ubwfris_person_id == $employee_number;
-                (ubwfris_subject: $person, ubwfris_identity: $identity) isa ubwfris_association, has graph_fact_id == $association_id;""",
+                insert (ubwfris_subject: $person) isa account_link_ubwfris,
+                  has external_id_ubwfris == $employee_number, has provenance_id == $link_id;""",
                 [
                     {
                         "person_id": person.id.id,
                         "employee_number": row.employee_number,
-                        "association_id": stable_graph_id(
-                            "ubwfris_association", person.id.id, row.employee_number
+                        "link_id": stable_graph_id(
+                            "account_link_ubwfris", person.id.id, row.employee_number
                         ),
                     }
                 ],
@@ -280,7 +279,7 @@ class WorkbookGraphTypeDb:
             raise ValueError("A workbook must contain at least one declaration")
         projection = WorkbookProjection(transaction, row_type, snapshot_id)
         representative_id = stable_graph_id(
-            f"{row_type}_hours_declaration",
+            f"hours_declaration_{row_type}",
             row_type,
             snapshot_id,
             rows[0].row.row_number,

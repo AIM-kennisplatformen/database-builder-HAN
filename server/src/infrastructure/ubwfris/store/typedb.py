@@ -284,7 +284,7 @@ async def _prepare_workbook(
             cast(str, fact["id"])
             for resolution in resolutions.values()
             for fact in cast(list[dict[str, object]], resolution["facts"])
-            if fact["type"] == f"{row_type}_hours_declaration"
+            if fact["type"] == f"hours_declaration_{row_type}"
         ),
         None,
     )

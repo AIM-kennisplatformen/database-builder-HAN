@@ -33,13 +33,13 @@ class TypeDbIngestedDocumentStore(IngestedDocumentStore):
         )
         _ = transaction.query(
             """given $identity: string;
-            put $document isa document, has identity == $identity;""",
+            put $document isa document, has document_id == $identity;""",
             given_rows=[{"identity": identity}],
         ).resolve()
         _ = transaction.query(
             """given
               $identity: string, $drive: string, $item: string, $file_name: string;
-            match $document isa document, has identity == $identity;
+            match $document isa document, has document_id == $identity;
             update $document has drive_id == $drive,
               has item_id == $item,
               has file_name == $file_name;""",

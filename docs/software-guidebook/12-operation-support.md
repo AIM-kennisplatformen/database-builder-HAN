@@ -13,3 +13,10 @@ An unknown operation and an operation owned by another identity both return HTTP
 - **SharePoint passage appears missing.** Check the operation outcome, active PostgreSQL generation, and matching Qdrant points. For the planned Studio path, reader access is a separate check. An indexed passage can be outside the reader's verified access. [Data lookup](09-data.md#where-to-look) · [Reader access design](sharepoint-documents/search-design.md#access-first-search)
 
 The employee and workbook delete endpoints clear shared data when enabled. Check the README for their scope and guards before using them to reset a local environment. [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)
+
+## TypeDB schema replacement
+
+The renamed graph schema replaces the earlier revisions `006`–`013` and requires an empty graph database.
+Recreate the graph database and migration ledger, then re-ingest source data with the corresponding PostgreSQL publication state reset.
+Retained completed workbook snapshots can otherwise prevent an identical workbook from being uploaded again.
+[Schema history and source evidence](09-data.typedb.md#schema-replacement) · [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)

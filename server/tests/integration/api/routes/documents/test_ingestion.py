@@ -904,7 +904,7 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
                 transaction,
                 """given $identity: string;
                 match $document isa document,
-                  has identity == $identity;
+                  has document_id == $identity;
                 select $document;""",
                 [{"identity": '["drive-1","item-1"]'}],
             )
@@ -1169,7 +1169,7 @@ async def _read_active_generation(
 
 def _read_document(transaction: Transaction) -> list[dict[str, object]]:
     answer = transaction.query(
-        """match $document isa document, has identity $identity,
+        """match $document isa document, has document_id $identity,
           has drive_id $drive_id, has item_id $item_id, has file_name $file_name;
         not { $document has title $title; };
         fetch { "identity": $identity, "drive_id": $drive_id,

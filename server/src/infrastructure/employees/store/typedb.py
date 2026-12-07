@@ -231,8 +231,8 @@ class EmployeeWriterTypeDb(EmployeeSyncRunStorePostgres, EmployeeWriter):
     async def _protected_fact_ids(self, connection: AsyncConnection) -> set[str]:
         cursor = await connection.execute(
             """SELECT fact_id FROM graph_provenance WHERE source_type <> 'microsoft_graph'
-                 AND fact_type IN ('person', 'microsoft_identity', 'microsoft_association',
-                   'contact_card', 'contact_association', 'employment', 'competency', 'responsibility', 'interest')
+                 AND fact_type IN ('person', 'account_link_microsoft',
+                   'contact_card', 'contact_channel', 'employment', 'competency', 'responsibility', 'interest')
                UNION SELECT person.id FROM (
                  SELECT resolution FROM ubwfris_ib_rows
                  UNION ALL SELECT resolution FROM ubwfris_rha_rows
@@ -242,8 +242,7 @@ class EmployeeWriterTypeDb(EmployeeSyncRunStorePostgres, EmployeeWriter):
                ) AS person(id) WHERE person.id IS NOT NULL
                UNION SELECT profile->>'fact_id' FROM ubwfris_snapshots,
                  jsonb_array_elements(pending_graph_profiles) AS profile
-               WHERE profile->>'fact_type' IN ('person', 'microsoft_identity',
-                 'microsoft_association', 'contact_card', 'contact_association',
+               WHERE profile->>'fact_type' IN ('person', 'account_link_microsoft', 'contact_card', 'contact_channel',
                  'employment', 'competency', 'responsibility', 'interest')"""
         )
         return {cast(str, row[0]) for row in await cursor.fetchall()}

@@ -22,8 +22,8 @@ class team_structure << (R,#F4D376) >> {
     {field} team_child as child
 }
 
-abstract class organizational_unit << (E,#B7C7D6) >>
-class organization << (E,#B7C7D6) >>
+abstract class organization << (E,#B7C7D6) >>
+class organizational_unit << (E,#B7C7D6) >>
 class department << (E,#B7C7D6) >>
 class team << (E,#B7C7D6) >>
 
@@ -31,14 +31,14 @@ organizational_structure <|-- organization_structure
 organizational_structure <|-- department_structure
 organizational_structure <|-- team_structure
 
-organization_structure -- organization : organization_parent,\norganization_child
+organization_structure -- organizational_unit : organization_parent,\norganization_child
 organization_structure -- department : organization_child
 organization_structure -- team : organization_child
 department_structure -- department : department_parent,\ndepartment_child
 department_structure -- team : department_child
 team_structure -- team : team_parent,\nteam_child
 
-organization --|> organizational_unit
-department --|> organizational_unit
-team --|> organizational_unit
+organizational_unit --|> organization
+department --|> organization
+team --|> organization
 @enduml

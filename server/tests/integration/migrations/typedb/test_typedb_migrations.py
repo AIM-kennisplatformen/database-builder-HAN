@@ -1,5 +1,4 @@
 from pathlib import Path
-from shutil import copy2
 
 import pytest
 from integration.fixtures.typedb_migrations import migration_database, migrations_dir
@@ -139,7 +138,7 @@ def test_document_can_exist_without_title_before_ingestion(
     with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
         _ = transaction.query(
             """given $identity: string;
-            insert $document isa document, has identity == $identity,
+            insert $document isa document, has document_id == $identity,
               has drive_id "drive-1", has item_id "item-1",
               has file_name "Source file.pdf";""",
             given_rows=[key],
@@ -148,7 +147,7 @@ def test_document_can_exist_without_title_before_ingestion(
     with migration_database.sync_transaction(TransactionType.READ) as transaction:
         result = transaction.query(
             """given $identity: string;
-            match $document isa document, has identity == $identity,
+            match $document isa document, has document_id == $identity,
               has file_name $file_name;
             not { $document has title $title; };
             fetch { "file_name": $file_name };""",
@@ -157,78 +156,94 @@ def test_document_can_exist_without_title_before_ingestion(
         assert list(result.as_concept_documents()) == [{"file_name": "Source file.pdf"}]
 
 
-def test_annotation_schema_extends_existing_graph_facts(
-    migration_database: TypeDbClient, tmp_path: Path
+@pytest.mark.parametrize(
+    "query",
+    [
+        """insert $person isa person, has person_id "P";
+        (ubwfris_subject: $person) isa account_link_ubwfris, has external_id_ubwfris "E1";
+        (ubwfris_subject: $person) isa account_link_ubwfris, has external_id_ubwfris "E2";""",
+        """insert $topic isa topic, has topic_name "Research";
+        (topic: $topic) isa competency;""",
+        """insert $person isa person, has person_id "P";
+        $project isa project, has project_id_manual "M";
+        (document: $person, project: $project) isa project_material;""",
+        """insert $person isa person, has person_id "P";
+        $project isa project, has project_id_manual "M";
+        $cost isa cost_center, has cost_center_id_ubwfris "C";
+        (person: $person, project: $project, cost_center: $cost) isa hours_declaration_ib;""",
+    ],
+    ids=[
+        "second-ubwfris-account",
+        "missing-topic-subject",
+        "wrong-contributor-type",
+        "missing-ib-measures",
+    ],
+)
+def test_active_schema_rejects_invalid_domain_facts(
+    migration_database: TypeDbClient, query: str
 ) -> None:
-    directory = (
-        Path(__file__).resolve().parents[4] / "migrations" / "typedb" / "versions"
-    )
-    for revision in range(1, 6):
-        _ = copy2(directory / f"{revision:03}.tql", tmp_path)
-    _ = migrate(migration_database, "up", migrations_dir=tmp_path)
-    with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
-        _ = transaction.query(
-            """insert
-            $person isa person, has person_id "employee-1";
-            $topic isa topic, has graph_fact_id "topic-1", has name "Research";
-            $project isa project, has project_id_ubwfris "P-1", has name "Imported";
-            (person: $person, topic: $topic) isa competency, has graph_fact_id "skill-1";
-            (person: $person, project: $project) isa project_management,
-              has graph_fact_id "management-1";"""
-        ).resolve()
-        transaction.commit()
+    _ = migrate(migration_database, "up")
+
+    def insert_fact() -> None:
+        with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
+            _ = transaction.query(query).resolve()
+            transaction.commit()
+
+    with pytest.raises(TypeDBDriverException):
+        insert_fact()
+
+
+def test_active_schema_supports_typed_contributions_and_annotations(
+    migration_database: TypeDbClient,
+) -> None:
     _ = migrate(migration_database, "up")
     with migration_database.sync_transaction(TransactionType.WRITE) as transaction:
         _ = transaction.query(
-            r"""match
+            """insert
+            $person isa person, has person_id "person-1";
             $imported isa project, has project_id_ubwfris "P-1";
-            $topic isa topic, has name "Research";
-            insert
-            $manual isa project, has project_id_manual "M-1", has name "Manual";
-            $card isa contact_card, has graph_fact_id "card-1", has mail "research@example.test";
-            $document isa document, has identity "[\"drive-1\",\"item-1\"]",
-              has drive_id "drive-1", has item_id "item-1", has file_name "notes.pdf", has title "Notes";
-            (owner: $manual, contact: $card) isa contact_association, has graph_fact_id "contact-1";
-            (subject: $manual, topic: $topic) isa competency, has graph_fact_id "topic-project";
-            (subject: $document, topic: $topic) isa competency, has graph_fact_id "topic-document";
-            (subject: $manual, project: $imported) isa project_association,
-              has graph_fact_id "project-association";
-            (subject: $document, project: $manual) isa project_association,
-              has graph_fact_id "document-project";
-            (subject: $document) isa metadata_association,
-              has metadata_key "language", has metadata_value "Dutch";"""
+            $manual isa project, has project_id_manual "M-1";
+            $document isa document, has document_id "document-1", has drive_id "drive-1",
+              has item_id "item-1", has file_name "research.pdf";
+            $authorship isa authoring, links (person: $person, document: $document);
+            (document: $document, project: $imported) isa project_material;
+            (person: $person, project: $manual) isa project_participation;
+            $management isa project_management, links (person: $person, project: $imported),
+              has provenance_id "management-1";
+            (subject: $authorship) isa annotated_metadata,
+              has metadata_key "source", has metadata_value "editor";
+            (subject: $management) isa annotated_metadata,
+              has metadata_key "source", has metadata_value "workbook";"""
         ).resolve()
         transaction.commit()
     with migration_database.sync_transaction(TransactionType.READ) as transaction:
         result = transaction.query(
             """match
-            $person isa person, has person_id $person_id;
-            $topic isa topic, has name $topic_name;
-            $imported isa project, has project_id_ubwfris $imported_id;
-            (subject: $person, topic: $topic) isa competency;
-            (subject: $person, project: $imported) isa project_management;
-            $manual isa project, has project_id_manual $manual_id;
-            (subject: $manual, project: $imported) isa project_association;
-            (owner: $manual, contact: $card) isa contact_association;
-            $card has mail $mail;
-            (subject: $manual, topic: $topic) isa topic_association;
-            (subject: $document, topic: $topic) isa topic_association;
-            (subject: $document, project: $manual) isa project_association;
-            (subject: $document) isa metadata_association,
-              has metadata_key "language", has metadata_value $language;
-            fetch {
-              "person": $person_id, "topic": $topic_name, "imported_project": $imported_id,
-              "manual_project": $manual_id, "mail": $mail,
-              "language": $language
-            };"""
+            $authorship isa document_contribution,
+              links (person: $person, document: $document);
+            $person has person_id $person_id;
+            $document has document_id $document_id;
+            (document: $document, project: $imported) isa project_material;
+            $imported has project_id_ubwfris $imported_id;
+            (person: $person, project: $manual) isa project_participation;
+            $manual has project_id_manual $manual_id;
+            $management isa project_participation, links (person: $person, project: $imported),
+              has provenance_id "management-1";
+            (subject: $authorship) isa annotated_metadata,
+              has metadata_key "source", has metadata_value $source;
+            (subject: $management) isa annotated_metadata,
+              has metadata_key "source", has metadata_value $management_source;
+            fetch { "person": $person_id, "document": $document_id,
+              "imported_project": $imported_id, "manual_project": $manual_id,
+              "source": $source, "management_source": $management_source };"""
         ).resolve()
         assert list(result.as_concept_documents()) == [
             {
-                "person": "employee-1",
-                "topic": "Research",
+                "person": "person-1",
+                "document": "document-1",
                 "imported_project": "P-1",
                 "manual_project": "M-1",
-                "mail": "research@example.test",
-                "language": "Dutch",
+                "source": "editor",
+                "management_source": "workbook",
             }
         ]
