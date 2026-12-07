@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Sync employees from external source
-         * @description Stream rate-limited progress as employees are staged, followed by a complete or error event. Progress counts are provisional; only the complete event reports committed counts. The total respects the requested limit.
+         * @description Stream rate-limited progress as employees are staged and waiting events after 10 seconds without an event, followed by a complete or error event. Progress counts are provisional; only the complete event reports committed counts. The total respects the requested limit.
          */
         post: operations["sync_employees_endpoint_api_v1_employees_sync_post"];
         delete?: never;

@@ -1,4 +1,6 @@
 from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Annotated
 
@@ -14,7 +16,12 @@ from api.errors import (
     log_missing_outcome,
 )
 from api.progress import ProgressEventLimiter
-from api.stream import StreamEvent, StreamEventKind, StreamLifecycle
+from api.stream import (
+    StreamEvent,
+    StreamEventKind,
+    StreamLifecycle,
+    stream_events_with_idle_notification,
+)
 from config import config
 from dependencies import (
     get_current_graph_user_id,
@@ -29,7 +36,11 @@ from domain.exceptions.employee_sync_errors import (
     InvalidLimit,
     NoEmployeesFound,
 )
-from domain.ports.employees.source import EmployeeSource
+from domain.ports.employees.source import (
+    EmployeeSource,
+    EmployeeSyncActivity,
+    EmployeeSyncPhase,
+)
 from domain.ports.employees.store import EmployeeDataDeleter, EmployeeWriter
 from domain.use_cases.employee_sync import (
     EmployeeSyncProgress,
@@ -42,6 +53,7 @@ from domain.use_cases.employee_sync import (
 router = APIRouter()
 
 EMPLOYEE_SYNC_OPERATION = "employee.sync"
+EMPLOYEE_SYNC_WAIT_INTERVAL_SECONDS = 10
 
 
 class DeleteEmployeeDataResponse(BaseModel):
@@ -95,9 +107,49 @@ class EmployeesSyncStartedEvent(BaseModel):
     operation_id: str
 
 
+class EmployeeSyncWaitingEvent(BaseModel):
+    phase: EmployeeSyncPhase
+    processed_count: int
+    operation_id: str | None = None
+    http_statuses: tuple[int, ...] | None = None
+    reason: str | None = None
+    retry_delay_seconds: float | None = None
+    retry_in_seconds: float | None = None
+
+
+@dataclass
+class EmployeeSyncStreamState:
+    activity: EmployeeSyncActivity = field(
+        default_factory=lambda: EmployeeSyncActivity(EmployeeSyncPhase.STARTING)
+    )
+    processed_count: int = 0
+    operation_id: str | None = None
+
+    def build_waiting_event(self) -> ServerSentEvent:
+        retry_deadline = self.activity.retry_deadline_seconds
+        retry_in_seconds = (
+            round(max(0.0, retry_deadline - anyio.current_time()), 3)
+            if retry_deadline is not None
+            else None
+        )
+        return ServerSentEvent(
+            event="waiting",
+            data=EmployeeSyncWaitingEvent(
+                phase=self.activity.phase,
+                processed_count=self.processed_count,
+                operation_id=self.operation_id,
+                http_statuses=self.activity.http_statuses or None,
+                reason=self.activity.reason,
+                retry_delay_seconds=self.activity.retry_delay_seconds,
+                retry_in_seconds=retry_in_seconds,
+            ).model_dump(exclude_none=True),
+        )
+
+
 class EmployeeFailureContext(BaseModel):
     operation: str
     operation_id: str | None
+    phase: EmployeeSyncPhase | None = None
 
 
 class EmployeeFailureProgress(BaseModel):
@@ -182,6 +234,7 @@ def _build_failure_event(
     public_error: PublicError,
     progress: EmployeeSyncProgress | None,
     operation_id: str | None,
+    phase: EmployeeSyncPhase | None = None,
 ) -> StreamEvent:
     return StreamEvent(
         EmployeesSyncProgressStatus.ERROR.value,
@@ -192,6 +245,7 @@ def _build_failure_event(
             context=EmployeeFailureContext(
                 operation=EMPLOYEE_SYNC_OPERATION,
                 operation_id=operation_id,
+                phase=phase,
             ),
             progress=EmployeeFailureProgress(
                 processed_count=progress.processed_count if progress else 0,
@@ -207,42 +261,31 @@ def _build_failure_event(
     )
 
 
-@router.post(
-    path="/sync",
-    response_class=EventSourceResponse,
-    summary="Sync employees from external source",
-    description=(
-        "Stream rate-limited progress as employees are staged, followed by a "
-        "complete or error event. Progress counts are provisional; only the "
-        "complete event reports committed counts. The total respects the "
-        "requested limit."
-    ),
-)
-async def sync_employees_endpoint(
-    request: EmployeesSyncRequestBody,
-    principal_id: Annotated[str, Depends(get_current_graph_user_id)],
-    source: Annotated[EmployeeSource, Depends(get_employee_source)],
-    store: Annotated[EmployeeWriter, Depends(get_employee_store)],
+async def _stream_sync_events(
+    updates: AsyncGenerator[
+        EmployeeSyncStarted
+        | EmployeeSyncActivity
+        | EmployeeSyncProgress
+        | EmployeeSyncResult
+    ],
+    state: EmployeeSyncStreamState,
 ) -> AsyncGenerator[ServerSentEvent]:
     missing_outcome = _build_failure_event(build_internal_error(), None, None)
     lifecycle = StreamLifecycle(
         ProgressEventLimiter(config.stream_progress_interval_seconds),
         missing_outcome,
     )
-    updates = sync_employees(
-        EmployeeSyncRequest(limit_count=request.limit_count),
-        source,
-        store,
-        principal_id,
-    )
     last_progress: EmployeeSyncProgress | None = None
-    operation_id: str | None = None
     try:
         async for update in updates:
+            if isinstance(update, EmployeeSyncActivity):
+                state.activity = update
+                continue
             if isinstance(update, EmployeeSyncStarted):
-                operation_id = str(update.operation_id)
-            if isinstance(update, EmployeeSyncProgress):
+                state.operation_id = str(update.operation_id)
+            elif isinstance(update, EmployeeSyncProgress):
                 last_progress = update
+                state.processed_count = update.processed_count
             event = _build_event(update)
             response = lifecycle.encode(event)
             if response is not None:
@@ -256,7 +299,9 @@ async def sync_employees_endpoint(
             identifiers={"operation": EMPLOYEE_SYNC_OPERATION},
         )
         response = lifecycle.encode(
-            _build_failure_event(public_error, last_progress, operation_id)
+            _build_failure_event(
+                public_error, last_progress, state.operation_id, state.activity.phase
+            )
         )
         if response is not None:
             yield response
@@ -270,3 +315,38 @@ async def sync_employees_endpoint(
     finally:
         with anyio.CancelScope(shield=True):
             await updates.aclose()
+
+
+@router.post(
+    path="/sync",
+    response_class=EventSourceResponse,
+    summary="Sync employees from external source",
+    description=(
+        "Stream rate-limited progress as employees are staged and waiting events "
+        "after 10 seconds without an event, followed by a complete or error event. "
+        "Progress counts are provisional; only the complete event reports committed "
+        "counts. The total respects the requested limit."
+    ),
+)
+async def sync_employees_endpoint(
+    request: EmployeesSyncRequestBody,
+    principal_id: Annotated[str, Depends(get_current_graph_user_id)],
+    source: Annotated[EmployeeSource, Depends(get_employee_source)],
+    store: Annotated[EmployeeWriter, Depends(get_employee_store)],
+) -> AsyncGenerator[ServerSentEvent]:
+    state = EmployeeSyncStreamState()
+    updates = sync_employees(
+        EmployeeSyncRequest(limit_count=request.limit_count),
+        source,
+        store,
+        principal_id,
+    )
+    async with aclosing(
+        stream_events_with_idle_notification(
+            _stream_sync_events(updates, state),
+            state.build_waiting_event,
+            EMPLOYEE_SYNC_WAIT_INTERVAL_SECONDS,
+        )
+    ) as events:
+        async for event in events:
+            yield event

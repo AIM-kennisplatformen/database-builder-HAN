@@ -1,12 +1,54 @@
 """Shared lifecycle mechanics for API server-sent event streams."""
 
+import asyncio
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from enum import StrEnum
 
+import anyio
 from fastapi.sse import ServerSentEvent
 from pydantic import BaseModel
 
 from api.progress import ProgressEventLimiter
+
+
+async def stream_events_with_idle_notification(
+    events: AsyncGenerator[ServerSentEvent],
+    build_waiting_event: Callable[[], ServerSentEvent],
+    interval_seconds: float,
+) -> AsyncGenerator[ServerSentEvent]:
+    """Measure silence between outbound events without cancelling the active operation."""
+    queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue(maxsize=1)
+    producer_scope = anyio.CancelScope()
+
+    async def enqueue_events() -> None:
+        with producer_scope:
+            try:
+                async with aclosing(events):
+                    async for event in events:
+                        await queue.put(event)
+            finally:
+                await queue.put(None)
+
+    producer = asyncio.create_task(enqueue_events())
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=interval_seconds)
+            except TimeoutError:
+                yield build_waiting_event()
+                continue
+            if event is None:
+                await producer
+                return
+            yield event
+            if event.event in ("complete", "error"):
+                return
+    finally:
+        producer_scope.cancel()
+        with anyio.CancelScope(shield=True):
+            await asyncio.gather(producer, return_exceptions=True)
 
 
 class StreamEventKind(StrEnum):

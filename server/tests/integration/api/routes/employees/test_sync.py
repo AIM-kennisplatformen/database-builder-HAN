@@ -5,6 +5,7 @@ from typing import cast
 from unittest.mock import create_autospec
 from uuid import UUID, uuid4
 
+import anyio
 import httpx
 import pytest
 from psycopg import AsyncConnection
@@ -148,7 +149,7 @@ async def test_employee_sync_preserves_unchanged_records(
     cursor = await postgres.execute(provenance_query)
     assert await cursor.fetchall() == provenance_before
 
-    assert vcr.play_count == 8
+    assert vcr.play_count == 6
 
 
 @pytest.mark.anyio
@@ -211,10 +212,36 @@ async def test_employee_sync_preserves_records_when_source_fails(
     assert second.status_code == 200
 
     events = parse_sse(second.text)
-    assert [name for name, _ in events] == ["started", "progress", "error"]
-
+    assert [name for name, _ in events] == [
+        "started",
+        "waiting",
+        "waiting",
+        "progress",
+        "error",
+    ]
     operation_id = events[0][1]["operation_id"]
+    expected_wait = {
+        "phase": "retrying_profiles",
+        "operation_id": operation_id,
+        "processed_count": 0,
+        "http_statuses": [503],
+        "reason": "retryable_http_status",
+        "retry_delay_seconds": 21,
+    }
+    first_wait, second_wait = events[1][1].copy(), events[2][1].copy()
+    first_retry_in = first_wait.pop("retry_in_seconds")
+    second_retry_in = second_wait.pop("retry_in_seconds")
+    assert first_wait == second_wait == expected_wait
+    assert isinstance(first_retry_in, (float, int))
+    assert isinstance(second_retry_in, (float, int))
+    assert 0 < second_retry_in < first_retry_in < 21
+    assert first_retry_in - second_retry_in == pytest.approx(10, abs=1)
     failure = events[-1][1]
+    assert failure["context"] == {
+        "operation": "employee.sync",
+        "operation_id": operation_id,
+        "phase": "profile_failed",
+    }
     error = failure["error"]
 
     assert isinstance(error, dict)
@@ -241,6 +268,29 @@ async def test_employee_sync_preserves_records_when_source_fails(
     assert await cursor.fetchone() == (0,)
 
     assert vcr.all_played
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("employee_source_profile_unavailable.yaml")
+@pytest.mark.default_cassette("me.yaml")
+async def test_employee_sync_cancels_the_graph_retry_when_the_request_is_cancelled(
+    api_client: httpx.AsyncClient, postgres: AsyncConnection, vcr: Cassette
+) -> None:
+    async def request_sync() -> None:
+        await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(request_sync)
+        with anyio.fail_after(5):
+            while vcr.play_count < 3:
+                await anyio.sleep(0.01)
+        tasks.cancel_scope.cancel()
+
+    assert vcr.play_count == 3
+    cursor = await postgres.execute(
+        "SELECT status, failure_code FROM operation_runs WHERE kind = 'employee.sync'"
+    )
+    assert await cursor.fetchall() == [("interrupted", "request_interrupted")]
 
 
 @pytest.mark.anyio
@@ -403,6 +453,7 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
     assert events[-1][0] == "error"
     failed_finalize.assert_awaited_once()
     operation_id = UUID(str(events[0][1]["operation_id"]))
+    assert cast(dict[str, object], events[-1][1]["context"])["phase"] == "publishing"
     person_ids_before = graph_values(
         "match $person isa person, has person_id $id; select $id;", "id"
     )

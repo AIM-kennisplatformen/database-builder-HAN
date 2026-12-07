@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, FiniteFloat, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -13,6 +13,9 @@ MSAL_RESERVED_SCOPES = frozenset({"openid", "profile", "offline_access"})
 
 class _EmployeeGroupConfig(BaseModel):
     id: str = ""
+    profile_batch_size: int = Field(default=10, ge=1, le=20)
+    profile_retries: int = Field(default=3, ge=0)
+    profile_batch_interval_seconds: FiniteFloat = Field(default=1.0, ge=0)
 
 
 class _GraphConfig(BaseModel):

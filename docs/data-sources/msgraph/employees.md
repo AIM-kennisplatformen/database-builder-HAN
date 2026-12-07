@@ -2,7 +2,8 @@
 
 ## Profiles used by HAN
 
-Employee sync lists enabled users of type `Member` through `GET /groups/{group-id}/transitiveMembers/microsoft.graph.user` for the configured employee group. It reads each selected profile through `GET /users/{id}` and uses the Graph `id` to identify the Microsoft account.
+Employee sync lists enabled users of type `Member` through `GET /groups/{group-id}/transitiveMembers/microsoft.graph.user` for the configured employee group.
+It groups the selected `GET /users/{id}` lookups into `POST /$batch` calls and uses the Graph `id` to identify each Microsoft account. [Microsoft Graph JSON batching](https://learn.microsoft.com/en-us/graph/json-batching)
 
 | Data                 | Graph fields                                | Use in HAN                                                                     |
 | -------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |

@@ -70,7 +70,12 @@ async def fetch_employee(
     if response is None:
         raise ValueError("Graph returned no employee profile")
 
-    profile = GraphEmployeeProfile.model_validate_json(response.content)
+    return parse_employee_profile(
+        GraphEmployeeProfile.model_validate_json(response.content), member_id
+    )
+
+
+def parse_employee_profile(profile: GraphEmployeeProfile, member_id: str) -> Employee:
     if profile.id != member_id:
         raise ValueError("Graph profile id differs from group member id")
     return Employee(

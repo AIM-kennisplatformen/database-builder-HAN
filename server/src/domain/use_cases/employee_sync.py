@@ -1,5 +1,7 @@
+import logging
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from time import perf_counter
 from uuid import UUID
 
 import anyio
@@ -11,12 +13,19 @@ from domain.exceptions.employee_sync_errors import (
     NoEmployeesFound,
 )
 from domain.models.employee import Employee, EmployeeSyncFailureSummary
-from domain.ports.employees.source import EmployeeSource, EmployeeStreamItem
+from domain.ports.employees.source import (
+    EmployeeSource,
+    EmployeeStreamItem,
+    EmployeeSyncActivity,
+    EmployeeSyncPhase,
+)
 from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
     EmployeeWriter,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -69,10 +78,16 @@ class EmployeeSyncResult:
 
 async def _stream_employee_source(
     source: EmployeeSource, limit: int | None
-) -> AsyncGenerator[EmployeeStreamItem]:
+) -> AsyncGenerator[EmployeeStreamItem | EmployeeSyncActivity]:
     updates = source.stream_employees(limit)
+    is_staging = False
     try:
         async for item in updates:
+            if isinstance(item, EmployeeSyncActivity):
+                is_staging = False
+            elif not is_staging:
+                is_staging = True
+                yield EmployeeSyncActivity(EmployeeSyncPhase.STAGING)
             yield item
     except Exception as exc:
         raise EmployeeSourceUnavailable("Employee source is unavailable") from exc
@@ -135,7 +150,12 @@ async def sync_employees(
     source: EmployeeSource,
     store: EmployeeWriter,
     principal_id: str,
-) -> AsyncGenerator[EmployeeSyncStarted | EmployeeSyncProgress | EmployeeSyncResult]:
+) -> AsyncGenerator[
+    EmployeeSyncStarted
+    | EmployeeSyncActivity
+    | EmployeeSyncProgress
+    | EmployeeSyncResult
+]:
     """Stream a staged employee sync and publish it only after records are read.
 
     Args:
@@ -146,7 +166,7 @@ async def sync_employees(
         principal_id: Principal to associate with the run.
 
     Yields:
-        A started event, progress after each employee, and the published result.
+        A started event, activity updates, progress after each employee, and the published result.
 
     Raises:
         InvalidLimit: If a supplied limit is not positive.
@@ -157,6 +177,7 @@ async def sync_employees(
     if req.limit_count is not None and req.limit_count <= 0:
         raise InvalidLimit("Employee sync limit must be positive")
 
+    sync_started_at = perf_counter()
     run_id = await _begin_sync(store, principal_id)
     created = 0
     updated = 0
@@ -168,10 +189,20 @@ async def sync_employees(
     interrupted = False
     failure_code = "employee.sync_failed"
     failure_reason = "Employee sync failed"
+    source_wait_seconds = 0.0
+    staging_seconds = 0.0
     updates = _stream_employee_source(source, req.limit_count)
+
     try:
         yield EmployeeSyncStarted(run_id)
+        source_wait_started_at = perf_counter()
         async for item in updates:
+            source_wait_seconds += perf_counter() - source_wait_started_at
+            if isinstance(item, EmployeeSyncActivity):
+                yield item
+                source_wait_started_at = perf_counter()
+                continue
+            staging_started_at = perf_counter()
             total = item.total
             available = item.available
             match await _write_employee(store, run_id, item.employee):
@@ -181,6 +212,7 @@ async def sync_employees(
                     updated += 1
                 case EmployeeWriteOutcome.UNCHANGED:
                     unchanged += 1
+            staging_seconds += perf_counter() - staging_started_at
             yield EmployeeSyncProgress(
                 total_count=item.total,
                 available_count=item.available,
@@ -189,12 +221,28 @@ async def sync_employees(
                 unchanged_count=unchanged,
                 operation_id=run_id,
             )
+            source_wait_started_at = perf_counter()
+        source_wait_seconds += perf_counter() - source_wait_started_at
 
         if created + updated + unchanged == 0:
             raise NoEmployeesFound("Employee sync found no employees")
 
+        yield EmployeeSyncActivity(EmployeeSyncPhase.PUBLISHING)
+        publication_started_at = perf_counter()
         counts = await _publish_sync(store, run_id)
         published = True
+        sync_finished_at = perf_counter()
+        logger.info(
+            "Employee sync completed operation_id=%s staged_count=%d "
+            "elapsed_seconds=%.3f source_wait_seconds=%.3f staging_seconds=%.3f "
+            "publication_seconds=%.3f",
+            run_id,
+            created + updated + unchanged,
+            sync_finished_at - sync_started_at,
+            source_wait_seconds,
+            staging_seconds,
+            sync_finished_at - publication_started_at,
+        )
         yield EmployeeSyncResult(
             total,
             available,

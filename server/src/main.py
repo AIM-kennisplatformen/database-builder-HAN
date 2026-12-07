@@ -76,8 +76,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         )
 
         async with AsyncExitStack() as cleanup:
+            employee_group = config.graph.employee_group
             app.state.employee_source = EmployeeSourceMsGraph(
-                client, config.graph.employee_group.id
+                client,
+                employee_group.id,
+                profile_batch_size=employee_group.profile_batch_size,
+                profile_retries=employee_group.profile_retries,
+                profile_batch_interval_seconds=employee_group.profile_batch_interval_seconds,
             )
             document_source = DocumentSourceMsGraph(client)
             _ = cleanup.push_async_callback(document_source.aclose)

@@ -6,6 +6,10 @@ Use the running FastAPI server's `/docs` for current request shapes and response
 
 Employee sync and document ingestion report progress through server-sent events. Workbook uploads return one JSON response after ingestion. Save the operation ID from the stream or workbook success or ingestion-error response to retrieve the durable outcome under the same Microsoft Graph identity. [Operation lookup and recovery](12-operation-support.md#find-an-operation) · [Document operation example](sharepoint-documents/selection-and-api.md#follow-an-operation)
 
+Employee sync sends a `waiting` event after 10 seconds without an event and every 10 seconds while the stream stays quiet.
+A `waiting` event identifies the current phase and includes the operation ID once allocated.
+Read `started` for the ID, `progress` for staged counts, and `complete` or `error` for the outcome. [Diagnose a slow sync](12-operation-support.md#diagnose-a-slow-employee-sync)
+
 ## Annotation browsing API
 
 The interface uses the server's signed-in Microsoft Graph operator to list groups and their accessible drives.

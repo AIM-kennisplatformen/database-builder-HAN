@@ -1,6 +1,7 @@
 """Fetch active HAN group members and their employee profiles from Graph."""
 
 from collections.abc import AsyncGenerator, AsyncIterator
+from itertools import batched
 from typing import ClassVar, cast, override
 from urllib.parse import quote, urlencode
 
@@ -14,11 +15,16 @@ from msgraph.generated.groups.item.transitive_members.graph_user.graph_user_requ
 from msgraph.graph_service_client import GraphServiceClient
 from pydantic import BaseModel, ConfigDict, Field
 
-from domain.models.employee import (
-    Employee,
+from domain.ports.employees.source import (
+    EmployeeSource,
+    EmployeeStreamItem,
+    EmployeeSyncActivity,
+    EmployeeSyncPhase,
 )
-from domain.ports.employees.source import EmployeeSource, EmployeeStreamItem
-from infrastructure.employees.msgraph_profile import fetch_employee
+from infrastructure.employees.msgraph_batch import (
+    GraphProfileBatchPacer,
+    stream_employee_profile_batch,
+)
 from infrastructure.shared.msgraph import (
     RepeatedGraphNextLinkError,
     validate_graph_url,
@@ -40,9 +46,22 @@ class GraphGroupMemberPage(BaseModel):
 
 
 class EmployeeSourceMsGraph(EmployeeSource):
-    def __init__(self, client: GraphServiceClient, group_id: str) -> None:
+    def __init__(
+        self,
+        client: GraphServiceClient,
+        group_id: str,
+        *,
+        profile_batch_size: int,
+        profile_retries: int,
+        profile_batch_interval_seconds: float = 1.0,
+    ) -> None:
         self.client: GraphServiceClient = client
         self.group_id: str = group_id
+        self._profile_batch_size = profile_batch_size
+        self._profile_retries = profile_retries
+        self._profile_batch_pacer = GraphProfileBatchPacer(
+            profile_batch_interval_seconds
+        )
 
     def _first_page_url(self, limit: int | None) -> str:
         query = urlencode(
@@ -58,16 +77,9 @@ class EmployeeSourceMsGraph(EmployeeSource):
             f"{quote(self.group_id, safe='')}/transitiveMembers/microsoft.graph.user?{query}"
         )
 
-    async def fetch_employee(
-        self, member_id: str, *, include_account_enabled: bool = False
-    ) -> Employee:
-        return await fetch_employee(
-            self.client, member_id, include_account_enabled=include_account_enabled
-        )
-
     async def _stream_member_pages(
         self, members: GraphUserRequestBuilder, limit: int | None
-    ) -> AsyncIterator[GraphGroupMemberPage]:
+    ) -> AsyncIterator[GraphGroupMemberPage | EmployeeSyncActivity]:
         next_page_url: str | None = self._first_page_url(limit)
         seen_urls: set[str] = set()
         while next_page_url is not None:
@@ -76,6 +88,7 @@ class EmployeeSourceMsGraph(EmployeeSource):
             if page_url in seen_urls:
                 raise RepeatedGraphNextLinkError()
             seen_urls.add(page_url)
+            yield EmployeeSyncActivity(EmployeeSyncPhase.LISTING_MEMBERS)
             page = await self._get_member_page(members, page_url)
             yield page
             next_page_url = page.next_link
@@ -105,10 +118,27 @@ class EmployeeSourceMsGraph(EmployeeSource):
         available = page.count
         return (min(available, limit) if limit is not None else available, available)
 
+    async def _stream_page_profiles(
+        self, members: list[GraphGroupMember], total: int, available: int
+    ) -> AsyncIterator[EmployeeStreamItem | EmployeeSyncActivity]:
+        for batch_ids in batched(
+            (member.id for member in members), self._profile_batch_size
+        ):
+            async for update in stream_employee_profile_batch(
+                self.client,
+                batch_ids,
+                self._profile_batch_pacer,
+                profile_retries=self._profile_retries,
+            ):
+                if isinstance(update, EmployeeSyncActivity):
+                    yield update
+                else:
+                    yield EmployeeStreamItem(update, total, available)
+
     @override
     async def stream_employees(
         self, limit: int | None
-    ) -> AsyncGenerator[EmployeeStreamItem]:
+    ) -> AsyncGenerator[EmployeeStreamItem | EmployeeSyncActivity]:
         if limit is not None and limit < 1:
             raise ValueError("limit must be positive")
 
@@ -119,11 +149,17 @@ class EmployeeSourceMsGraph(EmployeeSource):
         total: int | None = None
         available = 0
         async for page in self._stream_member_pages(members, limit):
+            if isinstance(page, EmployeeSyncActivity):
+                yield page
+                continue
             if total is None:
                 total, available = self._member_counts(page, limit)
-            for member in page.value:
-                employee = await self.fetch_employee(member.id)
-                processed += 1
-                yield EmployeeStreamItem(employee, total, available)
-                if limit is not None and processed >= limit:
-                    return
+            remaining = None if limit is None else limit - processed
+            page_members = page.value[:remaining]
+            async for update in self._stream_page_profiles(
+                page_members, total, available
+            ):
+                yield update
+            processed += len(page_members)
+            if limit is not None and processed >= limit:
+                return

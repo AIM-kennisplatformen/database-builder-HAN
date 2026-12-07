@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from unittest.mock import MagicMock, call
 from uuid import UUID, uuid4
@@ -15,11 +15,14 @@ from domain.exceptions.employee_sync_errors import (
 )
 from domain.models.employee import Employee, EmployeeSyncFailureSummary
 from domain.ports.employees.source import (
+    EmployeeSource,
     EmployeeStreamItem,
+    EmployeeSyncActivity,
 )
 from domain.ports.employees.store import (
     EmployeeSyncCounts,
     EmployeeWriteOutcome,
+    EmployeeWriter,
 )
 from domain.use_cases.employee_sync import (
     EmployeeSyncProgress,
@@ -30,6 +33,20 @@ from domain.use_cases.employee_sync import (
 )
 
 __all__ = ["source", "writer"]
+
+
+async def stream_sync_results(
+    request: EmployeeSyncRequest,
+    source: EmployeeSource,
+    writer: EmployeeWriter,
+    principal_id: str,
+) -> AsyncGenerator[EmployeeSyncStarted | EmployeeSyncProgress | EmployeeSyncResult]:
+    async with aclosing(
+        sync_employees(request, source, writer, principal_id)
+    ) as updates:
+        async for update in updates:
+            if not isinstance(update, EmployeeSyncActivity):
+                yield update
 
 
 @pytest.mark.anyio
@@ -78,7 +95,7 @@ async def test_employee_sync_publishes_records(
     writer.publish_sync.return_value = expected_counts
 
     async with aclosing(
-        sync_employees(
+        stream_sync_results(
             EmployeeSyncRequest(limit_count=limit),
             source,
             writer,
@@ -117,7 +134,7 @@ async def test_employee_sync_rejects_invalid_limit(
     principal_id = "operator"
 
     async with aclosing(
-        sync_employees(
+        stream_sync_results(
             EmployeeSyncRequest(limit),
             source,
             writer,
@@ -148,7 +165,7 @@ async def test_employee_sync_discards_run_when_source_empty(
 
     writer.begin_sync.return_value = run_id
 
-    events = sync_employees(
+    events = stream_sync_results(
         EmployeeSyncRequest(),
         source,
         writer,
@@ -199,7 +216,7 @@ async def test_employee_sync_discards_run_when_source_fails(
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
 
     async with aclosing(
-        sync_employees(EmployeeSyncRequest(), source, writer, "operator")
+        stream_sync_results(EmployeeSyncRequest(), source, writer, "operator")
     ) as events:
         assert await anext(events) == EmployeeSyncStarted(run_id)
         assert await anext(events) == EmployeeSyncProgress(
@@ -261,7 +278,7 @@ async def test_employee_sync_discards_run_when_staging_fails(
     ]
 
     async with aclosing(
-        sync_employees(EmployeeSyncRequest(), source, writer, "operator")
+        stream_sync_results(EmployeeSyncRequest(), source, writer, "operator")
     ) as events:
         assert await anext(events) == EmployeeSyncStarted(run_id)
         assert await anext(events) == EmployeeSyncProgress(
@@ -317,7 +334,7 @@ async def test_employee_sync_discards_run_when_publish_fails(
     writer.publish_sync.side_effect = RuntimeError("store failed")
 
     async with aclosing(
-        sync_employees(EmployeeSyncRequest(), source, writer, "operator")
+        stream_sync_results(EmployeeSyncRequest(), source, writer, "operator")
     ) as events:
         assert await anext(events) == EmployeeSyncStarted(run_id)
         assert await anext(events) == EmployeeSyncProgress(
@@ -376,7 +393,7 @@ async def test_employee_sync_discards_run_when_generator_closed(
     writer.stage_employee.return_value = EmployeeWriteOutcome.CREATED
 
     async with aclosing(
-        sync_employees(EmployeeSyncRequest(), source, writer, "operator")
+        stream_sync_results(EmployeeSyncRequest(), source, writer, "operator")
     ) as events:
         assert await anext(events) == EmployeeSyncStarted(run_id)
         assert await anext(events) == EmployeeSyncProgress(
@@ -452,7 +469,7 @@ async def test_employee_sync_discards_run_when_cancelled(
 
     async def consume_events() -> None:
         async with aclosing(
-            sync_employees(
+            stream_sync_results(
                 EmployeeSyncRequest(),
                 source,
                 writer,

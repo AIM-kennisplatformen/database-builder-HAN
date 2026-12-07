@@ -18,36 +18,20 @@ interactions:
         code: 200
         message: OK
   - request:
-      body: ""
+      body: '{"requests": [{"id": "1", "method": "GET", "url": "/users/employee-1?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests"}, {"id": "2", "method": "GET", "url": "/users/employee-2?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests"}]}'
       headers:
         accept:
           - application/json
-      method: GET
-      uri: https://graph.microsoft.com/v1.0/users/employee-1?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests
-    response:
-      body:
-        string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#redacted","id":"employee-1","displayName":"Noor de Vries","givenName":"Noor","surname":"Vries de","mail":"employee-1@example.test","companyName":"Redacted
-          Company","department":"Redacted Department","jobTitle":"Redacted Role","interests":[],"responsibilities":[],"skills":[]}'
-      headers:
         content-type:
-          - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
-      status:
-        code: 200
-        message: OK
-  - request:
-      body: ""
-      headers:
-        accept:
           - application/json
-      method: GET
-      uri: https://graph.microsoft.com/v1.0/users/employee-2?%24select=id%2CdisplayName%2CgivenName%2Csurname%2Cmail%2CcompanyName%2Cdepartment%2CjobTitle%2Cskills%2Cresponsibilities%2Cinterests
+      method: POST
+      uri: https://graph.microsoft.com/v1.0/$batch
     response:
       body:
-        string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#redacted","id":"employee-2","displayName":"Sam de Vries","givenName":"Sam","surname":"Vries de","mail":"employee-2@example.test","companyName":"Redacted
-          Company","department":"Redacted Department","jobTitle":null,"interests":[],"responsibilities":[],"skills":[]}'
+        string: '{"responses": [{"id": "1", "status": 200, "headers": {"Content-Type": "application/json"}, "body": {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#redacted", "id": "employee-1", "displayName": "Noor de Vries", "givenName": "Noor", "surname": "Vries de", "mail": "employee-1@example.test", "companyName": "Redacted Company", "department": "Redacted Department", "jobTitle": "Redacted Role", "interests": [], "responsibilities": [], "skills": []}}, {"id": "2", "status": 200, "headers": {"Content-Type": "application/json"}, "body": {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#redacted", "id": "employee-2", "displayName": "Sam de Vries", "givenName": "Sam", "surname": "Vries de", "mail": "employee-2@example.test", "companyName": "Redacted Company", "department": "Redacted Department", "jobTitle": null, "interests": [], "responsibilities": [], "skills": []}}]}'
       headers:
         content-type:
-          - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
+          - application/json
       status:
         code: 200
         message: OK
