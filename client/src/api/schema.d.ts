@@ -111,6 +111,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Drive Item Annotation */
+        post: operations["publish_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/groups/{group_id}/annotation-entities": {
         parameters: {
             query?: never;
@@ -139,6 +156,76 @@ export interface paths {
         put?: never;
         /** Ingest selected documents from a member group's drives */
         post: operations["ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Standalone Annotations */
+        get: operations["list_standalone_annotations_api_v1_annotations_get"];
+        put?: never;
+        /** Create Standalone Annotation */
+        post: operations["create_standalone_annotation_api_v1_annotations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Standalone Annotation Entities */
+        get: operations["search_standalone_annotation_entities_api_v1_annotations_entities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/{annotation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Standalone Annotation */
+        get: operations["get_standalone_annotation_api_v1_annotations__annotation_id__get"];
+        /** Save Standalone Annotation */
+        put: operations["save_standalone_annotation_api_v1_annotations__annotation_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/{annotation_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Standalone Annotation */
+        post: operations["publish_standalone_annotation_api_v1_annotations__annotation_id__publish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -380,6 +467,29 @@ export interface components {
             parent: components["schemas"]["AnnotationReference_Literal__project___"];
             child: components["schemas"]["AnnotationReference_Literal__project___"];
         };
+        /** AnnotationPublicationResponse */
+        AnnotationPublicationResponse: {
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+            /** Published By */
+            published_by: string;
+        };
+        /** AnnotationPublishRequestBody */
+        AnnotationPublishRequestBody: {
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+        };
         /** @enum {string} */
         AnnotationReferenceSource: "local" | "graph";
         /** AnnotationReference[Literal['contact_card']] */
@@ -616,6 +726,109 @@ export interface components {
             http_status: number;
             /** Detail */
             detail: string;
+        };
+        /** StandaloneAnnotationCreateRequestBody */
+        StandaloneAnnotationCreateRequestBody: {
+            /** Name */
+            name: string;
+            payload: components["schemas"]["AnnotationPayload"];
+        };
+        /** StandaloneAnnotationEntityResponse */
+        StandaloneAnnotationEntityResponse: {
+            kind: components["schemas"]["StandaloneAnnotationSearchKind"];
+            /**
+             * Source
+             * @default graph
+             * @constant
+             */
+            source: "graph";
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** StandaloneAnnotationErrorResponse */
+        StandaloneAnnotationErrorResponse: {
+            error: components["schemas"]["PublicError"];
+        };
+        /** StandaloneAnnotationPublicationResponse */
+        StandaloneAnnotationPublicationResponse: {
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Published By */
+            published_by: string;
+        };
+        /** StandaloneAnnotationPublishRequestBody */
+        StandaloneAnnotationPublishRequestBody: {
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+        };
+        /** StandaloneAnnotationResponse */
+        StandaloneAnnotationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Edited By */
+            edited_by: string;
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+            /** Published At */
+            published_at: string | null;
+            /** Published Revision At */
+            published_revision_at: string | null;
+            payload: components["schemas"]["AnnotationPayload"];
+        };
+        /** StandaloneAnnotationSaveRequestBody */
+        StandaloneAnnotationSaveRequestBody: {
+            /** Name */
+            name: string;
+            payload: components["schemas"]["AnnotationPayload"];
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+        };
+        /** @enum {string} */
+        StandaloneAnnotationSearchKind: "person" | "project" | "topic" | "organization";
+        /** StandaloneAnnotationSummaryResponse */
+        StandaloneAnnotationSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Edited By */
+            edited_by: string;
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+            /** Published At */
+            published_at: string | null;
+            /** Published Revision At */
+            published_revision_at: string | null;
         };
         /** UbwfrisIngestResponse */
         UbwfrisIngestResponse: {
@@ -962,6 +1175,61 @@ export interface operations {
             };
         };
     };
+    publish_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+                drive_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnotationPublishRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationPublicationResponse"];
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Annotation publication conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_annotation_entities_api_v1_documents_groups__group_id__annotation_entities_get: {
         parameters: {
             query: {
@@ -1037,6 +1305,355 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_standalone_annotations_api_v1_annotations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationSummaryResponse"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    create_standalone_annotation_api_v1_annotations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneAnnotationCreateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    search_standalone_annotation_entities_api_v1_annotations_entities_get: {
+        parameters: {
+            query: {
+                kind: "person" | "project" | "topic" | "organization";
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationEntityResponse"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_standalone_annotation_api_v1_annotations__annotation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    save_standalone_annotation_api_v1_annotations__annotation_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneAnnotationSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_standalone_annotation_api_v1_annotations__annotation_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneAnnotationPublishRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationPublicationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
                 };
             };
         };

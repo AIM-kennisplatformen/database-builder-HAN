@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import {
-  searchAnnotationEntities,
+  type AnnotationEntitySearch,
   type AnnotationEntityKind,
   type AnnotationEntityMatch,
 } from "../api/client";
@@ -12,11 +12,11 @@ import { actionClass, fieldClass } from "./styles";
 type SearchRequest = { kind: AnnotationEntityKind; term: string };
 
 export function EntityPicker({
-  groupId,
+  searchEntities,
   kinds,
   onPick,
 }: Readonly<{
-  groupId: string;
+  searchEntities: AnnotationEntitySearch;
   kinds: readonly AnnotationEntityKind[];
   onPick: (entity: AnnotationEntityMatch) => void;
 }>) {
@@ -76,7 +76,7 @@ export function EntityPicker({
       {search && (
         <SearchResults
           key={JSON.stringify(search)}
-          groupId={groupId}
+          searchEntities={searchEntities}
           search={search}
           onPick={(choice) => {
             onPick(choice);
@@ -90,17 +90,17 @@ export function EntityPicker({
 }
 
 function SearchResults({
-  groupId,
+  searchEntities,
   search,
   onPick,
 }: Readonly<{
-  groupId: string;
+  searchEntities: AnnotationEntitySearch;
   search: SearchRequest;
   onPick: (entity: AnnotationEntityMatch) => void;
 }>) {
   const load = useCallback(
-    (signal: AbortSignal) => searchAnnotationEntities(groupId, search.kind, search.term, signal),
-    [groupId, search],
+    (signal: AbortSignal) => searchEntities(search.kind, search.term, signal),
+    [searchEntities, search],
   );
   const result = useApiData(load);
   if (result.status === "loading")

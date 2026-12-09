@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getAnnotation,
+  publishAnnotation,
   saveAnnotation,
+  searchAnnotationEntities,
+  type AnnotationEntitySearch,
   type AnnotationPayload,
   type AnnotationResponse,
   type AnnotationTarget,
@@ -82,6 +85,7 @@ export function AnnotationPanel({
 
 type EditorOperation =
   | { kind: "saving" }
+  | { kind: "publishing" }
   | { kind: "copying"; message: string }
   | { kind: "notice" | "error"; message: string; failures?: { path: string; message: string }[] };
 
@@ -104,8 +108,15 @@ function AnnotationForm({
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved?.payload ?? emptyAnnotation);
+  const searchEntities = useCallback<AnnotationEntitySearch>(
+    (kind, term, signal) => searchAnnotationEntities(groupId, kind, term, signal),
+    [groupId],
+  );
   const incompleteRelation = hasIncompleteRelation(draft.relations, draft.entities);
-  const busy = operation?.kind === "saving" || operation?.kind === "copying";
+  const busy =
+    operation?.kind === "saving" ||
+    operation?.kind === "copying" ||
+    operation?.kind === "publishing";
   const folderCopyBlocked = target.kind === "folder" && dirty;
   const copyScope =
     target.kind === "folder"
@@ -145,6 +156,24 @@ function AnnotationForm({
         setOperation({
           kind: "error",
           message: getErrorMessage(error, "Could not save this annotation."),
+        });
+    } finally {
+      finishOperation(controller);
+    }
+  }
+
+  async function publish() {
+    if (target.kind !== "file" || !saved || dirty || active.current) return;
+    const controller = startOperation({ kind: "publishing" });
+    try {
+      await publishAnnotation(groupId, target, saved.edited_at, controller.signal);
+      if (!controller.signal.aborted)
+        setOperation({ kind: "notice", message: "Published to TypeDB." });
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setOperation({
+          kind: "error",
+          message: getErrorMessage(error, "Could not publish this annotation."),
         });
     } finally {
       finishOperation(controller);
@@ -261,16 +290,16 @@ function AnnotationForm({
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <EntityList
           key={`entities-${revision}`}
-          groupId={groupId}
+          searchEntities={searchEntities}
           entities={draft.entities}
+          singleLocalDocument={target.kind === "file"}
           onChange={(entities) => updateDraft({ ...draft, entities })}
         />
         <RelationList
           key={`relations-${revision}`}
-          groupId={groupId}
-          entities={draft.entities}
-          relations={draft.relations}
-          onChange={(relations) => updateDraft({ ...draft, relations })}
+          searchEntities={searchEntities}
+          payload={draft}
+          onChange={updateDraft}
         />
       </fieldset>
       <footer className="space-y-2 border-t border-slate-200 pt-4">
@@ -287,6 +316,16 @@ function AnnotationForm({
           >
             {operation?.kind === "saving" ? "Saving…" : "Save annotation"}
           </button>
+          {target.kind === "file" && (
+            <button
+              type="button"
+              className={actionClass}
+              disabled={busy || dirty || !saved}
+              onClick={() => void publish()}
+            >
+              {operation?.kind === "publishing" ? "Publishing…" : "Publish to TypeDB"}
+            </button>
+          )}
           {dirty && <span className="text-sm text-slate-700">Unsaved changes</span>}
           {saved && (
             <span className="text-xs text-slate-600">

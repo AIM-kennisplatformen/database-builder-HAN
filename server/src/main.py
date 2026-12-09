@@ -15,9 +15,11 @@ from psycopg_pool.pool_async import AsyncConnectionPool
 from api.routes.documents.router import router as documents_router
 from api.routes.employees.router import router as employees_router
 from api.routes.operations import router as operations_router
+from api.routes.standalone_annotations import router as standalone_annotations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
+from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
 from infrastructure.documents.source import DocumentSourceMsGraph
 from infrastructure.documents.vector_store.qdrant import (
@@ -110,6 +112,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             app.state.annotation_entity_search = AnnotationEntitySearchTypeDb(
                 typedb_client
             )
+            app.state.annotation_publisher = AnnotationPublisherPostgres(
+                pool, typedb_client
+            )
             app.state.ingested_document_store = TypeDbIngestedDocumentStore(
                 typedb_client
             )
@@ -146,4 +151,5 @@ app.add_middleware(
 app.include_router(employees_router)
 app.include_router(operations_router)
 app.include_router(documents_router)
+app.include_router(standalone_annotations_router)
 app.include_router(ubwfris_snapshots_router)

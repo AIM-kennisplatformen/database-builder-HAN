@@ -17,7 +17,7 @@ class employment << (R,#F4D376) >> {
     {field} employer [1]
 }
 
-contact_card -- contact_channel : information
+contact_card -- "1" contact_channel : information
 contact_channel -- project : contactable
 contact_channel -- person : contactable
 contact_channel -- organization : contactable

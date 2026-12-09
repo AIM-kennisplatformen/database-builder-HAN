@@ -40,6 +40,7 @@ class GraphDriveItemParent(BaseModel):
 
 class GraphDriveAccessItem(BaseModel):
     id: str | None = None
+    name: str | None = None
     folder: dict[str, object] | None = None
     file: dict[str, object] | None = None
     remote_item: dict[str, object] | None = Field(default=None, alias="remoteItem")
@@ -55,22 +56,41 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
 
     @override
     async def can_access_item(self, location: GroupDriveLocation, item_id: str) -> bool:
+        return await self._get_accessible_item(location, item_id) is not None
+
+    @override
+    async def get_accessible_item(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> DocumentDriveItem | None:
+        item = await self._get_accessible_item(location, item_id)
+        if item is None or item.name is None or not item.name.strip():
+            return None
+        return DocumentDriveItem(
+            item_id, item.name, "folder" if item.folder is not None else "file"
+        )
+
+    async def _get_accessible_item(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> GraphDriveAccessItem | None:
         if (
             not item_id
             or item_id in {".", ".."}
             or location.root_item_id in {".", ".."}
             or location.drive_id in {".", ".."}
         ):
-            return False
+            return None
         seen_ids: set[str] = set()
         current_id = item_id
+        target: GraphDriveAccessItem | None = None
         while current_id not in seen_ids:
             seen_ids.add(current_id)
             item = await self._get_access_item(location.drive_id, current_id)
             if item is None or (current_id != item_id and item.folder is None):
-                return False
+                return None
+            if current_id == item_id:
+                target = item
             if location.root_item_id == "root" or current_id == location.root_item_id:
-                return True
+                return target
             parent = item.parent_reference
             if (
                 parent is None
@@ -78,9 +98,9 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
                 or not parent.id
                 or parent.id in {".", ".."}
             ):
-                return False
+                return None
             current_id = parent.id
-        return False
+        return None
 
     async def _get_access_item(
         self, drive_id: str, item_id: str

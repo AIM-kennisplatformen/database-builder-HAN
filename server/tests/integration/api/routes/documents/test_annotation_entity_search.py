@@ -31,10 +31,12 @@ def search_graph(api_client: httpx.AsyncClient) -> None:
                 $other isa project, has project_id_ubwfris "project-2", has project_name "River works";
                 $topic isa topic, has topic_name "Data + design";
                 $organization isa department, has provenance_id "department-1", has organization_name "River lab";
-                $card isa contact_card, has provenance_id "card-1", has mail "private@example.org", has phone "12345";
-                (information: $card, contactable: $person) isa contact_channel;
-                (information: $card, contactable: $project) isa contact_channel;
-                (information: $card, contactable: $organization) isa contact_channel;""",
+                $person_card isa contact_card, has provenance_id "card-person", has mail "private@example.org", has phone "12345";
+                $project_card isa contact_card, has provenance_id "card-project", has mail "project-private@example.org";
+                $organization_card isa contact_card, has provenance_id "card-organization", has phone "private-phone";
+                (information: $person_card, contactable: $person) isa contact_channel;
+                (information: $project_card, contactable: $project) isa contact_channel;
+                (information: $organization_card, contactable: $organization) isa contact_channel;""",
         )
         transaction.commit()
 
@@ -47,9 +49,9 @@ def search_graph(api_client: httpx.AsyncClient) -> None:
         ("project", "river", "project-1", "River survey"),
         ("topic", "+", "Data + design", "Data + design"),
         ("organization", "lab", "department-1", "River lab"),
-        ("contact_card", "ada", "card-1", "Ada Lovelace"),
-        ("contact_card", "survey", "card-1", "River survey"),
-        ("contact_card", "lab", "card-1", "River lab"),
+        ("contact_card", "ada", "card-person", "Ada Lovelace"),
+        ("contact_card", "survey", "card-project", "River survey"),
+        ("contact_card", "lab", "card-organization", "River lab"),
     ],
 )
 async def test_lookup_returns_graph_reference_and_label(

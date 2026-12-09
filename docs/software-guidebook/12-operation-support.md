@@ -12,6 +12,9 @@ An unknown operation and an operation owned by another identity both return HTTP
 - **SharePoint discovery or processing.** Identify the failed drive or file stage, then start another ingestion request with the intended selectors. A failed drive refresh retains the previous checkpoint and skips file processing for that drive in the current run. A failed rebuild leaves an earlier complete generation available. Startup records interrupted operations. A later request refreshes discovery and reapplies selection against the PostgreSQL processing state. [Selection and API behavior](sharepoint-documents/selection-and-api.md) · [Interruption and cleanup](sharepoint-documents/processing-and-storage.md#freshness-and-interruption-boundaries)
 - **SharePoint passage appears missing.** Check the operation outcome, active PostgreSQL generation, and matching Qdrant points. For the planned Studio path, reader access is a separate check. An indexed passage can be outside the reader's verified access. [Data lookup](09-data.md#where-to-look) · [Reader access design](sharepoint-documents/search-design.md#access-first-search)
 
+If file annotation publication is interrupted, return to the saved file revision and publish it again.
+The next publication request resumes a pending graph write before applying another saved revision. [Annotation publication](09-data.md#annotation-publication)
+
 The employee and workbook delete endpoints clear shared data when enabled. Check the README for their scope and guards before using them to reset a local environment. [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)
 
 ### Repeat an employee sync

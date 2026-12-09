@@ -1,0 +1,2 @@
+define
+contact_card plays contact_channel:information @card(1);

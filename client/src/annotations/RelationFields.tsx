@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { AnnotationEntityMatch } from "../api/client";
+import type { AnnotationEntityMatch, AnnotationEntitySearch } from "../api/client";
 import { EntityPicker } from "./EntityPicker";
-import { MetadataFields, TextField } from "./Fields";
+import { EntityFields, MetadataFields, TextField } from "./Fields";
 import {
   entityLabels,
   getEntityLabel,
@@ -17,28 +17,63 @@ import {
 import { actionClass, fieldClass } from "./styles";
 
 export function RelationFields({
-  groupId,
+  searchEntities,
   relation,
   entities,
   onChange,
+  onEntityChange,
+  allowDocuments,
 }: Readonly<{
-  groupId: string;
+  searchEntities: AnnotationEntitySearch;
   relation: AnnotationRelation;
   entities: AnnotationEntity[];
   onChange: (relation: AnnotationRelation) => void;
+  onEntityChange: (entity: AnnotationEntity) => void;
+  allowDocuments: boolean;
 }>) {
+  const { roles } = relationFields[relation.kind];
+  const ownerSelected = roles.every(
+    (role) => role.ownsEntity || getRelationReference(relation, role)?.id,
+  );
   return (
     <div className="space-y-3">
-      {relationFields[relation.kind].roles.map((role) => (
-        <ReferenceField
-          key={role.name}
-          groupId={groupId}
-          role={role}
-          reference={getRelationReference(relation, role)}
-          entities={entities}
-          onChange={(reference) => onChange(setRelationReference(relation, role, reference))}
-        />
-      ))}
+      {roles
+        .filter((role) => !role.ownsEntity)
+        .map((role) => (
+          <ReferenceField
+            key={role.name}
+            searchEntities={searchEntities}
+            role={
+              allowDocuments
+                ? role
+                : { ...role, kinds: role.kinds.filter((kind) => kind !== "document") }
+            }
+            reference={getRelationReference(relation, role)}
+            entities={entities}
+            onChange={(reference) => onChange(setRelationReference(relation, role, reference))}
+          />
+        ))}
+      {ownerSelected &&
+        roles
+          .filter((role) => role.ownsEntity)
+          .map((role) => {
+            const reference = getRelationReference(relation, role);
+            const entity =
+              reference && entities.find((entry) => matchesReference(entry, reference));
+            return (
+              <fieldset
+                key={role.name}
+                className="grid min-w-0 gap-2 rounded-md border border-slate-200 px-2.5 pb-2.5 sm:grid-cols-2"
+              >
+                <legend className="px-1 text-sm font-medium">{role.label}</legend>
+                {entity?.source === "local" ? (
+                  <EntityFields entity={entity} onChange={onEntityChange} />
+                ) : (
+                  <p className="wrap-anywhere text-sm text-slate-700">{reference?.id}</p>
+                )}
+              </fieldset>
+            );
+          })}
       {relation.kind === "employment" && (
         <TextField
           label="Job title"
@@ -57,13 +92,13 @@ export function RelationFields({
 }
 
 function ReferenceField({
-  groupId,
+  searchEntities,
   role,
   reference,
   entities,
   onChange,
 }: Readonly<{
-  groupId: string;
+  searchEntities: AnnotationEntitySearch;
   role: RelationRole;
   reference?: AnnotationReference;
   entities: AnnotationEntity[];
@@ -124,7 +159,7 @@ function ReferenceField({
       </button>
       {showSearch && (
         <EntityPicker
-          groupId={groupId}
+          searchEntities={searchEntities}
           kinds={role.kinds}
           onPick={(choice) => {
             setPicked(choice);

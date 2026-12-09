@@ -31,7 +31,7 @@ def _parse_written_annotation(row: tuple[object, ...] | None) -> SavedAnnotation
     return _parse_annotation(row)
 
 
-def _serialize_payload(payload: AnnotationPayload) -> Jsonb:
+def serialize_annotation_payload(payload: AnnotationPayload) -> Jsonb:
     validated = AnnotationPayload.model_validate(payload.model_dump(mode="json"))
     return Jsonb(validated.model_dump(mode="json"))
 
@@ -50,7 +50,7 @@ class AnnotationStorePostgres(PoolStorePostgres):
     async def save_team_defaults(
         self, group_id: str, payload: AnnotationPayload, *, edited_by: str
     ) -> SavedAnnotation:
-        values = (group_id, _serialize_payload(payload), edited_by)
+        values = (group_id, serialize_annotation_payload(payload), edited_by)
         async with pool_transaction(self._pool) as connection:
             cursor = await connection.execute(
                 """INSERT INTO annotation_team_defaults (group_id, payload, edited_by)
@@ -79,7 +79,7 @@ class AnnotationStorePostgres(PoolStorePostgres):
     async def save_drive_item_annotation(
         self, drive_id: str, item_id: str, payload: AnnotationPayload, *, edited_by: str
     ) -> SavedAnnotation:
-        values = (drive_id, item_id, _serialize_payload(payload), edited_by)
+        values = (drive_id, item_id, serialize_annotation_payload(payload), edited_by)
         async with pool_transaction(self._pool) as connection:
             cursor = await connection.execute(
                 """INSERT INTO annotation_drive_items (drive_id, item_id, payload, edited_by)

@@ -1,4 +1,5 @@
 from datetime import datetime
+from json import JSONDecodeError, loads
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -9,19 +10,28 @@ from api.errors import PublicError, log_api_failure
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies import (
     get_annotation_entity_search,
+    get_annotation_publisher,
     get_annotation_store,
     get_current_graph_user_id,
     get_document_source,
     get_group_drive_source,
 )
+from domain.models.annotation_publication import AnnotationPublicationConflict
 from domain.models.annotations import AnnotationPayload
-from domain.ports.documents.group_drive_source import GroupDriveSource
+from domain.ports.documents.group_drive_source import (
+    GroupDriveLocation,
+    GroupDriveSource,
+)
 from domain.ports.documents.source import DocumentSource
 from domain.use_cases.group_drive_discovery import get_user_group, list_group_drives
 from infrastructure.annotations.entity_search import (
     AnnotationEntityMatch,
     AnnotationEntitySearchKind,
     AnnotationEntitySearchTypeDb,
+)
+from infrastructure.annotations.publisher import (
+    AnnotationDraftNotFound,
+    AnnotationPublisherPostgres,
 )
 from infrastructure.annotations.store import AnnotationStorePostgres, SavedAnnotation
 
@@ -50,6 +60,16 @@ AnnotationStore = Annotated[AnnotationStorePostgres, Depends(get_annotation_stor
 class AnnotationResponse(BaseModel):
     payload: AnnotationPayload
     edited_by: str
+    edited_at: datetime
+
+
+class AnnotationPublicationResponse(BaseModel):
+    published_at: datetime
+    edited_at: datetime
+    published_by: str
+
+
+class AnnotationPublishRequestBody(BaseModel):
     edited_at: datetime
 
 
@@ -220,6 +240,113 @@ async def save_drive_item_annotation(
         drive_id, item_id, payload, edited_by=user_id
     )
     return _build_annotation_response(saved)
+
+
+async def _authorize_linked_document(
+    document_id: str,
+    source: DocumentSource,
+    locations: dict[str, GroupDriveLocation],
+    open_file: tuple[str, str],
+) -> None:
+    try:
+        reference: object = loads(document_id)
+    except JSONDecodeError as exc:
+        raise AnnotationPublicationConflict(
+            "A linked document is not accessible"
+        ) from exc
+    match reference:
+        case [str(drive_id), str(item_id)]:
+            if (drive_id, item_id) == open_file:
+                return
+            location = locations.get(drive_id)
+            if location is not None:
+                item = await source.get_accessible_item(location, item_id)
+                if item is not None and item.kind == "file":
+                    return
+    raise AnnotationPublicationConflict("A linked document is not accessible")
+
+
+@router.post(
+    _ITEM_ANNOTATION_PATH + "/publish",
+    response_model=AnnotationPublicationResponse,
+    responses={
+        **_ACCESS_RESPONSES,
+        409: {
+            "model": AnnotationAccessErrorResponse,
+            "description": "Annotation publication conflicts with the current state",
+        },
+    },
+)
+async def publish_drive_item_annotation(
+    group_id: GroupId,
+    drive_id: str,
+    item_id: str,
+    body: AnnotationPublishRequestBody,
+    user_id: CurrentGraphUser,
+    source: Annotated[DocumentSource, Depends(get_document_source)],
+    publisher: Annotated[
+        AnnotationPublisherPostgres, Depends(get_annotation_publisher)
+    ],
+) -> AnnotationPublicationResponse | JSONResponse:
+    try:
+        group = await list_group_drives(user_id, group_id, source)
+        locations = {drive.drive_id: drive for drive in group.locations}
+        location = locations.get(drive_id)
+        item = (
+            await source.get_accessible_item(location, item_id)
+            if location is not None
+            else None
+        )
+        if item is None or item.kind != "file":
+            return _build_access_error_response(
+                PublicError(
+                    code="annotation.file_not_accessible",
+                    http_status=404,
+                    detail="File is not accessible in this group's drive location",
+                )
+            )
+
+        publication = await publisher.publish_file(
+            drive_id,
+            item_id,
+            item.name,
+            expected_edited_at=body.edited_at,
+            published_by=user_id,
+            authorize_document=lambda document_id: _authorize_linked_document(
+                document_id, source, locations, (drive_id, item_id)
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001 - return safe publication errors
+        if isinstance(exc, AnnotationDraftNotFound):
+            error = PublicError(
+                code="annotation.draft_not_found",
+                http_status=404,
+                detail="File has no saved annotation draft",
+            )
+        elif isinstance(exc, AnnotationPublicationConflict):
+            error = PublicError(
+                code="annotation.publication_conflict",
+                http_status=409,
+                detail=str(exc),
+            )
+        else:
+            error = MetadataErrorMapper.describe(exc)
+        log_api_failure(
+            "annotation.publish",
+            exc,
+            error,
+            identifiers={
+                "group_id": group_id,
+                "drive_id": drive_id,
+                "item_id": item_id,
+            },
+        )
+        return _build_access_error_response(error)
+    return AnnotationPublicationResponse(
+        published_at=publication.published_at,
+        edited_at=publication.edited_at,
+        published_by=publication.published_by,
+    )
 
 
 async def _search_accessible_documents(

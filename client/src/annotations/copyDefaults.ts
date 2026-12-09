@@ -9,8 +9,11 @@ import {
 import {
   getNextLocalId,
   getRelationReference,
+  isRelationOwnedEntity,
+  matchesReference,
   relationFields,
   setRelationReference,
+  type AnnotationEntity,
 } from "./model";
 
 export type CopyMode = "fill" | "replace";
@@ -23,34 +26,43 @@ export function copyDefaults(
 ): AnnotationPayload {
   if (mode === "replace") return defaults;
   if (current.entities.length === 0 && current.relations.length === 0) return defaults;
-  if (current.entities.length === 0) return { ...current, entities: defaults.entities };
-  if (current.relations.length > 0) return current;
 
   const entities = [...current.entities];
   const usedIds = new Set(
     entities.filter((entity) => entity.source === "local").map((entity) => entity.id),
   );
   const copiedIds = new Map<string, string>();
-  const defaultsById = new Map(
-    defaults.entities
-      .filter((entity) => entity.source === "local")
-      .map((entity) => [entity.id, entity]),
-  );
+  function copyEntity(entity: AnnotationEntity) {
+    if (entity.source === "graph") {
+      if (!entities.some((entry) => matchesReference(entry, entity))) entities.push(entity);
+      return entity.id;
+    }
+    const copied = copiedIds.get(entity.id);
+    if (copied !== undefined) return copied;
+    const id = usedIds.has(entity.id) ? getNextLocalId(entity.kind, entities) : entity.id;
+    copiedIds.set(entity.id, id);
+    usedIds.add(id);
+    entities.push({ ...entity, id });
+    return id;
+  }
+
+  if (current.entities.every(isRelationOwnedEntity)) {
+    for (const entity of defaults.entities.filter((entry) => !isRelationOwnedEntity(entry))) {
+      copyEntity(entity);
+    }
+  }
+  if (current.relations.length > 0) return { entities, relations: current.relations };
+
   const relations = defaults.relations.map((relation) => {
     let updated = relation;
     for (const role of relationFields[relation.kind].roles) {
       const reference = getRelationReference(relation, role);
-      if (reference?.source !== "local") continue;
-      const entity = defaultsById.get(reference.id);
-      if (!entity) throw new Error("A team default relation is missing its local entity.");
-      let id = copiedIds.get(reference.id);
-      if (id === undefined) {
-        id = usedIds.has(reference.id) ? getNextLocalId(entity.kind, entities) : reference.id;
-        copiedIds.set(reference.id, id);
-        usedIds.add(id);
-        entities.push({ ...entity, id });
-      }
-      updated = setRelationReference(updated, role, { ...reference, id });
+      if (!reference || (reference.source === "graph" && !role.ownsEntity)) continue;
+      const entity = defaults.entities.find((entry) => matchesReference(entry, reference));
+      if (!entity && reference.source === "local")
+        throw new Error("A team default relation is missing its local entity.");
+      if (entity)
+        updated = setRelationReference(updated, role, { ...reference, id: copyEntity(entity) });
     }
     return updated;
   });

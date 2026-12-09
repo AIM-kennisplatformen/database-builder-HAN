@@ -1,0 +1,412 @@
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from hashlib import sha256
+from json import dumps
+from typing import cast
+from uuid import UUID
+
+import anyio
+from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
+from typedb.driver import Transaction, TransactionType
+
+from domain.models.annotation_publication import (
+    AnnotationGraphChange,
+    AnnotationGraphEntity,
+    AnnotationGraphFact,
+    AnnotationPublicationConflict,
+    AnnotationPublicationFile,
+)
+from domain.models.annotations import AnnotationModel, AnnotationPayload
+from domain.use_cases.annotation_projection import (
+    build_annotation_projection,
+    build_standalone_annotation_projection,
+)
+from infrastructure.annotations.graph import (
+    apply_annotation_facts,
+    find_existing_annotation_facts,
+    read_annotation_provenance,
+)
+from infrastructure.shared.postgres.graph_provenance import (
+    GraphProvenanceRecord,
+    add_records,
+    graph_publication_connection,
+)
+from infrastructure.shared.typedb.client import TypeDbClient
+
+
+@dataclass(frozen=True)
+class AnnotationPublication:
+    edited_at: datetime
+    published_at: datetime
+    published_by: str
+
+
+class AnnotationDraftNotFound(ValueError):
+    """The selected target has no saved annotation."""
+
+
+class AnnotationPublicationFact(AnnotationModel):
+    fact_id: str
+    fact: AnnotationGraphFact
+    created_by_annotation: bool
+
+
+class AnnotationPublicationIntent(AnnotationModel):
+    drive_id: str | None = None
+    item_id: str | None = None
+    file_name: str | None = None
+    standalone_id: UUID | None = None
+    edited_at: datetime
+    published_by: str
+    changes: tuple[AnnotationGraphChange, ...]
+    facts: tuple[AnnotationPublicationFact, ...]
+    removals: tuple[AnnotationGraphFact, ...]
+
+    @property
+    def file(self) -> AnnotationPublicationFile | None:
+        if self.standalone_id is not None:
+            return None
+        if self.drive_id is None or self.item_id is None or self.file_name is None:
+            raise RuntimeError(
+                "The file publication intent is missing its SharePoint identity"
+            )
+        return AnnotationPublicationFile(
+            drive_id=self.drive_id, item_id=self.item_id, file_name=self.file_name
+        )
+
+    @property
+    def source_id(self) -> str:
+        if self.standalone_id is not None:
+            return str(self.standalone_id)
+        return dumps(
+            [self.drive_id, self.item_id], ensure_ascii=False, separators=(",", ":")
+        )
+
+
+def _get_fact_id(fact: AnnotationGraphFact) -> str:
+    return sha256(fact.model_dump_json().encode()).hexdigest()
+
+
+async def _load_referenced_card_fields(
+    connection: AsyncConnection, changes: Sequence[AnnotationGraphChange]
+) -> tuple[AnnotationGraphChange, ...]:
+    card_ids = [
+        target.id
+        for change in changes
+        if not change.create
+        and isinstance(target := change.fact.target, AnnotationGraphEntity)
+        and target.kind == "contact_card"
+    ]
+    if not card_ids:
+        return ()
+    cursor = await connection.execute(
+        """SELECT fact FROM annotation_graph_facts WHERE created_by_annotation
+           AND fact #>> '{target,kind}' = 'contact_card'
+           AND fact ->> 'attribute' IS NOT NULL
+           AND fact #>> '{target,id}' = ANY(%s)""",
+        (card_ids,),
+    )
+    return tuple(
+        AnnotationGraphChange(
+            fact=AnnotationGraphFact.model_validate(row[0]), create=False
+        )
+        for row in await cursor.fetchall()
+    )
+
+
+async def _load_retired_facts(
+    connection: AsyncConnection,
+    file: AnnotationPublicationFile | None,
+    standalone_id: UUID | None,
+    keep_ids: Sequence[str],
+) -> tuple[AnnotationGraphFact, ...]:
+    cursor = await connection.execute(
+        """SELECT fact.fact FROM annotation_graph_facts AS fact
+           JOIN annotation_fact_sources AS owned USING (fact_id)
+           WHERE (owned.drive_id, owned.item_id, owned.standalone_id)
+                 IS NOT DISTINCT FROM (%s::text, %s::text, %s::uuid)
+             AND fact.created_by_annotation AND NOT (fact.fact_id = ANY(%s))
+             AND NOT EXISTS (
+               SELECT 1 FROM annotation_fact_sources AS other
+               WHERE other.fact_id = fact.fact_id
+                 AND (other.drive_id, other.item_id, other.standalone_id)
+                     IS DISTINCT FROM (owned.drive_id, owned.item_id, owned.standalone_id)
+             )""",
+        (
+            file.drive_id if file else None,
+            file.item_id if file else None,
+            standalone_id,
+            list(keep_ids),
+        ),
+    )
+    return tuple(
+        AnnotationGraphFact.model_validate(row[0]) for row in await cursor.fetchall()
+    )
+
+
+async def _record_publication(
+    connection: AsyncConnection,
+    intent: AnnotationPublicationIntent,
+    provenance: frozenset[tuple[str, str]],
+) -> AnnotationPublication:
+    async with connection.transaction():
+        published_at = await _record_publication_receipt(connection, intent)
+        _ = await connection.execute(
+            """INSERT INTO annotation_graph_facts (fact_id, fact, created_by_annotation)
+               SELECT fact_id, fact, created_by_annotation
+               FROM jsonb_to_recordset(%s) AS input(fact_id TEXT, fact JSONB, created_by_annotation BOOLEAN)
+               ON CONFLICT (fact_id) DO NOTHING""",
+            (Jsonb([fact.model_dump(mode="json") for fact in intent.facts]),),
+        )
+        await _replace_fact_support(connection, intent)
+        _ = await connection.execute(
+            """DELETE FROM annotation_graph_facts AS fact
+               WHERE NOT EXISTS (SELECT 1 FROM annotation_fact_sources AS source WHERE source.fact_id = fact.fact_id)"""
+        )
+        _ = await connection.execute(
+            "DELETE FROM graph_provenance WHERE source_type = 'annotation' AND source_id = %s",
+            (intent.source_id,),
+        )
+        await add_records(
+            connection,
+            [
+                GraphProvenanceRecord("annotation", intent.source_id, 0, kind, fact_id)
+                for kind, fact_id in provenance
+            ],
+        )
+        _ = await connection.execute("DELETE FROM annotation_publication_pending")
+    return AnnotationPublication(intent.edited_at, published_at, intent.published_by)
+
+
+async def _record_publication_receipt(
+    connection: AsyncConnection, intent: AnnotationPublicationIntent
+) -> datetime:
+    if intent.standalone_id is None:
+        cursor = await connection.execute(
+            """INSERT INTO annotation_publications
+                   (drive_id, item_id, edited_at, published_by, published_at)
+               VALUES (%s, %s, %s, %s, clock_timestamp())
+               ON CONFLICT (drive_id, item_id) DO UPDATE SET
+                   edited_at = EXCLUDED.edited_at, published_by = EXCLUDED.published_by,
+                   published_at = EXCLUDED.published_at
+               RETURNING published_at""",
+            (intent.drive_id, intent.item_id, intent.edited_at, intent.published_by),
+        )
+    else:
+        cursor = await connection.execute(
+            """INSERT INTO annotation_workspace_publications
+                   (annotation_id, edited_at, published_by, published_at)
+               VALUES (%s, %s, %s, clock_timestamp())
+               ON CONFLICT (annotation_id) DO UPDATE SET
+                   edited_at = EXCLUDED.edited_at, published_by = EXCLUDED.published_by,
+                   published_at = EXCLUDED.published_at
+               RETURNING published_at""",
+            (intent.standalone_id, intent.edited_at, intent.published_by),
+        )
+    row = await cursor.fetchone()
+    if row is None:
+        raise RuntimeError("The annotation publication returned no row")
+    return cast(datetime, row[0])
+
+
+async def _replace_fact_support(
+    connection: AsyncConnection, intent: AnnotationPublicationIntent
+) -> None:
+    fact_ids = [fact.fact_id for fact in intent.facts]
+    if intent.standalone_id is None:
+        _ = await connection.execute(
+            "DELETE FROM annotation_graph_support WHERE drive_id = %s AND item_id = %s",
+            (intent.drive_id, intent.item_id),
+        )
+        _ = await connection.execute(
+            """INSERT INTO annotation_graph_support (drive_id, item_id, fact_id)
+               SELECT %s, %s, unnest(%s::text[])""",
+            (intent.drive_id, intent.item_id, fact_ids),
+        )
+    else:
+        _ = await connection.execute(
+            "DELETE FROM annotation_workspace_support WHERE annotation_id = %s",
+            (intent.standalone_id,),
+        )
+        _ = await connection.execute(
+            """INSERT INTO annotation_workspace_support (annotation_id, fact_id)
+               SELECT %s, unnest(%s::text[])""",
+            (intent.standalone_id, fact_ids),
+        )
+
+
+def _read_publication_payload(
+    row: tuple[object, ...] | None, expected_edited_at: datetime
+) -> AnnotationPayload:
+    if row is None:
+        raise AnnotationDraftNotFound("Save the annotation before publishing")
+    if row[1] != expected_edited_at:
+        raise AnnotationPublicationConflict(
+            "The saved draft has changed. Reopen it before publishing"
+        )
+    return AnnotationPayload.model_validate(row[0])
+
+
+def _is_document_identity(fact: AnnotationGraphFact) -> bool:
+    return (
+        isinstance(fact.target, AnnotationGraphEntity)
+        and fact.target.kind == "document"
+        and fact.attribute is None
+        and fact.metadata_key is None
+    )
+
+
+class AnnotationPublisherPostgres:
+    def __init__(self, pool: AsyncConnectionPool, typedb_client: TypeDbClient) -> None:
+        self._pool = pool
+        self._typedb_client = typedb_client
+
+    async def publish_file(
+        self,
+        drive_id: str,
+        item_id: str,
+        file_name: str,
+        *,
+        published_by: str,
+        expected_edited_at: datetime,
+        authorize_document: Callable[[str], Awaitable[None]],
+    ) -> AnnotationPublication:
+        async with graph_publication_connection(self._pool) as connection:
+            await self._recover_publication(connection)
+            cursor = await connection.execute(
+                "SELECT payload, edited_at FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s",
+                (drive_id, item_id),
+            )
+            payload = _read_publication_payload(
+                await cursor.fetchone(), expected_edited_at
+            )
+            changes = build_annotation_projection(payload, drive_id, item_id)
+            for change in changes:
+                target = change.fact.target
+                if (
+                    not change.create
+                    and isinstance(target, AnnotationGraphEntity)
+                    and target.kind == "document"
+                ):
+                    await authorize_document(target.id)
+            return await self._publish_changes(
+                connection,
+                changes,
+                edited_at=expected_edited_at,
+                published_by=published_by,
+                file=AnnotationPublicationFile(
+                    drive_id=drive_id, item_id=item_id, file_name=file_name
+                ),
+            )
+
+    async def publish_standalone(
+        self, annotation_id: UUID, *, published_by: str, expected_edited_at: datetime
+    ) -> AnnotationPublication:
+        async with graph_publication_connection(self._pool) as connection:
+            await self._recover_publication(connection)
+            cursor = await connection.execute(
+                "SELECT payload, edited_at FROM annotation_workspace_drafts WHERE id = %s",
+                (annotation_id,),
+            )
+            payload = _read_publication_payload(
+                await cursor.fetchone(), expected_edited_at
+            )
+            changes = build_standalone_annotation_projection(
+                payload, str(annotation_id)
+            )
+            return await self._publish_changes(
+                connection,
+                changes,
+                edited_at=expected_edited_at,
+                published_by=published_by,
+                standalone_id=annotation_id,
+            )
+
+    async def _publish_changes(
+        self,
+        connection: AsyncConnection,
+        projection: tuple[AnnotationGraphChange, ...],
+        *,
+        edited_at: datetime,
+        published_by: str,
+        file: AnnotationPublicationFile | None = None,
+        standalone_id: UUID | None = None,
+    ) -> AnnotationPublication:
+        changes = projection + await _load_referenced_card_fields(
+            connection, projection
+        )
+        existing = await self._typedb_client.transaction(
+            TransactionType.READ,
+            lambda transaction: find_existing_annotation_facts(
+                transaction, [change.fact for change in changes]
+            ),
+        )
+        facts = tuple(
+            AnnotationPublicationFact(
+                fact_id=_get_fact_id(change.fact),
+                fact=change.fact,
+                created_by_annotation=change.create
+                and change.fact not in existing
+                and not _is_document_identity(change.fact),
+            )
+            for change in changes
+        )
+        removals = await _load_retired_facts(
+            connection, file, standalone_id, [fact.fact_id for fact in facts]
+        )
+        intent = AnnotationPublicationIntent(
+            drive_id=file.drive_id if file else None,
+            item_id=file.item_id if file else None,
+            file_name=file.file_name if file else None,
+            standalone_id=standalone_id,
+            edited_at=edited_at,
+            published_by=published_by,
+            changes=changes,
+            facts=facts,
+            removals=removals,
+        )
+        _ = await connection.execute(
+            "INSERT INTO annotation_publication_pending (intent) VALUES (%s)",
+            (Jsonb(intent.model_dump(mode="json")),),
+        )
+        return await self._apply_publication(connection, intent)
+
+    async def _recover_publication(self, connection: AsyncConnection) -> None:
+        cursor = await connection.execute(
+            "SELECT intent FROM annotation_publication_pending"
+        )
+        row = await cursor.fetchone()
+        if row is not None:
+            _ = await self._apply_publication(
+                connection, AnnotationPublicationIntent.model_validate(row[0])
+            )
+
+    async def _apply_publication(
+        self, connection: AsyncConnection, intent: AnnotationPublicationIntent
+    ) -> AnnotationPublication:
+        def publish(transaction: Transaction) -> frozenset[tuple[str, str]]:
+            apply_annotation_facts(
+                transaction,
+                intent.changes,
+                intent.removals,
+                file=intent.file,
+            )
+            provenance = read_annotation_provenance(transaction, intent.changes)
+            transaction.commit()
+            return provenance
+
+        with anyio.CancelScope(shield=True):
+            try:
+                provenance = await self._typedb_client.transaction(
+                    TransactionType.WRITE, publish
+                )
+            except AnnotationPublicationConflict:
+                _ = await connection.execute(
+                    "DELETE FROM annotation_publication_pending"
+                )
+                raise
+            return await _record_publication(connection, intent, provenance)
+        raise RuntimeError("The annotation publication was interrupted")

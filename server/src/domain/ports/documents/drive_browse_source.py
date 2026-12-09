@@ -13,6 +13,10 @@ class DocumentDriveItem:
 
 
 class DocumentDriveBrowseSource(Protocol):
+    async def get_accessible_item(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> DocumentDriveItem | None: ...
+
     async def can_access_item(
         self, location: GroupDriveLocation, item_id: str
     ) -> bool: ...

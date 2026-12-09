@@ -7,6 +7,12 @@ export type AnnotationPayload = components["schemas"]["AnnotationPayload"];
 export type AnnotationResponse = components["schemas"]["AnnotationResponse"];
 export type AnnotationEntityMatch = components["schemas"]["AnnotationEntityMatchResponse"];
 export type AnnotationEntityKind = components["schemas"]["AnnotationEntitySearchKind"];
+export type AnnotationEntitySearch = (
+  kind: AnnotationEntityKind,
+  term: string,
+  signal: AbortSignal,
+) => Promise<AnnotationEntityMatch[]>;
+export type StandaloneAnnotation = components["schemas"]["StandaloneAnnotationResponse"];
 
 export type AnnotationTarget =
   | { kind: "team" }
@@ -17,6 +23,98 @@ const client = createClient<paths>();
 const teamDefaultsPath = "/api/v1/documents/groups/{group_id}/annotation-defaults";
 const itemAnnotationPath =
   "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation";
+const standalonePath = "/api/v1/annotations";
+const standaloneItemPath = "/api/v1/annotations/{annotation_id}";
+
+function workspaceError(message: string, error: unknown, status: number) {
+  if (typeof error === "object" && error !== null && "error" in error) {
+    const detail = error.error;
+    if (
+      typeof detail === "object" &&
+      detail !== null &&
+      "detail" in detail &&
+      typeof detail.detail === "string"
+    ) {
+      return new Error(detail.detail);
+    }
+  }
+  return new Error(`${message} (HTTP ${status}).`);
+}
+
+export async function listStandaloneAnnotations(signal: AbortSignal) {
+  const { data, error, response } = await client.GET(standalonePath, { signal });
+  if (!data)
+    throw workspaceError("Could not load the annotation workspace", error, response.status);
+  return data;
+}
+
+export async function getStandaloneAnnotation(id: string, signal: AbortSignal) {
+  const { data, error, response } = await client.GET(standaloneItemPath, {
+    params: { path: { annotation_id: id } },
+    signal,
+  });
+  if (!data) throw workspaceError("Could not load this annotation", error, response.status);
+  return data;
+}
+
+export async function saveStandaloneAnnotation(
+  name: string,
+  payload: AnnotationPayload,
+  previous: StandaloneAnnotation | null,
+  signal: AbortSignal,
+) {
+  const { data, error, response } = previous
+    ? await client.PUT(standaloneItemPath, {
+        params: { path: { annotation_id: previous.id } },
+        body: { name, payload, edited_at: previous.edited_at },
+        signal,
+      })
+    : await client.POST(standalonePath, { body: { name, payload }, signal });
+  if (!data) throw workspaceError("Could not save this annotation", error, response.status);
+  return data;
+}
+
+export async function publishStandaloneAnnotation(
+  annotation: StandaloneAnnotation,
+  signal: AbortSignal,
+) {
+  const { data, error, response } = await client.POST(`${standaloneItemPath}/publish`, {
+    params: { path: { annotation_id: annotation.id } },
+    body: { edited_at: annotation.edited_at },
+    signal,
+  });
+  if (!data) throw workspaceError("Could not publish this annotation", error, response.status);
+  return data;
+}
+
+export const searchStandaloneEntities: AnnotationEntitySearch = async (kind, q, signal) => {
+  if (kind === "document" || kind === "contact_card") return [];
+  const { data, error, response } = await client.GET(`${standalonePath}/entities`, {
+    params: { query: { kind, q } },
+    signal,
+  });
+  if (!data) throw workspaceError("Could not search existing entities", error, response.status);
+  return data;
+};
+
+export async function publishAnnotation(
+  groupId: string,
+  target: Exclude<AnnotationTarget, { kind: "team" }>,
+  editedAt: string,
+  signal: AbortSignal,
+) {
+  const { data, error, response } = await client.POST(`${itemAnnotationPath}/publish`, {
+    params: { path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId } },
+    body: { edited_at: editedAt },
+    signal,
+  });
+  if (!data) {
+    const detail =
+      error && typeof error === "object" && "error" in error ? error.error.detail : undefined;
+    throw new Error(detail ?? `Could not publish this annotation (HTTP ${response.status}).`);
+  }
+  return data;
+}
 
 export async function getAnnotation(
   groupId: string,

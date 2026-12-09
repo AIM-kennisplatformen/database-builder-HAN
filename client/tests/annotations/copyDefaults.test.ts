@@ -155,3 +155,65 @@ test("does not write anything if folder discovery fails", async () => {
   ).rejects.toThrow("Folder access revoked");
   expect(saveAnnotation).not.toHaveBeenCalled();
 });
+
+const contactDefaults: AnnotationPayload = {
+  entities: [
+    { kind: "person", source: "local", id: "person-1", given_name: "Ada", metadata: [] },
+    { kind: "contact_card", source: "local", id: "contact_card-1", mail: "ada@example.test" },
+    { kind: "topic", source: "local", id: "unused-topic", topic_name: "Unused", metadata: [] },
+  ],
+  relations: [
+    {
+      kind: "contact_channel",
+      contactable: { kind: "person", source: "local", id: "person-1" },
+      information: { kind: "contact_card", source: "local", id: "contact_card-1" },
+    },
+  ],
+};
+
+test("fills the entities section when existing contact cards belong to relations", () => {
+  const current: AnnotationPayload = {
+    entities: [{ kind: "contact_card", source: "local", id: "contact_card-1", phone: "12345" }],
+    relations: [
+      {
+        kind: "contact_channel",
+        contactable: { kind: "organization", source: "graph", id: "lab" },
+        information: { kind: "contact_card", source: "local", id: "contact_card-1" },
+      },
+    ],
+  };
+  const result = copyDefaults(current, contactDefaults, "fill");
+
+  expect(result.entities).toEqual([
+    current.entities[0],
+    contactDefaults.entities[0],
+    contactDefaults.entities[2],
+  ]);
+  expect(result.relations).toEqual(current.relations);
+  expect(current.entities).toHaveLength(1);
+  expect(copyDefaults(current, contactDefaults, "replace")).toEqual(contactDefaults);
+});
+
+test("copies nested contact cards with empty relations while preserving existing entities", () => {
+  const current: AnnotationPayload = {
+    entities: [
+      { kind: "person", source: "local", id: "person-1", given_name: "Grace", metadata: [] },
+    ],
+    relations: [],
+  };
+  const result = copyDefaults(current, contactDefaults, "fill");
+
+  expect(result.entities).toEqual([
+    current.entities[0],
+    { kind: "person", source: "local", id: "person-2", given_name: "Ada", metadata: [] },
+    contactDefaults.entities[1],
+  ]);
+  expect(result.relations).toEqual([
+    {
+      kind: "contact_channel",
+      contactable: { kind: "person", source: "local", id: "person-2" },
+      information: { kind: "contact_card", source: "local", id: "contact_card-1" },
+    },
+  ]);
+  expect(contactDefaults.relations[0]).toMatchObject({ contactable: { id: "person-1" } });
+});

@@ -18,8 +18,6 @@ export const entityLabels: Record<AnnotationEntityKind, string> = {
   organization: "Organization",
 };
 
-export const entityKinds: EntityKind[] = ["person", "contact_card", "project", "document", "topic"];
-
 export function createEntity<Kind extends EntityKind>(
   kind: Kind,
   id: string,
@@ -61,6 +59,7 @@ export type RelationRole = {
   name: RoleName;
   label: string;
   kinds: readonly AnnotationEntityKind[];
+  ownsEntity?: EntityKind;
 };
 
 const projectRole = { name: "project", label: "Project", kinds: ["project"] } as const;
@@ -75,8 +74,13 @@ export const relationFields: Record<RelationKind, { label: string; roles: Relati
   contact_channel: {
     label: "Contact channel",
     roles: [
-      { name: "information", label: "Contact card", kinds: ["contact_card"] },
       { name: "contactable", label: "Contact owner", kinds: ["person", "project", "organization"] },
+      {
+        name: "information",
+        label: "Contact card",
+        kinds: ["contact_card"],
+        ownsEntity: "contact_card",
+      },
     ],
   },
   employment: {
@@ -103,6 +107,24 @@ export const relationFields: Record<RelationKind, { label: string; roles: Relati
   interest: { label: "Interest", roles: topicRoles },
   responsibility: { label: "Responsibility", roles: topicRoles },
 };
+
+const relationOwnedKinds = new Set(
+  Object.values(relationFields).flatMap(({ roles }) =>
+    roles.flatMap((role) => (role.ownsEntity ? [role.ownsEntity] : [])),
+  ),
+);
+const editableEntityKinds: EntityKind[] = [
+  "person",
+  "contact_card",
+  "project",
+  "document",
+  "topic",
+];
+export const entityKinds = editableEntityKinds.filter((kind) => !relationOwnedKinds.has(kind));
+
+export function isRelationOwnedEntity(entity: AnnotationEntity) {
+  return relationOwnedKinds.has(entity.kind);
+}
 
 function emptyReference<Kind extends AnnotationEntityKind>(kind: Kind): AnnotationReference<Kind> {
   return { kind, source: "local", id: "" };
@@ -189,4 +211,35 @@ export function getNextLocalId(kind: EntityKind, entities: AnnotationEntity[]) {
   let suffix = 1;
   while (ids.has(`${kind}-${suffix}`)) suffix += 1;
   return `${kind}-${suffix}`;
+}
+
+export function addRelation(payload: AnnotationPayload, kind: RelationKind): AnnotationPayload {
+  const entities = [...payload.entities];
+  let relation = createRelation(kind);
+  for (const role of relationFields[kind].roles) {
+    if (!role.ownsEntity) continue;
+    const id = getNextLocalId(role.ownsEntity, entities);
+    entities.push(createEntity(role.ownsEntity, id, "local"));
+    relation = setRelationReference(relation, role, { kind: role.ownsEntity, id, source: "local" });
+  }
+  return { entities, relations: [...payload.relations, relation] };
+}
+
+export function removeRelation(payload: AnnotationPayload, index: number): AnnotationPayload {
+  const removed = payload.relations[index];
+  const relations = payload.relations.filter((_, row) => row !== index);
+  const ownedReferences = relationFields[removed.kind].roles.flatMap((role) => {
+    const reference = getRelationReference(removed, role);
+    return role.ownsEntity && reference ? [reference] : [];
+  });
+  const entities = payload.entities.filter((entity) => {
+    if (!ownedReferences.some((reference) => matchesReference(entity, reference))) return true;
+    return relations.some((relation) =>
+      relationFields[relation.kind].roles.some((role) => {
+        const reference = getRelationReference(relation, role);
+        return reference && matchesReference(entity, reference);
+      }),
+    );
+  });
+  return { entities, relations };
 }
