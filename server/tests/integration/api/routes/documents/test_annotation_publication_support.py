@@ -51,22 +51,22 @@ async def test_shared_metadata_remains_until_last_file_withdraws_it(
         f"/api/v1/documents/groups/group-1/drives/drive-1/items/{item_id}/annotation"
         for item_id in ("file-1", "file-2")
     ]
+    revisions = {}
     for url in urls:
-        saved = await api_client.put(url, json=payload)
+        saved = await api_client.put(url, json={"payload": payload, "edited_at": None})
         assert saved.status_code == 200
-        published = await api_client.post(
-            url + "/publish", json={"edited_at": saved.json()["edited_at"]}
-        )
-        assert published.status_code == 200
+        revisions[url] = saved.json()["edited_at"]
         assert _read_subject_metadata() == [{"value": "Water management"}]
 
     for url, remaining in zip(urls, (1, 0), strict=True):
-        saved = await api_client.put(url, json={"entities": [], "relations": []})
-        assert saved.status_code == 200
-        published = await api_client.post(
-            url + "/publish", json={"edited_at": saved.json()["edited_at"]}
+        saved = await api_client.put(
+            url,
+            json={
+                "payload": {"entities": [], "relations": []},
+                "edited_at": revisions[url],
+            },
         )
-        assert published.status_code == 200
+        assert saved.status_code == 200
         assert len(_read_subject_metadata()) == remaining
 
     with (

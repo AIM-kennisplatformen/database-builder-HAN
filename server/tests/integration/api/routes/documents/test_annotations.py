@@ -79,17 +79,38 @@ async def test_live_channel_file_and_folder_annotations_read_save_and_replace(
     vcr: Cassette,
     item_kind: str,
 ) -> None:
-    _ = item_kind
+    payload = (
+        {
+            "entities": [
+                {
+                    "kind": "document",
+                    "source": "local",
+                    "id": "document-1",
+                    "title": "Research",
+                    "metadata": [],
+                }
+            ],
+            "relations": [],
+        }
+        if item_kind == "file"
+        else PAYLOAD
+    )
     initial = await api_client.get(ITEM_URL)
     assert initial.status_code == 200
     assert initial.json() is None
-    saved = await api_client.put(ITEM_URL, json=PAYLOAD)
+    saved = await api_client.put(ITEM_URL, json={"payload": payload, "edited_at": None})
     assert saved.status_code == 200
-    assert saved.json()["payload"] == PAYLOAD
+    assert saved.json()["payload"] == payload
     assert saved.json()["edited_by"] == "operator"
     assert datetime.fromisoformat(saved.json()["edited_at"]).tzinfo is not None
     assert (await api_client.get(ITEM_URL)).json() == saved.json()
-    replacement = await api_client.put(ITEM_URL, json={"entities": [], "relations": []})
+    replacement = await api_client.put(
+        ITEM_URL,
+        json={
+            "payload": {"entities": [], "relations": []},
+            "edited_at": saved.json()["edited_at"],
+        },
+    )
     assert replacement.status_code == 200
     assert replacement.json()["payload"] == {"entities": [], "relations": []}
     assert (await api_client.get(ITEM_URL)).json() == replacement.json()
@@ -153,8 +174,9 @@ async def test_annotation_reads_and_writes_reject_inaccessible_targets(
     url: str,
     error_code: str,
 ) -> None:
+    body = PAYLOAD if url == TEAM_URL else {"payload": PAYLOAD, "edited_at": None}
     response = await api_client.request(
-        method, url, json=PAYLOAD if method == "PUT" else None
+        method, url, json=body if method == "PUT" else None
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == error_code
@@ -170,13 +192,20 @@ async def test_revoked_item_hides_saved_annotation_and_preserves_it_on_rejected_
     postgres: AsyncConnection,
     vcr: Cassette,
 ) -> None:
-    saved = await api_client.put(ITEM_URL, json=PAYLOAD)
+    saved = await api_client.put(
+        ITEM_URL, json={"payload": {"entities": [], "relations": []}, "edited_at": None}
+    )
     assert saved.status_code == 200
     for method in ("GET", "PUT"):
         response = await api_client.request(
             method,
             ITEM_URL,
-            json={"entities": [], "relations": []} if method == "PUT" else None,
+            json={
+                "payload": {"entities": [], "relations": []},
+                "edited_at": saved.json()["edited_at"],
+            }
+            if method == "PUT"
+            else None,
         )
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "annotation.item_not_accessible"
@@ -227,7 +256,8 @@ async def test_annotation_payload_validation_rejects_invalid_edits(
     url: str,
     payload: dict[str, object],
 ) -> None:
-    response = await api_client.put(url, json=payload)
+    body = payload if url == TEAM_URL else {"payload": payload, "edited_at": None}
+    response = await api_client.put(url, json=body)
     assert response.status_code == 422
     await _assert_annotations_empty(postgres)
 

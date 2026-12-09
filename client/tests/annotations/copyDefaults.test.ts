@@ -95,23 +95,25 @@ const makeResponse = (payload: AnnotationPayload) => ({
   edited_at: "2026-01-01T12:00:00Z",
 });
 
-test("copies to the folder and descendants and reports individual failures", async () => {
+test("saves folder templates, stages file drafts and reports individual failures", async () => {
   const list = vi.mocked(listFolderChildren);
   list
     .mockResolvedValueOnce([
       { item_id: "nested", name: "Nested", kind: "folder" },
       { item_id: "unchanged", name: "Unchanged.jpg", kind: "file" },
     ])
-    .mockResolvedValueOnce([{ item_id: "denied", name: "Denied.pdf", kind: "file" }]);
-  vi.mocked(getAnnotation).mockImplementation(async (_groupId, target) =>
-    target.kind !== "team" && target.itemId === "unchanged" ? makeResponse(defaults) : null,
-  );
-  const write = vi.mocked(saveAnnotation);
-  write.mockImplementation(async (_groupId, target, payload) => {
+    .mockResolvedValueOnce([
+      { item_id: "denied", name: "Denied.pdf", kind: "file" },
+      { item_id: "draft", name: "Draft.pdf", kind: "file" },
+    ]);
+  vi.mocked(getAnnotation).mockImplementation(async (_groupId, target) => {
     if (target.kind !== "team" && target.itemId === "denied") throw new Error("Access revoked");
-    return makeResponse(payload);
+    return target.kind !== "team" && target.itemId === "unchanged" ? makeResponse(defaults) : null;
   });
+  const write = vi.mocked(saveAnnotation);
+  write.mockImplementation(async (_groupId, _target, payload) => makeResponse(payload));
   const progress = vi.fn();
+  const stage = vi.fn();
   const result = await copyFolderDefaults(
     "team",
     folder,
@@ -119,6 +121,7 @@ test("copies to the folder and descendants and reports individual failures", asy
     "replace",
     new AbortController().signal,
     progress,
+    { get: () => undefined, stage },
   );
 
   expect(list.mock.calls.map((call) => call[2])).toEqual(["Research", "Research/Nested"]);
@@ -131,17 +134,16 @@ test("copies to the folder and descendants and reports individual failures", asy
       driveId: "library",
       itemId: "nested",
     },
-    {
-      kind: "file",
-      name: "Denied.pdf",
-      path: "Research/Nested/Denied.pdf",
-      driveId: "library",
-      itemId: "denied",
-    },
   ]);
-  expect(progress).toHaveBeenLastCalledWith({ processed: 4, total: 4 });
+  expect(stage).toHaveBeenCalledOnce();
+  expect(stage).toHaveBeenCalledWith(
+    expect.objectContaining({ itemId: "draft" }),
+    expect.objectContaining({ payload: defaults, editedAt: null }),
+  );
+  expect(progress).toHaveBeenLastCalledWith({ processed: 5, total: 5 });
   expect(result).toEqual({
     updated: 2,
+    staged: 1,
     unchanged: 1,
     failures: [{ path: "Research/Nested/Denied.pdf", message: "Access revoked" }],
     folderAnnotation: makeResponse(defaults),
@@ -151,7 +153,10 @@ test("copies to the folder and descendants and reports individual failures", asy
 test("does not write anything if folder discovery fails", async () => {
   vi.mocked(listFolderChildren).mockRejectedValue(new Error("Folder access revoked"));
   await expect(
-    copyFolderDefaults("team", folder, defaults, "replace", new AbortController().signal, vi.fn()),
+    copyFolderDefaults("team", folder, defaults, "replace", new AbortController().signal, vi.fn(), {
+      get: () => undefined,
+      stage: vi.fn(),
+    }),
   ).rejects.toThrow("Folder access revoked");
   expect(saveAnnotation).not.toHaveBeenCalled();
 });

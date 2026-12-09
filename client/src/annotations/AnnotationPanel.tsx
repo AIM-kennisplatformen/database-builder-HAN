@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getAnnotation,
-  publishAnnotation,
   saveAnnotation,
   searchAnnotationEntities,
   type AnnotationEntitySearch,
@@ -12,8 +11,9 @@ import {
 import { useApiData } from "../api/useApiData";
 import { RequestError } from "../components/RequestStatus";
 import { copyDefaults, copyFolderDefaults, type CopyMode } from "./copyDefaults";
-import { EntityList, RelationList } from "./EditorLists";
-import { hasIncompleteRelation } from "./model";
+import { getFileDocument, hasIncompleteRelation } from "./model";
+import { includeFileDocument, type AnnotationFile, type FileDraft } from "./browserDrafts";
+import { AnnotationEntities } from "./EditorLists";
 import { actionClass } from "./styles";
 
 const emptyAnnotation: AnnotationPayload = { entities: [], relations: [] };
@@ -25,6 +25,10 @@ export function AnnotationPanel({
   closeDisabled,
   onDirtyChange,
   onBusyChange,
+  fileDraft,
+  onFileDraftChange,
+  getFileDraft,
+  onCacheFileDraft,
 }: Readonly<{
   groupId: string;
   target: AnnotationTarget;
@@ -32,6 +36,10 @@ export function AnnotationPanel({
   closeDisabled: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
+  fileDraft?: FileDraft;
+  onFileDraftChange: (draft: FileDraft | null) => void;
+  getFileDraft: (file: AnnotationFile) => FileDraft | undefined;
+  onCacheFileDraft: (file: AnnotationFile, draft: FileDraft) => void;
 }>) {
   const load = useCallback(
     (signal: AbortSignal) => getAnnotation(groupId, target, signal),
@@ -77,6 +85,11 @@ export function AnnotationPanel({
           initial={result.data}
           onDirtyChange={onDirtyChange}
           onBusyChange={onBusyChange}
+          fileDraft={fileDraft}
+          onFileDraftChange={onFileDraftChange}
+          getFileDraft={getFileDraft}
+          onCacheFileDraft={onCacheFileDraft}
+          locked={closeDisabled}
         />
       )}
     </aside>
@@ -85,7 +98,6 @@ export function AnnotationPanel({
 
 type EditorOperation =
   | { kind: "saving" }
-  | { kind: "publishing" }
   | { kind: "copying"; message: string }
   | { kind: "notice" | "error"; message: string; failures?: { path: string; message: string }[] };
 
@@ -95,37 +107,48 @@ function AnnotationForm({
   initial,
   onDirtyChange,
   onBusyChange,
+  fileDraft,
+  onFileDraftChange,
+  getFileDraft,
+  onCacheFileDraft,
+  locked,
 }: Readonly<{
   groupId: string;
   target: AnnotationTarget;
   initial: AnnotationResponse | null;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
+  fileDraft?: FileDraft;
+  onFileDraftChange: (draft: FileDraft | null) => void;
+  getFileDraft: (file: AnnotationFile) => FileDraft | undefined;
+  onCacheFileDraft: (file: AnnotationFile, draft: FileDraft) => void;
+  locked: boolean;
 }>) {
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState(initial?.payload ?? emptyAnnotation);
+  const [draft, setDraft] = useState(fileDraft?.payload ?? initial?.payload ?? emptyAnnotation);
+  const [cachedRevision, setCachedRevision] = useState(fileDraft?.editedAt ?? null);
   const [operation, setOperation] = useState<EditorOperation>();
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved?.payload ?? emptyAnnotation);
+  const document = target.kind === "file" ? getFileDocument(draft.entities) : undefined;
+  const needsDocument = document !== undefined && !draft.entities.includes(document);
   const searchEntities = useCallback<AnnotationEntitySearch>(
     (kind, term, signal) => searchAnnotationEntities(groupId, kind, term, signal),
     [groupId],
   );
   const incompleteRelation = hasIncompleteRelation(draft.relations, draft.entities);
-  const busy =
-    operation?.kind === "saving" ||
-    operation?.kind === "copying" ||
-    operation?.kind === "publishing";
+  const busy = locked || operation?.kind === "saving" || operation?.kind === "copying";
   const folderCopyBlocked = target.kind === "folder" && dirty;
+  const saveLabel = target.kind === "file" ? "Save annotation" : "Save template";
   const copyScope =
     target.kind === "folder"
-      ? "Applies to this folder and all descendants after confirmation."
+      ? "Updates folder templates and stages descendant file drafts after confirmation."
       : "Applies to this file’s draft.";
 
   useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
+    onDirtyChange(target.kind !== "file" && dirty);
+  }, [dirty, onDirtyChange, target.kind]);
   useEffect(() => () => active.current?.abort(), []);
 
   function startOperation(state: EditorOperation) {
@@ -143,14 +166,20 @@ function AnnotationForm({
   }
 
   async function save() {
-    if (!dirty || incompleteRelation || active.current) return;
+    if ((!dirty && !needsDocument) || incompleteRelation || busy) return;
     const controller = startOperation({ kind: "saving" });
     try {
-      const updated = await saveAnnotation(groupId, target, draft, controller.signal);
+      const payload = target.kind === "file" ? includeFileDocument(draft) : draft;
+      const editedAt = fileDraft ? cachedRevision : (saved?.edited_at ?? null);
+      const updated = await saveAnnotation(groupId, target, payload, controller.signal, editedAt);
       if (controller.signal.aborted) return;
       setSaved(updated);
       setDraft(updated.payload);
-      setOperation({ kind: "notice", message: "Annotation saved." });
+      if (target.kind === "file") onFileDraftChange(null);
+      setOperation({
+        kind: "notice",
+        message: target.kind === "file" ? "Annotation saved to TypeDB." : "Template saved.",
+      });
     } catch (error) {
       if (!controller.signal.aborted)
         setOperation({
@@ -162,26 +191,8 @@ function AnnotationForm({
     }
   }
 
-  async function publish() {
-    if (target.kind !== "file" || !saved || dirty || active.current) return;
-    const controller = startOperation({ kind: "publishing" });
-    try {
-      await publishAnnotation(groupId, target, saved.edited_at, controller.signal);
-      if (!controller.signal.aborted)
-        setOperation({ kind: "notice", message: "Published to TypeDB." });
-    } catch (error) {
-      if (!controller.signal.aborted)
-        setOperation({
-          kind: "error",
-          message: getErrorMessage(error, "Could not publish this annotation."),
-        });
-    } finally {
-      finishOperation(controller);
-    }
-  }
-
   async function applyDefaults(mode: CopyMode) {
-    if (target.kind === "team" || active.current || folderCopyBlocked) return;
+    if (target.kind === "team" || busy || folderCopyBlocked) return;
     const confirmation = getCopyConfirmation(target, mode, dirty);
     if (confirmation && !window.confirm(confirmation)) return;
 
@@ -195,7 +206,7 @@ function AnnotationForm({
       }
       if (target.kind === "file") {
         const copied = copyDefaults(draft, defaults.payload, mode);
-        setDraft(copied);
+        updateDraft(copied);
         setRevision((value) => value + 1);
         const changed = JSON.stringify(copied) !== JSON.stringify(draft);
         setOperation({
@@ -220,6 +231,7 @@ function AnnotationForm({
             message: `Applying defaults · ${processed} of ${total} items checked`,
           });
         },
+        { get: getFileDraft, stage: onCacheFileDraft },
       );
       if (controller.signal.aborted) return;
       if (result.folderAnnotation !== undefined) {
@@ -229,7 +241,7 @@ function AnnotationForm({
       }
       setOperation({
         kind: result.failures.length > 0 ? "error" : "notice",
-        message: `${result.updated} updated, ${result.unchanged} unchanged, ${result.failures.length} failed.`,
+        message: `${result.updated} folder templates updated, ${result.staged} file drafts staged, ${result.unchanged} unchanged, ${result.failures.length} failed.`,
         failures: result.failures,
       });
     } catch (error) {
@@ -246,6 +258,14 @@ function AnnotationForm({
   function updateDraft(payload: AnnotationPayload) {
     setDraft(payload);
     setOperation(undefined);
+    if (target.kind !== "file") return;
+    if (JSON.stringify(payload) === JSON.stringify(saved?.payload ?? emptyAnnotation)) {
+      onFileDraftChange(null);
+      return;
+    }
+    const editedAt = fileDraft ? cachedRevision : (saved?.edited_at ?? null);
+    setCachedRevision(editedAt);
+    onFileDraftChange({ target: { ...target, kind: "file" }, payload, editedAt });
   }
 
   return (
@@ -288,17 +308,11 @@ function AnnotationForm({
         </section>
       )}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <EntityList
-          key={`entities-${revision}`}
-          searchEntities={searchEntities}
-          entities={draft.entities}
-          singleLocalDocument={target.kind === "file"}
-          onChange={(entities) => updateDraft({ ...draft, entities })}
-        />
-        <RelationList
-          key={`relations-${revision}`}
+        <AnnotationEntities
+          key={revision}
           searchEntities={searchEntities}
           payload={draft}
+          file={target.kind === "file"}
           onChange={updateDraft}
         />
       </fieldset>
@@ -311,22 +325,30 @@ function AnnotationForm({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={busy || !dirty || incompleteRelation}
+            disabled={busy || (!dirty && !needsDocument) || incompleteRelation}
             className="cursor-pointer rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:cursor-default disabled:bg-slate-400"
           >
-            {operation?.kind === "saving" ? "Saving…" : "Save annotation"}
+            {operation?.kind === "saving" ? "Saving…" : saveLabel}
           </button>
-          {target.kind === "file" && (
+          {target.kind === "file" && fileDraft && (
             <button
               type="button"
               className={actionClass}
-              disabled={busy || dirty || !saved}
-              onClick={() => void publish()}
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm("Discard this browser draft?")) return;
+                updateDraft(saved?.payload ?? emptyAnnotation);
+                setRevision((value) => value + 1);
+              }}
             >
-              {operation?.kind === "publishing" ? "Publishing…" : "Publish to TypeDB"}
+              Discard draft
             </button>
           )}
-          {dirty && <span className="text-sm text-slate-700">Unsaved changes</span>}
+          {dirty && (
+            <span className="text-sm text-slate-700">
+              {target.kind === "file" ? "Browser draft" : "Unsaved changes"}
+            </span>
+          )}
           {saved && (
             <span className="text-xs text-slate-600">
               Saved {new Date(saved.edited_at).toLocaleString()}
@@ -380,7 +402,7 @@ function getCopyConfirmation(
       mode === "fill"
         ? `Fill empty annotation sections on ${destination}?`
         : `Replace annotations on ${destination} with the team defaults?`;
-    return `${question} Changes are saved as each item is updated.`;
+    return `${question} Folder templates are saved and file changes become browser drafts.`;
   }
   return dirty && mode === "replace"
     ? "Replace the unsaved values in this file’s draft?"

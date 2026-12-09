@@ -40,7 +40,7 @@ The planned [SharePoint project annotation interface](#sharepoint-project-annota
 | Expert discovery              | Find colleagues relevant to a topic, with contact details and source-backed reasons. | Planned     |
 | Project discovery             | Find related HAN projects and inspect their context.                                 | Planned     |
 | SharePoint document ingestion | Index selected Teams and SharePoint files with source references.                    | Implemented |
-| SharePoint annotation         | Edit annotations, copy team defaults, and publish saved file annotations to TypeDB.  | Implemented |
+| SharePoint annotation         | Edit annotations, copy team defaults, and save multiple file annotations to TypeDB.  | Implemented |
 | Standalone annotation         | Add projects, people, topics, and their relationships in a shared workspace.         | Implemented |
 | Personal project hours        | Review hours spent and remaining allocation on projects.                             | Unscheduled |
 | Colleague capacity            | Check a colleague's available capacity.                                              | Unscheduled |
@@ -96,19 +96,22 @@ Opening a drive or folder loads its contents on demand. [Browsing API](07-extern
 The team page can also start ingestion for selected files and folders and follow the operation. [Start ingestion](sharepoint-documents/selection-and-api.md#start-ingestion-from-the-annotation-interface)
 
 Open the side panel from **Edit team defaults** or **Edit** beside a file or folder.
-The editor can add entities, relations, and metadata, and search TypeDB for existing entities. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
+Checking an individual file for ingestion also opens its annotation with the file's Document and optional title ready to edit.
+Select an entity to see the relations it can play, then use an existing entity or create one inline where the relation permits it. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
 Existing entities can be linked and given new annotation metadata. Their existing fields are read-only.
 A contact card is edited inside its contact channel after selecting a person, project, or organization as the owner.
 
 **Fill empty sections** fills entities and relations independently.
 When copied relations need local entities, the editor includes the referenced entities even if the entities section already has values.
 **Replace all values** uses both sections from the team defaults.
-A file copy changes its draft until the editor saves.
-A folder copy asks for confirmation, then saves changes to the folder and its descendants item by item and reports any failures. [Editor](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/annotations/AnnotationPanel.tsx)
+A file copy updates the draft in the browser.
+A folder copy asks for confirmation, then saves folder templates and stages descendant file drafts in the browser for review. [Editor](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/annotations/AnnotationPanel.tsx)
 
-Save a file annotation, then select **Publish to TypeDB** to publish that saved version.
-A new Document entry represents the open file. Use the picker to link other existing documents.
-Republishing replaces the contribution from that file and retains facts supported by other sources.
+**Save annotation** writes the open file's annotation to TypeDB.
+**Save all document drafts** saves the drafts listed on the team page.
+Files save independently, and drafts that fail remain available for correction or retry.
+The Document shown in a file annotation represents the open file. Relation pickers can link existing entities.
+Saving again replaces the contribution from that file and retains facts supported by other sources.
 The effective project-default workflow is planned. [Annotation publication](09-data.md#annotation-publication)
 
 1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.
@@ -122,8 +125,8 @@ The [annotation requirements in issue #20](https://github.com/AIM-kennisplatform
 ### Standalone Annotation Journey
 
 Open **Standalone annotations** from the app navigation to create or open a named draft. The workspace is shared across teams.
-Add projects, people, topics, topic relations, contact channels, project participation or management, and employment. The organization picker can select an existing employer.
-Save the draft, then select **Publish to TypeDB**. The graph records the contribution under the draft's identity. [Standalone annotation API](07-external-interfaces.md#standalone-annotation-api)
+Select a project, person, or topic, then add its supported relations. An existing organization can own a contact channel or play the employer role in an employment relation.
+While editing, changes are cached in the browser. **Save annotation** writes the contribution to TypeDB under the annotation's identity. [Standalone annotation API](07-external-interfaces.md#standalone-annotation-api)
 
 ## Domain Glossary
 

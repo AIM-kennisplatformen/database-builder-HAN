@@ -445,7 +445,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnnotationPayload"
+                "$ref": "#/components/schemas/AnnotationSaveRequestBody"
               }
             }
           }
@@ -471,90 +471,8 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation/publish": {
-      "post": {
-        "tags": [
-          "Documents",
-          "Annotations"
-        ],
-        "summary": "Publish Drive Item Annotation",
-        "operationId": "publish_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_publish_post",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "\\S",
-              "title": "Group Id"
-            }
-          },
-          {
-            "name": "drive_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Drive Id"
-            }
-          },
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AnnotationPublishRequestBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AnnotationPublicationResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Target is not accessible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
-                }
-              }
-            }
-          },
           "409": {
-            "description": "Annotation publication conflicts with the current state",
+            "description": "Annotation save conflicts with the current state",
             "content": {
               "application/json": {
                 "schema": {
@@ -794,75 +712,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Standalone annotations"
-        ],
-        "summary": "Create Standalone Annotation",
-        "operationId": "create_standalone_annotation_api_v1_annotations_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StandaloneAnnotationCreateRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v1/annotations/entities": {
@@ -1077,89 +926,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StandaloneAnnotationResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/annotations/{annotation_id}/publish": {
-      "post": {
-        "tags": [
-          "Standalone annotations"
-        ],
-        "summary": "Publish Standalone Annotation",
-        "operationId": "publish_standalone_annotation_api_v1_annotations__annotation_id__publish_post",
-        "parameters": [
-          {
-            "name": "annotation_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Annotation Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StandaloneAnnotationPublishRequestBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandaloneAnnotationPublicationResponse"
                 }
               }
             }
@@ -1813,45 +1579,6 @@
         ],
         "title": "AnnotationProjectStructure"
       },
-      "AnnotationPublicationResponse": {
-        "properties": {
-          "published_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Published At"
-          },
-          "edited_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Edited At"
-          },
-          "published_by": {
-            "type": "string",
-            "title": "Published By"
-          }
-        },
-        "type": "object",
-        "required": [
-          "published_at",
-          "edited_at",
-          "published_by"
-        ],
-        "title": "AnnotationPublicationResponse"
-      },
-      "AnnotationPublishRequestBody": {
-        "properties": {
-          "edited_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Edited At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "edited_at"
-        ],
-        "title": "AnnotationPublishRequestBody"
-      },
       "AnnotationReferenceSource": {
         "type": "string",
         "enum": [
@@ -2115,6 +1842,31 @@
           "edited_at"
         ],
         "title": "AnnotationResponse"
+      },
+      "AnnotationSaveRequestBody": {
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/AnnotationPayload"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload",
+          "edited_at"
+        ],
+        "title": "AnnotationSaveRequestBody"
       },
       "AnnotationTopic": {
         "properties": {
@@ -2478,24 +2230,6 @@
         ],
         "title": "PublicError"
       },
-      "StandaloneAnnotationCreateRequestBody": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Name"
-          },
-          "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "payload"
-        ],
-        "title": "StandaloneAnnotationCreateRequestBody"
-      },
       "StandaloneAnnotationEntityResponse": {
         "properties": {
           "kind": {
@@ -2535,45 +2269,6 @@
           "error"
         ],
         "title": "StandaloneAnnotationErrorResponse"
-      },
-      "StandaloneAnnotationPublicationResponse": {
-        "properties": {
-          "edited_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Edited At"
-          },
-          "published_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Published At"
-          },
-          "published_by": {
-            "type": "string",
-            "title": "Published By"
-          }
-        },
-        "type": "object",
-        "required": [
-          "edited_at",
-          "published_at",
-          "published_by"
-        ],
-        "title": "StandaloneAnnotationPublicationResponse"
-      },
-      "StandaloneAnnotationPublishRequestBody": {
-        "properties": {
-          "edited_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Edited At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "edited_at"
-        ],
-        "title": "StandaloneAnnotationPublishRequestBody"
       },
       "StandaloneAnnotationResponse": {
         "properties": {
@@ -2646,8 +2341,15 @@
             "$ref": "#/components/schemas/AnnotationPayload"
           },
           "edited_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Edited At"
           }
         },

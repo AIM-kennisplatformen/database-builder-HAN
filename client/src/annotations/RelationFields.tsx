@@ -4,7 +4,10 @@ import { EntityPicker } from "./EntityPicker";
 import { EntityFields, MetadataFields, TextField } from "./Fields";
 import {
   entityLabels,
+  createEntity,
   getEntityLabel,
+  getNextLocalId,
+  getReferenceKey,
   getRelationReference,
   matchesReference,
   relationFields,
@@ -12,6 +15,7 @@ import {
   type AnnotationEntity,
   type AnnotationReference,
   type AnnotationRelation,
+  type EntityKind,
   type RelationRole,
 } from "./model";
 import { actionClass, fieldClass } from "./styles";
@@ -23,22 +27,30 @@ export function RelationFields({
   onChange,
   onEntityChange,
   allowDocuments,
+  anchor,
+  availableKinds,
 }: Readonly<{
   searchEntities: AnnotationEntitySearch;
   relation: AnnotationRelation;
   entities: AnnotationEntity[];
-  onChange: (relation: AnnotationRelation) => void;
+  onChange: (relation: AnnotationRelation, created?: AnnotationEntity) => void;
   onEntityChange: (entity: AnnotationEntity) => void;
   allowDocuments: boolean;
+  anchor?: AnnotationReference;
+  availableKinds: readonly EntityKind[];
 }>) {
   const { roles } = relationFields[relation.kind];
+  const anchorRole = roles.find((role) => {
+    const reference = getRelationReference(relation, role);
+    return reference && anchor && matchesReference(reference, anchor);
+  });
   const ownerSelected = roles.every(
     (role) => role.ownsEntity || getRelationReference(relation, role)?.id,
   );
   return (
     <div className="space-y-3">
       {roles
-        .filter((role) => !role.ownsEntity)
+        .filter((role) => !role.ownsEntity && role !== anchorRole)
         .map((role) => (
           <ReferenceField
             key={role.name}
@@ -50,7 +62,11 @@ export function RelationFields({
             }
             reference={getRelationReference(relation, role)}
             entities={entities}
-            onChange={(reference) => onChange(setRelationReference(relation, role, reference))}
+            availableKinds={availableKinds}
+            onEntityChange={onEntityChange}
+            onChange={(reference, created) =>
+              onChange(setRelationReference(relation, role, reference), created)
+            }
           />
         ))}
       {ownerSelected &&
@@ -96,13 +112,17 @@ function ReferenceField({
   role,
   reference,
   entities,
+  availableKinds,
+  onEntityChange,
   onChange,
 }: Readonly<{
   searchEntities: AnnotationEntitySearch;
   role: RelationRole;
   reference?: AnnotationReference;
   entities: AnnotationEntity[];
-  onChange: (reference: AnnotationReference) => void;
+  availableKinds: readonly EntityKind[];
+  onEntityChange: (entity: AnnotationEntity) => void;
+  onChange: (reference: AnnotationReference, created?: AnnotationEntity) => void;
 }>) {
   const [showSearch, setShowSearch] = useState(false);
   const [picked, setPicked] = useState<AnnotationEntityMatch>();
@@ -110,6 +130,7 @@ function ReferenceField({
   const selected = reference
     ? options.find((entity) => matchesReference(entity, reference))
     : undefined;
+  const creatable = availableKinds.filter((kind) => role.kinds.includes(kind));
   let label = reference?.id;
   if (selected) label = getEntityLabel(selected) || selected.id;
   else if (picked && reference && matchesReference(picked, reference)) label = picked.label;
@@ -149,14 +170,30 @@ function ReferenceField({
           </select>
         </label>
       )}
-      <button
-        type="button"
-        className={actionClass}
-        aria-expanded={showSearch}
-        onClick={() => setShowSearch(!showSearch)}
-      >
-        {showSearch ? "Close search" : "Find existing entity"}
-      </button>
+      {role.kinds.length > 0 && (
+        <button
+          type="button"
+          className={actionClass}
+          aria-expanded={showSearch}
+          onClick={() => setShowSearch(!showSearch)}
+        >
+          {showSearch ? "Close search" : "Find existing entity"}
+        </button>
+      )}
+      {creatable.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className={actionClass}
+          onClick={() => {
+            const entity = createEntity(kind, getNextLocalId(kind, entities), "local");
+            onChange(entity, entity);
+            setShowSearch(false);
+          }}
+        >
+          Create {entityLabels[kind].toLowerCase()}
+        </button>
+      ))}
       {showSearch && (
         <EntityPicker
           searchEntities={searchEntities}
@@ -168,10 +205,19 @@ function ReferenceField({
           }}
         />
       )}
+      {selected?.source === "local" && (
+        <div key={getReferenceKey(selected)}>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <EntityFields entity={selected} onChange={onEntityChange} />
+          </div>
+          {"metadata" in selected && (
+            <MetadataFields
+              entries={selected.metadata}
+              onChange={(metadata) => onEntityChange({ ...selected, metadata })}
+            />
+          )}
+        </div>
+      )}
     </fieldset>
   );
-}
-
-function getReferenceKey(reference: AnnotationReference) {
-  return JSON.stringify([reference.source, reference.kind, reference.id]);
 }

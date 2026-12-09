@@ -86,7 +86,7 @@ def _build_payload() -> dict[str, list[dict[str, object]]]:
 
 
 @pytest.mark.vcr("annotation_publication_lifecycle.yaml")
-async def test_publish_republish_and_replace_preserve_external_graph_facts(
+async def test_save_replace_and_clear_immediately_publish_and_preserve_external_graph_facts(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     imported_person_graph: None,
@@ -94,23 +94,12 @@ async def test_publish_republish_and_replace_preserve_external_graph_facts(
 ) -> None:
     _ = imported_person_graph
     payload = _build_payload()
-    saved = await api_client.put(ITEM_URL, json=payload)
+    saved = await api_client.put(ITEM_URL, json={"payload": payload, "edited_at": None})
     assert saved.status_code == 200
-    assert (
-        _read_graph(
-            'match $document isa document, has document_id $id; fetch {"id": $id };'
-        )
-        == []
-    )
-
-    published = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": saved.json()["edited_at"]}
-    )
-    assert published.status_code == 200
-    publication = published.json()
-    assert publication["edited_at"] == saved.json()["edited_at"]
-    assert publication["published_by"] == "operator"
-    assert datetime.fromisoformat(publication["published_at"]).tzinfo is not None
+    publication = saved.json()
+    assert publication["edited_by"] == "operator"
+    assert datetime.fromisoformat(publication["edited_at"]).tzinfo is not None
+    assert (await api_client.get(ITEM_URL)).json() == publication
     assert _read_document() == [
         {
             "id": DOCUMENT_ID,
@@ -131,8 +120,8 @@ async def test_publish_republish_and_replace_preserve_external_graph_facts(
     await _assert_publication_receipt(postgres, publication)
     graph_before = _read_graph_counts()
 
-    repeated = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": saved.json()["edited_at"]}
+    repeated = await api_client.put(
+        ITEM_URL, json={"payload": payload, "edited_at": None}
     )
     assert repeated.status_code == 200
     assert repeated.json()["edited_at"] == publication["edited_at"]
@@ -150,13 +139,10 @@ async def test_publish_republish_and_replace_preserve_external_graph_facts(
         "document": {"kind": "document", "source": "local", "id": "document-1"},
         "person": {"kind": "person", "source": "local", "id": "person-1"},
     }
-    revised = await api_client.put(ITEM_URL, json=changed)
-    assert revised.status_code == 200
-    replaced = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": revised.json()["edited_at"]}
+    replaced = await api_client.put(
+        ITEM_URL, json={"payload": changed, "edited_at": saved.json()["edited_at"]}
     )
     assert replaced.status_code == 200
-    assert replaced.json()["edited_at"] == revised.json()["edited_at"]
     assert _read_document()[0]["title"] == "Revised title"
     assert (
         _read_graph('match $relation isa! authoring; fetch { "kind": "authoring" };')
@@ -171,10 +157,12 @@ async def test_publish_republish_and_replace_preserve_external_graph_facts(
     _assert_imported_person_preserved()
     await _assert_publication_receipt(postgres, replaced.json())
 
-    cleared = await api_client.put(ITEM_URL, json={"entities": [], "relations": []})
-    assert cleared.status_code == 200
-    withdrawn = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": cleared.json()["edited_at"]}
+    withdrawn = await api_client.put(
+        ITEM_URL,
+        json={
+            "payload": {"entities": [], "relations": []},
+            "edited_at": replaced.json()["edited_at"],
+        },
     )
     assert withdrawn.status_code == 200
     assert _read_graph_counts() == {
@@ -192,7 +180,7 @@ async def test_publish_republish_and_replace_preserve_external_graph_facts(
 
 
 @pytest.mark.vcr("annotation_publication_conflict.yaml")
-async def test_publish_rejects_imported_attribute_changes_without_partial_graph_writes(
+async def test_save_rejects_imported_attribute_changes_without_saved_snapshot_or_graph_writes(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     imported_person_graph: None,
@@ -210,17 +198,16 @@ async def test_publish_rejects_imported_attribute_changes_without_partial_graph_
             "surname": "Editor overwrite",
         }
     )
-    saved = await api_client.put(ITEM_URL, json=payload)
-    assert saved.status_code == 200
     before = _read_graph_counts()
-    response = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": saved.json()["edited_at"]}
+    response = await api_client.put(
+        ITEM_URL, json={"payload": payload, "edited_at": None}
     )
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "annotation.publication_conflict"
     assert _read_graph_counts() == before
     _assert_imported_person_preserved()
     assert _read_document() == []
+    assert (await api_client.get(ITEM_URL)).json() is None
     cursor = await postgres.execute(
         """SELECT (SELECT COUNT(*) FROM annotation_publications),
                   (SELECT COUNT(*) FROM annotation_graph_support),
@@ -285,17 +272,17 @@ async def _read_support(postgres: AsyncConnection) -> list[tuple[object, ...]]:
 
 
 async def _assert_publication_receipt(
-    postgres: AsyncConnection, response: dict[str, str]
+    postgres: AsyncConnection, response: dict[str, object]
 ) -> None:
     cursor = await postgres.execute(
         """SELECT edited_at, published_at, published_by FROM annotation_publications
            WHERE drive_id = 'channel-drive' AND item_id = 'item-1'"""
     )
-    assert await cursor.fetchone() == (
-        datetime.fromisoformat(response["edited_at"]),
-        datetime.fromisoformat(response["published_at"]),
-        response["published_by"],
-    )
+    row = await cursor.fetchone()
+    assert row is not None
+    assert row[0] == datetime.fromisoformat(str(response["edited_at"]))
+    assert row[1].tzinfo is not None
+    assert row[2] == response["edited_by"]
     cursor = await postgres.execute(
         "SELECT COUNT(*) FROM annotation_publication_pending"
     )
@@ -303,7 +290,7 @@ async def _assert_publication_receipt(
 
 
 @pytest.mark.vcr("annotation_publication_stale.yaml")
-async def test_publish_rejects_an_editor_revision_that_was_replaced(
+async def test_save_rejects_stale_revision_and_preserves_latest_snapshot(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     imported_person_graph: None,
@@ -311,19 +298,23 @@ async def test_publish_rejects_an_editor_revision_that_was_replaced(
 ) -> None:
     _ = imported_person_graph
     payload = _build_payload()
-    saved = await api_client.put(ITEM_URL, json=payload)
+    saved = await api_client.put(ITEM_URL, json={"payload": payload, "edited_at": None})
     assert saved.status_code == 200
     payload["entities"][0]["title"] = "Another editor's saved title"
-    latest = await api_client.put(ITEM_URL, json=payload)
+    latest = await api_client.put(
+        ITEM_URL, json={"payload": payload, "edited_at": saved.json()["edited_at"]}
+    )
     assert latest.status_code == 200
     assert latest.json()["edited_at"] != saved.json()["edited_at"]
 
-    response = await api_client.post(
-        ITEM_URL + "/publish", json={"edited_at": saved.json()["edited_at"]}
+    payload["entities"][0]["title"] = "Stale editor title"
+    response = await api_client.put(
+        ITEM_URL, json={"payload": payload, "edited_at": saved.json()["edited_at"]}
     )
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "annotation.publication_conflict"
-    assert _read_document() == []
+    assert _read_document()[0]["title"] == "Another editor's saved title"
+    assert (await api_client.get(ITEM_URL)).json() == latest.json()
     _assert_imported_person_preserved()
     cursor = await postgres.execute(
         """SELECT payload, edited_at FROM annotation_drive_items
@@ -334,21 +325,19 @@ async def test_publish_rejects_an_editor_revision_that_was_replaced(
     assert row[0] == latest.json()["payload"]
     assert row[1] == datetime.fromisoformat(latest.json()["edited_at"])
     cursor = await postgres.execute("SELECT COUNT(*) FROM annotation_publications")
-    assert await cursor.fetchone() == (0,)
+    assert await cursor.fetchone() == (1,)
     assert vcr.all_played
 
 
 @pytest.mark.vcr("annotation_publication_recovery.yaml")
-async def test_publish_recovers_after_graph_commit_and_failed_receipt(
+async def test_save_recovers_after_graph_commit_and_failed_receipt(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     imported_person_graph: None,
     vcr: Cassette,
 ) -> None:
     _ = imported_person_graph
-    saved = await api_client.put(ITEM_URL, json=_build_payload())
-    assert saved.status_code == 200
-    body = {"edited_at": saved.json()["edited_at"]}
+    body = {"payload": _build_payload(), "edited_at": None}
     _ = await postgres.execute(
         """CREATE FUNCTION test_fail_annotation_receipt() RETURNS trigger AS $$
            BEGIN RAISE EXCEPTION 'annotation receipt interrupted'; END;
@@ -359,7 +348,7 @@ async def test_publish_recovers_after_graph_commit_and_failed_receipt(
            FOR EACH ROW EXECUTE FUNCTION test_fail_annotation_receipt()"""
     )
     try:
-        failed = await api_client.post(ITEM_URL + "/publish", json=body)
+        failed = await api_client.put(ITEM_URL, json=body)
     finally:
         _ = await postgres.execute(
             "DROP TRIGGER test_fail_annotation_receipt ON annotation_publications"
@@ -368,15 +357,68 @@ async def test_publish_recovers_after_graph_commit_and_failed_receipt(
     assert failed.status_code == 500
     assert _read_document()[0]["title"] == "Editor title"
     assert await _read_support(postgres) == []
+    assert (await api_client.get(ITEM_URL)).json() is None
     cursor = await postgres.execute(
         "SELECT COUNT(*) FROM annotation_publication_pending"
     )
     assert await cursor.fetchone() == (1,)
     graph_before = _read_graph_counts()
 
-    recovered = await api_client.post(ITEM_URL + "/publish", json=body)
+    recovered = await api_client.put(ITEM_URL, json=body)
     assert recovered.status_code == 200
     assert _read_graph_counts() == graph_before
     assert await _read_support(postgres)
     await _assert_publication_receipt(postgres, recovered.json())
+    assert vcr.all_played
+
+
+@pytest.mark.vcr("annotation_direct_save_conflict.yaml")
+async def test_conflicting_replacement_preserves_the_saved_graph_and_snapshot(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    imported_person_graph: None,
+    vcr: Cassette,
+) -> None:
+    _ = imported_person_graph
+    payload = _build_payload()
+    saved = await api_client.put(ITEM_URL, json={"payload": payload, "edited_at": None})
+    assert saved.status_code == 200
+    graph_before = _read_graph_counts()
+    support_before = await _read_support(postgres)
+    payload["entities"][0]["title"] = "Rejected replacement"
+    payload["entities"].append(
+        {
+            "kind": "person",
+            "source": "graph",
+            "id": "imported-person",
+            "surname": "Overwrite",
+        }
+    )
+    rejected = await api_client.put(
+        ITEM_URL, json={"payload": payload, "edited_at": saved.json()["edited_at"]}
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "annotation.publication_conflict"
+    assert (await api_client.get(ITEM_URL)).json() == saved.json()
+    assert _read_document()[0]["title"] == "Editor title"
+    assert _read_graph_counts() == graph_before
+    assert await _read_support(postgres) == support_before
+    _assert_imported_person_preserved()
+    await _assert_publication_receipt(postgres, saved.json())
+    assert vcr.all_played
+
+
+@pytest.mark.vcr("annotation_unpublished_snapshot.yaml")
+async def test_file_read_omits_a_snapshot_that_has_no_successful_publication(
+    api_client: httpx.AsyncClient, postgres: AsyncConnection, vcr: Cassette
+) -> None:
+    _ = api_client
+    _ = await postgres.execute(
+        """INSERT INTO annotation_drive_items (drive_id, item_id, payload, edited_by)
+           VALUES ('channel-drive', 'item-1', '{"entities": [], "relations": []}'::jsonb, 'editor')"""
+    )
+    response = await api_client.get(ITEM_URL)
+    assert response.status_code == 200
+    assert response.json() is None
+    assert _read_document() == []
     assert vcr.all_played

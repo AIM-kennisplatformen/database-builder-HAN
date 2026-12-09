@@ -65,13 +65,19 @@ class AnnotationStorePostgres(PoolStorePostgres):
             return _parse_written_annotation(await cursor.fetchone())
 
     async def get_drive_item_annotation(
-        self, drive_id: str, item_id: str
+        self, drive_id: str, item_id: str, *, published_only: bool = False
     ) -> SavedAnnotation | None:
         async with self._pool.connection() as connection:
             cursor = await connection.execute(
-                """SELECT payload, edited_by, edited_at
-                   FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s""",
-                (drive_id, item_id),
+                """SELECT item.payload, item.edited_by, item.edited_at
+                   FROM annotation_drive_items AS item
+                   WHERE item.drive_id = %s AND item.item_id = %s
+                     AND (NOT %s OR EXISTS (
+                       SELECT 1 FROM annotation_publications AS publication
+                       WHERE (publication.drive_id, publication.item_id, publication.edited_at) =
+                             (item.drive_id, item.item_id, item.edited_at)
+                     ))""",
+                (drive_id, item_id, published_only),
             )
             row = await cursor.fetchone()
             return _parse_annotation(row) if row is not None else None

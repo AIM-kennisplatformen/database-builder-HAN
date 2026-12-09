@@ -169,4 +169,13 @@ interactions:
   - *id006
   - *id007
   - *id008
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - *id007
+  - *id008
+  - *id009
 version: 1

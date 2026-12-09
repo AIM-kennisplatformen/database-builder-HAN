@@ -39,11 +39,13 @@ export function TeamIngestion({
   groupId,
   drives,
   renderAnnotationAction,
+  onFileSelected,
   hasUnsavedAnnotation = false,
 }: {
   groupId: string;
   drives: Drive[];
   renderAnnotationAction?: (entry: DriveTreeEntry) => ReactNode;
+  onFileSelected?: (entry: DriveTreeEntry, input: HTMLInputElement) => boolean;
   hasUnsavedAnnotation?: boolean;
 }) {
   const [rules, setRules] = useState<SelectionRule[]>([]);
@@ -158,7 +160,10 @@ export function TeamIngestion({
         title={supported ? undefined : "Unsupported file type"}
         className="size-4 shrink-0 align-middle accent-sky-800 enabled:cursor-pointer disabled:opacity-50"
         onChange={(event) => {
-          const change = { ...entry, selected: event.currentTarget.checked };
+          const input = event.currentTarget;
+          if (input.checked && entry.kind === "file" && onFileSelected?.(entry, input) === false)
+            return;
+          const change = { ...entry, selected: input.checked };
           setRules((previous) => updateSelection(previous, change));
         }}
       />

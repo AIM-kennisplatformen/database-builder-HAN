@@ -14,21 +14,17 @@
 
 ## Saved annotations
 
-PostgreSQL stores team defaults by Microsoft Graph group ID and folder and file annotations by drive and item ID.
-If the same item appears under two teams, both teams refer to the same saved annotation.
-Names and paths can change without losing the annotation, and a file can be annotated before ingestion.
-Each save records the latest editor and edit time. [PostgreSQL migration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/019_annotations.py)
-
-The saved payload validates editable fields, relation roles, and references to entities defined in the same annotation.
-References to existing graph entities are resolved when a saved file annotation is published.
-The annotation API reads and replaces these saved records. [Annotation editing API](07-external-interfaces.md#annotation-editing-api) · [Annotation payload](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/models/annotations.py) · [Storage adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/store.py)
+PostgreSQL stores team defaults by Microsoft Graph group ID and folder templates by drive and item ID.
+The browser cache retains unsaved file and standalone edits on the current browser profile.
+For a file or standalone annotation, PostgreSQL records the editor payload and revision as a committed snapshot alongside provenance after the graph write succeeds.
+File snapshots use drive and item IDs, so a rename or move inside the same drive retains the saved annotation and teams with access to the same item see the same saved revision. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
 
 ## Annotation publication
 
-The editor publishes a specific saved revision. File annotations use the open SharePoint file as the document identity. Standalone annotations use a stable draft ID and can publish graph facts without creating a document.
+Saving a draft submits its payload and the committed revision it was based on. File annotations use the open SharePoint file as the document identity. Standalone annotations use a client-generated UUID and can contribute graph facts without creating a document.
 Both types can reference existing graph entities by their graph IDs.
 Publication applies the graph changes in a single TypeDB transaction.
-PostgreSQL records the publisher and revision, the facts each file annotation supports, and a pending publication that can be replayed after an interruption.
+PostgreSQL journals the operation before the TypeDB commit. Afterwards it records the committed editor snapshot, publisher, and fact support in a single transaction. The next save recovers a pending operation after an interruption.
 Republishing can remove a graph fact created by annotation when the draft stops contributing it and no file or standalone annotation supports it.
 Facts that were already present when first referenced remain in the graph. [Publication adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/publisher.py)
 

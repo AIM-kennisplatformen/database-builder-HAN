@@ -1,4 +1,4 @@
-"""Manage standalone annotation drafts and explicit graph publication."""
+"""Read and save standalone annotation graph contributions."""
 
 from datetime import datetime
 from typing import Annotated, Literal
@@ -18,13 +18,12 @@ from dependencies import (
 )
 from domain.models.annotation_publication import AnnotationPublicationConflict
 from domain.models.annotations import AnnotationPayload
+from domain.use_cases.annotation_projection import validate_standalone_annotation
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.publisher import (
-    AnnotationDraftNotFound,
     AnnotationPublisherPostgres,
 )
 from infrastructure.annotations.workspace import (
-    StandaloneAnnotationChanged,
     StandaloneAnnotationNotFound,
     StandaloneAnnotationStorePostgres,
 )
@@ -52,23 +51,10 @@ class StandaloneAnnotationResponse(StandaloneAnnotationSummaryResponse):
     payload: AnnotationPayload
 
 
-class StandaloneAnnotationCreateRequestBody(BaseModel):
+class StandaloneAnnotationSaveRequestBody(BaseModel):
     name: AnnotationName
     payload: AnnotationPayload
-
-
-class StandaloneAnnotationSaveRequestBody(StandaloneAnnotationCreateRequestBody):
-    edited_at: datetime
-
-
-class StandaloneAnnotationPublishRequestBody(BaseModel):
-    edited_at: datetime
-
-
-class StandaloneAnnotationPublicationResponse(BaseModel):
-    edited_at: datetime
-    published_at: datetime
-    published_by: str
+    edited_at: datetime | None
 
 
 class StandaloneAnnotationErrorResponse(BaseModel):
@@ -90,30 +76,18 @@ def _build_error_response(error: PublicError) -> JSONResponse:
     )
 
 
-def _describe_standalone_error(
-    exc: Exception, *, publishing: bool = False
-) -> PublicError:
-    if isinstance(exc, (StandaloneAnnotationNotFound, AnnotationDraftNotFound)):
+def _describe_standalone_error(exc: Exception) -> PublicError:
+    if isinstance(exc, StandaloneAnnotationNotFound):
         return PublicError(
             code="annotation.not_found",
             http_status=404,
             detail="Annotation was not found",
         )
-    if isinstance(exc, StandaloneAnnotationChanged):
-        return PublicError(
-            code="annotation.draft_changed",
-            http_status=409,
-            detail="The draft has changed. Reopen it before saving",
-        )
     if isinstance(exc, AnnotationPublicationConflict):
         return PublicError(
-            code="annotation.publication_conflict"
-            if publishing
-            else "annotation.invalid_scope",
-            http_status=409 if publishing else 422,
-            detail="Annotation publication conflicts with the current state"
-            if publishing
-            else str(exc),
+            code="annotation.save_conflict",
+            http_status=409,
+            detail=str(exc),
         )
     return MetadataErrorMapper.describe(exc)
 
@@ -122,11 +96,10 @@ def _build_failure_response(
     exc: Exception,
     *,
     annotation_id: UUID | None = None,
-    publishing: bool = False,
 ) -> JSONResponse:
-    error = _describe_standalone_error(exc, publishing=publishing)
+    error = _describe_standalone_error(exc)
     log_api_failure(
-        "annotation.workspace.publish" if publishing else "annotation.workspace",
+        "annotation.workspace",
         exc,
         error,
         identifiers={"annotation_id": annotation_id},
@@ -162,21 +135,6 @@ async def list_standalone_annotations(
             for annotation in annotations
         ]
     except Exception as exc:  # noqa: BLE001 - avoid exposing persistence errors
-        return _build_failure_response(exc)
-
-
-@router.post("", response_model=StandaloneAnnotationResponse, status_code=201)
-async def create_standalone_annotation(
-    body: StandaloneAnnotationCreateRequestBody,
-    user_id: CurrentGraphUser,
-    store: WorkspaceStore,
-) -> StandaloneAnnotationResponse | JSONResponse:
-    try:
-        annotation = await store.create_annotation(
-            body.name, body.payload, edited_by=user_id
-        )
-        return StandaloneAnnotationResponse.model_validate(annotation)
-    except Exception as exc:  # noqa: BLE001 - map validation and persistence failures
         return _build_failure_response(exc)
 
 
@@ -220,44 +178,36 @@ async def save_standalone_annotation(
     annotation_id: UUID,
     body: StandaloneAnnotationSaveRequestBody,
     user_id: CurrentGraphUser,
-    store: WorkspaceStore,
-) -> StandaloneAnnotationResponse | JSONResponse:
-    try:
-        annotation = await store.save_annotation(
-            annotation_id,
-            body.name,
-            body.payload,
-            edited_by=user_id,
-            expected_edited_at=body.edited_at,
-        )
-        return StandaloneAnnotationResponse.model_validate(annotation)
-    except Exception as exc:  # noqa: BLE001 - map stale and persistence failures
-        return _build_failure_response(exc, annotation_id=annotation_id)
-
-
-@router.post(
-    "/{annotation_id}/publish", response_model=StandaloneAnnotationPublicationResponse
-)
-async def publish_standalone_annotation(
-    annotation_id: UUID,
-    body: StandaloneAnnotationPublishRequestBody,
-    user_id: CurrentGraphUser,
     publisher: Annotated[
         AnnotationPublisherPostgres, Depends(get_annotation_publisher)
     ],
-) -> StandaloneAnnotationPublicationResponse | JSONResponse:
+) -> StandaloneAnnotationResponse | JSONResponse:
     try:
-        publication = await publisher.publish_standalone(
+        validate_standalone_annotation(body.payload)
+    except AnnotationPublicationConflict as exc:
+        return _build_error_response(
+            PublicError(
+                code="annotation.invalid_scope",
+                http_status=422,
+                detail=str(exc),
+            )
+        )
+    try:
+        publication = await publisher.save_standalone(
             annotation_id,
+            body.name,
+            body.payload,
             published_by=user_id,
             expected_edited_at=body.edited_at,
         )
-        return StandaloneAnnotationPublicationResponse(
+        return StandaloneAnnotationResponse(
+            id=annotation_id,
+            name=body.name,
+            payload=body.payload,
+            edited_by=publication.published_by,
             edited_at=publication.edited_at,
             published_at=publication.published_at,
-            published_by=publication.published_by,
+            published_revision_at=publication.edited_at,
         )
-    except Exception as exc:  # noqa: BLE001 - map conflicts and publication failures
-        return _build_failure_response(
-            exc, annotation_id=annotation_id, publishing=True
-        )
+    except Exception as exc:  # noqa: BLE001 - map stale and persistence failures
+        return _build_failure_response(exc, annotation_id=annotation_id)

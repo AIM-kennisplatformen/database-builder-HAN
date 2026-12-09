@@ -102,25 +102,11 @@ interactions:
         code: 200
         message: OK
   - *id001
-  - *id002
-  - *id003
-  - *id004
-  - *id005
-  - *id006
-  - *id001
-  - *id001
   - *id001
   - *id002
   - *id003
   - *id004
   - *id005
   - *id006
-  - *id001
-  - *id002
-  - *id003
-  - *id004
-  - *id005
-  - *id006
-  - *id001
   - *id001
 version: 1

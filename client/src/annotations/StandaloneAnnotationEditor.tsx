@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getStandaloneAnnotation,
-  publishStandaloneAnnotation,
   saveStandaloneAnnotation,
   searchStandaloneEntities,
   type AnnotationPayload,
@@ -9,7 +8,8 @@ import {
 } from "../api/client";
 import { useApiData } from "../api/useApiData";
 import { RequestError } from "../components/RequestStatus";
-import { EntityList, RelationList } from "./EditorLists";
+import type { StandaloneDraft } from "./browserDrafts";
+import { AnnotationEntities } from "./EditorLists";
 import { TextField } from "./Fields";
 import { hasIncompleteRelation, type EntityKind, type RelationKind } from "./model";
 import { actionClass } from "./styles";
@@ -29,7 +29,7 @@ const emptyDraft: AnnotationPayload = { entities: [], relations: [] };
 
 type EditorEvents = {
   onSaved: (record: StandaloneAnnotation) => void;
-  onDirtyChange: (dirty: boolean) => void;
+  onDraftChange: (draft: StandaloneDraft | null) => void;
   onBusyChange: (busy: boolean) => void;
 };
 
@@ -37,17 +37,21 @@ export function StandaloneAnnotationEditor({
   id,
   onClose,
   busy,
+  cached,
+  isNew,
   ...events
 }: Readonly<
   EditorEvents & {
-    id: string | null;
+    id: string;
+    cached?: StandaloneDraft;
+    isNew: boolean;
     onClose: () => void;
     busy: boolean;
   }
 >) {
   const load = useCallback(
-    (signal: AbortSignal) => (id ? getStandaloneAnnotation(id, signal) : Promise.resolve(null)),
-    [id],
+    (signal: AbortSignal) => (isNew ? Promise.resolve(null) : getStandaloneAnnotation(id, signal)),
+    [id, isNew],
   );
   const result = useApiData(load);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -62,7 +66,7 @@ export function StandaloneAnnotationEditor({
     >
       <header className="mb-4 flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <h2 id="workspace-editor" ref={heading} tabIndex={-1} className="text-lg font-semibold">
-          {id ? "Edit annotation" : "New annotation"}
+          {isNew ? "New annotation" : "Edit annotation"}
         </h2>
         <button type="button" className={actionClass} onClick={onClose} disabled={busy}>
           Close editor
@@ -70,25 +74,32 @@ export function StandaloneAnnotationEditor({
       </header>
       {result.status === "loading" && <output>Loading annotation…</output>}
       {result.status === "error" && <RequestError {...result} />}
-      {result.status === "ready" && <StandaloneAnnotationForm initial={result.data} {...events} />}
+      {result.status === "ready" && (
+        <StandaloneAnnotationForm id={id} cached={cached} initial={result.data} {...events} />
+      )}
     </aside>
   );
 }
 
 function StandaloneAnnotationForm({
+  id,
+  cached,
   initial,
   onSaved,
-  onDirtyChange,
+  onDraftChange,
   onBusyChange,
 }: Readonly<
   EditorEvents & {
+    id: string;
+    cached?: StandaloneDraft;
     initial: StandaloneAnnotation | null;
   }
 >) {
   const [saved, setSaved] = useState(initial);
-  const [name, setName] = useState(initial?.name ?? "");
-  const [draft, setDraft] = useState(initial?.payload ?? emptyDraft);
-  const [busy, setBusy] = useState<"save" | "publish">();
+  const [name, setName] = useState(cached?.name ?? initial?.name ?? "");
+  const [draft, setDraft] = useState(cached?.payload ?? initial?.payload ?? emptyDraft);
+  const [busy, setBusy] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
   const active = useRef<AbortController | null>(null);
   const dirty =
@@ -97,31 +108,51 @@ function StandaloneAnnotationForm({
   const incomplete = hasIncompleteRelation(draft.relations, draft.entities);
   const canSave = dirty && name.trim() !== "" && !incomplete;
 
-  useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
   useEffect(() => () => active.current?.abort(), []);
 
-  async function runWrite(
-    kind: "save" | "publish",
-    write: (signal: AbortSignal) => Promise<StandaloneAnnotation>,
-  ) {
+  function updateDraft(nextName: string, nextPayload: AnnotationPayload) {
+    setName(nextName);
+    setDraft(nextPayload);
+    setMessage(undefined);
+    const changed =
+      nextName !== (saved?.name ?? "") ||
+      JSON.stringify(nextPayload) !== JSON.stringify(saved?.payload ?? emptyDraft);
+    onDraftChange(
+      changed
+        ? {
+            id,
+            name: nextName,
+            payload: nextPayload,
+            editedAt: cached ? cached.editedAt : (saved?.edited_at ?? null),
+          }
+        : null,
+    );
+  }
+
+  async function save() {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
-    setBusy(kind);
+    setBusy(true);
     onBusyChange(true);
     setMessage(undefined);
     try {
-      const updated = await write(controller.signal);
+      const updated = await saveStandaloneAnnotation(
+        id,
+        name.trim(),
+        draft,
+        cached ? cached.editedAt : (saved?.edited_at ?? null),
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       setSaved(updated);
       setDraft(updated.payload);
       setName(updated.name);
       setMessage({
         error: false,
-        text: kind === "save" ? "Annotation saved." : "Published to TypeDB.",
+        text: "Annotation saved to TypeDB.",
       });
+      onDraftChange(null);
       onSaved(updated);
     } catch (error) {
       if (!controller.signal.aborted)
@@ -132,7 +163,7 @@ function StandaloneAnnotationForm({
     } finally {
       active.current = null;
       if (!controller.signal.aborted) {
-        setBusy(undefined);
+        setBusy(false);
         onBusyChange(false);
       }
     }
@@ -143,26 +174,22 @@ function StandaloneAnnotationForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSave)
-          void runWrite("save", (signal) =>
-            saveStandaloneAnnotation(name.trim(), draft, saved, signal),
-          );
+        if (canSave) void save();
       }}
     >
-      <fieldset disabled={busy !== undefined} className="min-w-0 space-y-4">
-        <TextField label="Draft name" value={name} onChange={setName} />
-        <EntityList
-          searchEntities={searchStandaloneEntities}
-          entities={draft.entities}
-          availableKinds={entityKinds}
-          onChange={(entities) => setDraft({ ...draft, entities })}
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
+        <TextField
+          label="Draft name"
+          value={name}
+          onChange={(value) => updateDraft(value, draft)}
         />
-        <RelationList
+        <AnnotationEntities
+          key={editorVersion}
           searchEntities={searchStandaloneEntities}
           payload={draft}
+          availableKinds={entityKinds}
           availableRelations={relationKinds}
-          allowDocuments={false}
-          onChange={setDraft}
+          onChange={(payload) => updateDraft(name, payload)}
         />
       </fieldset>
       <footer className="space-y-2 border-t border-slate-200 pt-4">
@@ -174,34 +201,31 @@ function StandaloneAnnotationForm({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="submit"
-            disabled={!canSave || busy !== undefined}
+            disabled={!canSave || busy}
             className="cursor-pointer rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:cursor-default disabled:bg-slate-400"
           >
-            {busy === "save" ? "Saving…" : "Save annotation"}
+            {busy ? "Saving…" : "Save annotation"}
           </button>
-          <button
-            type="button"
-            className={actionClass}
-            disabled={!saved || dirty || busy !== undefined}
-            onClick={() => {
-              if (!saved || dirty) return;
-              void runWrite("publish", async (signal) => {
-                const receipt = await publishStandaloneAnnotation(saved, signal);
-                return {
-                  ...saved,
-                  published_at: receipt.published_at,
-                  published_revision_at: receipt.edited_at,
-                };
-              });
-            }}
-          >
-            {busy === "publish" ? "Publishing…" : "Publish to TypeDB"}
-          </button>
-          {dirty && <span className="text-sm text-slate-700">Unsaved changes</span>}
+          {cached && (
+            <button
+              type="button"
+              className={actionClass}
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Discard this browser draft?")) {
+                  updateDraft(saved?.name ?? "", saved?.payload ?? emptyDraft);
+                  setEditorVersion((version) => version + 1);
+                }
+              }}
+            >
+              Discard draft
+            </button>
+          )}
+          {dirty && <span className="text-sm text-slate-700">Browser draft</span>}
         </div>
         {saved?.published_at && (
           <p className="text-xs text-slate-600">
-            Last published {new Date(saved.published_at).toLocaleString()}
+            Last saved {new Date(saved.published_at).toLocaleString()}
           </p>
         )}
         {message?.error && (

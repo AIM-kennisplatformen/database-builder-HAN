@@ -6,6 +6,7 @@ import {
   type AnnotationResponse,
   type AnnotationTarget,
 } from "../api/client";
+import type { AnnotationFile, FileDraft } from "./browserDrafts";
 import {
   getNextLocalId,
   getRelationReference,
@@ -94,6 +95,39 @@ async function listFolderTargets(groupId: string, root: DriveItem, signal: Abort
 }
 
 type CopyProgress = { processed: number; total: number };
+type FileDraftTargets = {
+  get: (file: AnnotationFile) => FileDraft | undefined;
+  stage: (file: AnnotationFile, draft: FileDraft) => void;
+};
+
+async function copyDefaultsToTarget(
+  groupId: string,
+  item: DriveItem,
+  defaults: AnnotationPayload,
+  mode: CopyMode,
+  signal: AbortSignal,
+  fileDrafts: FileDraftTargets,
+) {
+  const current = await getAnnotation(groupId, item, signal);
+  signal.throwIfAborted();
+  const file = item.kind === "file" ? { ...item, kind: "file" as const } : undefined;
+  const draft = file && fileDrafts.get(file);
+  const before = draft?.payload ?? current?.payload ?? emptyAnnotation;
+  const payload = copyDefaults(before, defaults, mode);
+  if (JSON.stringify(payload) === JSON.stringify(before)) {
+    return { outcome: "unchanged" as const, stored: current };
+  }
+  if (file) {
+    fileDrafts.stage(file, {
+      target: file,
+      editedAt: draft ? draft.editedAt : (current?.edited_at ?? null),
+      payload,
+    });
+    return { outcome: "staged" as const, stored: current };
+  }
+  const stored = await saveAnnotation(groupId, item, payload, signal);
+  return { outcome: "updated" as const, stored };
+}
 
 export async function copyFolderDefaults(
   groupId: string,
@@ -102,25 +136,25 @@ export async function copyFolderDefaults(
   mode: CopyMode,
   signal: AbortSignal,
   onProgress: (progress: CopyProgress) => void,
+  fileDrafts: FileDraftTargets,
 ) {
   const items = await listFolderTargets(groupId, target, signal);
   const failures: { path: string; message: string }[] = [];
-  let updated = 0;
-  let unchanged = 0;
+  const outcomes = { updated: 0, staged: 0, unchanged: 0 };
   let folderAnnotation: AnnotationResponse | null | undefined;
   onProgress({ processed: 0, total: items.length });
   for (const item of items) {
     signal.throwIfAborted();
     try {
-      const current = await getAnnotation(groupId, item, signal);
-      const payload = copyDefaults(current?.payload ?? emptyAnnotation, defaults, mode);
-      const unchangedPayload =
-        JSON.stringify(payload) === JSON.stringify(current?.payload ?? emptyAnnotation);
-      const stored = unchangedPayload
-        ? current
-        : await saveAnnotation(groupId, item, payload, signal);
-      if (unchangedPayload) unchanged += 1;
-      else updated += 1;
+      const { outcome, stored } = await copyDefaultsToTarget(
+        groupId,
+        item,
+        defaults,
+        mode,
+        signal,
+        fileDrafts,
+      );
+      outcomes[outcome] += 1;
       if (item === target) folderAnnotation = stored;
     } catch (error) {
       signal.throwIfAborted();
@@ -129,7 +163,10 @@ export async function copyFolderDefaults(
         message: error instanceof Error ? error.message : "Copy failed.",
       });
     }
-    onProgress({ processed: updated + unchanged + failures.length, total: items.length });
+    onProgress({
+      processed: outcomes.updated + outcomes.staged + outcomes.unchanged + failures.length,
+      total: items.length,
+    });
   }
-  return { updated, unchanged, failures, folderAnnotation };
+  return { ...outcomes, failures, folderAnnotation };
 }

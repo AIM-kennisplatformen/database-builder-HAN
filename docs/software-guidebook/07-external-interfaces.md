@@ -21,25 +21,25 @@ The interface submits confirmed file selections to the ingestion endpoint and di
 
 ## Annotation editing API
 
-| Methods      | Path relative to `/api/v1/documents`                                      | Purpose                                                     |
-| ------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `GET`, `PUT` | `/groups/{group_id}/annotation-defaults`                                  | Read or replace a team's defaults.                          |
-| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation`         | Read or replace the annotation of a folder or file.         |
-| `POST`       | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation/publish` | Publish a saved file annotation by `edited_at`.             |
-| `GET`        | `/groups/{group_id}/annotation-entities`                                  | Find graph references by entity `kind` and search term `q`. |
+| Methods      | Path relative to `/api/v1/documents`                              | Purpose                                                     |
+| ------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET`, `PUT` | `/groups/{group_id}/annotation-defaults`                          | Read or replace a team's defaults.                          |
+| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation` | Read or replace the annotation of a folder or file.         |
+| `GET`        | `/groups/{group_id}/annotation-entities`                          | Find graph references by entity `kind` and search term `q`. |
 
-A read returns `null` when the caller can access the target and it has no saved annotation.
-A save takes the typed annotation payload and returns the saved payload, current Graph operator ID, and edit time.
-An empty payload saves an empty annotation. [Saved annotations](09-data.md#saved-annotations) · [OpenAPI contract](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/openapi.json)
+A read returns `null` if an accessible file has no committed annotation or a folder has no template.
+A team save takes the typed annotation payload directly. A folder or file save takes `{payload, edited_at}`.
+For files, pass `null` for the first save or the `edited_at` returned by the last read.
+A successful save returns the saved payload, current Graph operator ID, and revision time. [Saved annotations](09-data.md#saved-annotations) · [OpenAPI contract](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/openapi.json)
 
 The operator must still belong to the group for both reads and saves.
 Item routes also verify the drive's current association with the group and the operator's access to the item by ID.
 For private and shared channels, the API follows parent IDs to verify that the item is inside the discovered channel folder.
 Inaccessible groups, drives, and items return `404`. [Annotation routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/annotations.py) · [Microsoft Graph drive item lookup](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
 
-Publication rechecks access to the selected file and any referenced SharePoint documents.
-It returns the publisher, publication time, and saved revision time.
-A stale revision or a conflict with existing graph data returns `409`. [Publication and provenance](09-data.md#annotation-publication)
+A file save writes to TypeDB and records the committed snapshot and provenance in PostgreSQL.
+A stale revision or a conflict with existing graph data returns `409`.
+The team interface makes a separate request per file in a batch. [Publication and provenance](09-data.md#annotation-publication)
 
 Search returns an ID, kind, graph source, and label for each result.
 Contact cards match the associated person, project, or organization name and use that name as the label.
@@ -47,14 +47,14 @@ Documents match their title or filename and appear only after a live SharePoint 
 
 ## Standalone Annotation API
 
-The `/api/v1/annotations` endpoints list, create, and update named workspace drafts independently of the drive browser.
+The `/api/v1/annotations` endpoints list and read committed workspace annotations independently of the drive browser.
 `GET /api/v1/annotations/entities` searches people, projects, topics, and organizations in TypeDB.
-Lists, draft reads, and entity searches use PostgreSQL or TypeDB directly.
-Creating, saving, or publishing a draft records the signed-in Microsoft Graph operator. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/standalone_annotations.py)
+Reads and searches use PostgreSQL or TypeDB directly.
 
-A create request sends a `name` and typed `payload`.
-Update and `POST /api/v1/annotations/{annotation_id}/publish` require the saved `edited_at` value and return `409` if the revision has changed.
-Publication uses the same fact ownership and recovery as file annotation publication. [Annotation publication](09-data.md#annotation-publication)
+`PUT /api/v1/annotations/{annotation_id}` takes `{name, payload, edited_at}`. For a new annotation, the caller supplies a UUID and a `null` revision.
+A save records the signed-in Microsoft Graph operator and returns `409` for a stale revision or graph conflict.
+Workspace payloads support project participation and management and exclude document references.
+The workspace uses the same fact ownership and recovery as a file save. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/standalone_annotations.py) · [Annotation publication](09-data.md#annotation-publication)
 
 ## Inputs
 

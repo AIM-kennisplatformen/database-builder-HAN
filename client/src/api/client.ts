@@ -58,32 +58,18 @@ export async function getStandaloneAnnotation(id: string, signal: AbortSignal) {
 }
 
 export async function saveStandaloneAnnotation(
+  id: string,
   name: string,
   payload: AnnotationPayload,
-  previous: StandaloneAnnotation | null,
+  editedAt: string | null,
   signal: AbortSignal,
 ) {
-  const { data, error, response } = previous
-    ? await client.PUT(standaloneItemPath, {
-        params: { path: { annotation_id: previous.id } },
-        body: { name, payload, edited_at: previous.edited_at },
-        signal,
-      })
-    : await client.POST(standalonePath, { body: { name, payload }, signal });
-  if (!data) throw workspaceError("Could not save this annotation", error, response.status);
-  return data;
-}
-
-export async function publishStandaloneAnnotation(
-  annotation: StandaloneAnnotation,
-  signal: AbortSignal,
-) {
-  const { data, error, response } = await client.POST(`${standaloneItemPath}/publish`, {
-    params: { path: { annotation_id: annotation.id } },
-    body: { edited_at: annotation.edited_at },
+  const { data, error, response } = await client.PUT(standaloneItemPath, {
+    params: { path: { annotation_id: id } },
+    body: { name, payload, edited_at: editedAt },
     signal,
   });
-  if (!data) throw workspaceError("Could not publish this annotation", error, response.status);
+  if (!data) throw workspaceError("Could not save this annotation", error, response.status);
   return data;
 }
 
@@ -96,25 +82,6 @@ export const searchStandaloneEntities: AnnotationEntitySearch = async (kind, q, 
   if (!data) throw workspaceError("Could not search existing entities", error, response.status);
   return data;
 };
-
-export async function publishAnnotation(
-  groupId: string,
-  target: Exclude<AnnotationTarget, { kind: "team" }>,
-  editedAt: string,
-  signal: AbortSignal,
-) {
-  const { data, error, response } = await client.POST(`${itemAnnotationPath}/publish`, {
-    params: { path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId } },
-    body: { edited_at: editedAt },
-    signal,
-  });
-  if (!data) {
-    const detail =
-      error && typeof error === "object" && "error" in error ? error.error.detail : undefined;
-    throw new Error(detail ?? `Could not publish this annotation (HTTP ${response.status}).`);
-  }
-  return data;
-}
 
 export async function getAnnotation(
   groupId: string,
@@ -139,6 +106,7 @@ export async function saveAnnotation(
   target: AnnotationTarget,
   body: AnnotationPayload,
   signal: AbortSignal,
+  editedAt: string | null = null,
 ) {
   const { data, error, response } =
     target.kind === "team"
@@ -149,7 +117,7 @@ export async function saveAnnotation(
         })
       : await client.PUT(itemAnnotationPath, {
           params: { path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId } },
-          body,
+          body: { payload: body, edited_at: editedAt },
           signal,
         });
   if (!data) {

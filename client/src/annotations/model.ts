@@ -181,7 +181,8 @@ export function setRelationReference(
   reference: AnnotationReference,
 ): AnnotationRelation {
   if (!role.kinds.includes(reference.kind)) return relation;
-  return { ...relation, [role.name]: reference };
+  const { kind, id, source } = reference;
+  return { ...relation, [role.name]: { kind, id, source } };
 }
 
 export function hasIncompleteRelation(
@@ -204,6 +205,35 @@ export function matchesReference(left: AnnotationReference, right: AnnotationRef
   return left.kind === right.kind && left.id === right.id && left.source === right.source;
 }
 
+export function getReferenceKey(reference: AnnotationReference) {
+  return JSON.stringify([reference.source, reference.kind, reference.id]);
+}
+
+export function getEntityRelationRoles(
+  entity: AnnotationReference,
+  kinds: readonly RelationKind[],
+) {
+  return kinds.flatMap((kind) =>
+    relationFields[kind].roles
+      .filter((role) => !role.ownsEntity && role.kinds.includes(entity.kind))
+      .map((role) => ({ kind, role })),
+  );
+}
+
+export function referencesEntity(relation: AnnotationRelation, entity: AnnotationReference) {
+  return relationFields[relation.kind].roles.some((role) => {
+    const reference = getRelationReference(relation, role);
+    return reference && matchesReference(reference, entity);
+  });
+}
+
+export function getFileDocument(entities: AnnotationEntity[]) {
+  return (
+    entities.find((entity) => entity.kind === "document" && entity.source === "local") ??
+    createEntity("document", getNextLocalId("document", entities), "local")
+  );
+}
+
 export function getNextLocalId(kind: EntityKind, entities: AnnotationEntity[]) {
   const ids = new Set(
     entities.filter((entity) => entity.source === "local").map((entity) => entity.id),
@@ -213,9 +243,14 @@ export function getNextLocalId(kind: EntityKind, entities: AnnotationEntity[]) {
   return `${kind}-${suffix}`;
 }
 
-export function addRelation(payload: AnnotationPayload, kind: RelationKind): AnnotationPayload {
+export function addRelation(
+  payload: AnnotationPayload,
+  kind: RelationKind,
+  anchor?: { role: RelationRole; entity: AnnotationReference },
+): AnnotationPayload {
   const entities = [...payload.entities];
   let relation = createRelation(kind);
+  if (anchor) relation = setRelationReference(relation, anchor.role, anchor.entity);
   for (const role of relationFields[kind].roles) {
     if (!role.ownsEntity) continue;
     const id = getNextLocalId(role.ownsEntity, entities);

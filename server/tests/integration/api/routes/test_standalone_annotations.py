@@ -1,5 +1,6 @@
 from contextlib import closing
 from datetime import datetime
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -57,33 +58,23 @@ async def test_file_and_workspace_publications_share_fact_ownership(
         "relations": [],
     }
     empty: dict[str, list[object]] = {"entities": [], "relations": []}
-    file = await api_client.put(FILE_URL, json=shared)
+    file = await api_client.put(FILE_URL, json={"payload": shared, "edited_at": None})
     assert file.status_code == 200
-    published = await api_client.post(
-        FILE_URL + "/publish", json={"edited_at": file.json()["edited_at"]}
-    )
-    assert published.status_code == 200
 
-    draft = await api_client.post(
-        BASE_URL, json={"name": "Workspace support", "payload": shared}
+    url = f"{BASE_URL}/{uuid4()}"
+    draft = await api_client.put(
+        url, json={"name": "Workspace support", "payload": shared, "edited_at": None}
     )
-    assert draft.status_code == 201
-    url = f"{BASE_URL}/{draft.json()['id']}"
-    publication = await api_client.post(
-        url + "/publish", json={"edited_at": draft.json()["edited_at"]}
-    )
-    assert publication.status_code == 200
+    assert draft.status_code == 200
     metadata_query = """match $topic isa topic, has topic_name "Shared topic";
         (subject: $topic) isa annotated_metadata, has metadata_key "status", has metadata_value $value;
         fetch { "value": $value };"""
     assert _read_graph(metadata_query) == [{"value": "active"}]
 
-    file = await api_client.put(FILE_URL, json=empty)
-    assert file.status_code == 200
-    withdrawn = await api_client.post(
-        FILE_URL + "/publish", json={"edited_at": file.json()["edited_at"]}
+    file = await api_client.put(
+        FILE_URL, json={"payload": empty, "edited_at": file.json()["edited_at"]}
     )
-    assert withdrawn.status_code == 200
+    assert file.status_code == 200
     assert _read_graph(metadata_query) == [{"value": "active"}]
 
     edited = await api_client.put(
@@ -95,10 +86,6 @@ async def test_file_and_workspace_publications_share_fact_ownership(
         },
     )
     assert edited.status_code == 200
-    removed = await api_client.post(
-        url + "/publish", json={"edited_at": edited.json()["edited_at"]}
-    )
-    assert removed.status_code == 200
     assert _read_graph(metadata_query) == []
     assert vcr.all_played
 
@@ -139,7 +126,7 @@ def _build_payload() -> dict[str, list[dict[str, object]]]:
 
 
 @pytest.mark.vcr("annotation_workspace_lifecycle.yaml")
-async def test_standalone_annotation_create_list_publish_and_search(
+async def test_standalone_annotation_save_list_and_search(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     standalone_employer: None,
@@ -149,17 +136,22 @@ async def test_standalone_annotation_create_list_publish_and_search(
     initial = await api_client.get(BASE_URL)
     assert initial.status_code == 200
     assert initial.json() == []
-    created = await api_client.post(
-        BASE_URL, json={"name": "Research contacts", "payload": _build_payload()}
+    url = f"{BASE_URL}/{uuid4()}"
+    created = await api_client.put(
+        url,
+        json={
+            "name": "Research contacts",
+            "payload": _build_payload(),
+            "edited_at": None,
+        },
     )
-    assert created.status_code == 201
+    assert created.status_code == 200
     annotation = created.json()
     assert annotation["name"] == "Research contacts"
     assert annotation["edited_by"] == "operator"
     assert datetime.fromisoformat(annotation["edited_at"]).tzinfo is not None
-    assert annotation["published_at"] is None
-    assert annotation["published_revision_at"] is None
-    url = f"{BASE_URL}/{annotation['id']}"
+    assert datetime.fromisoformat(annotation["published_at"]).tzinfo is not None
+    assert annotation["published_revision_at"] == annotation["edited_at"]
     loaded = await api_client.get(url)
     assert loaded.status_code == 200
     assert loaded.json() == annotation
@@ -169,18 +161,6 @@ async def test_standalone_annotation_create_list_publish_and_search(
         {key: value for key, value in annotation.items() if key != "payload"}
     ]
 
-    published = await api_client.post(
-        url + "/publish", json={"edited_at": annotation["edited_at"]}
-    )
-    assert published.status_code == 200
-    receipt = published.json()
-    assert receipt["edited_at"] == annotation["edited_at"]
-    assert receipt["published_by"] == "operator"
-    assert datetime.fromisoformat(receipt["published_at"]).tzinfo is not None
-    published_draft = await api_client.get(url)
-    assert published_draft.status_code == 200
-    assert published_draft.json()["published_at"] == receipt["published_at"]
-    assert published_draft.json()["published_revision_at"] == annotation["edited_at"]
     people = _read_graph(
         'match $person isa person, has person_id $id, has given_name "Grace", has surname "Annotator"; fetch { "id": $id };'
     )
@@ -236,17 +216,22 @@ async def test_standalone_annotation_create_list_publish_and_search(
 
 
 @pytest.mark.vcr("annotation_workspace_stale.yaml")
-async def test_standalone_stale_edits_and_publish_preserve_latest_draft(
+async def test_standalone_stale_edits_preserve_latest_saved_annotation(
     api_client: httpx.AsyncClient,
     postgres: AsyncConnection,
     vcr: Cassette,
 ) -> None:
-    created = await api_client.post(
-        BASE_URL, json={"name": "Initial", "payload": {"entities": [], "relations": []}}
+    url = f"{BASE_URL}/{uuid4()}"
+    created = await api_client.put(
+        url,
+        json={
+            "name": "Initial",
+            "payload": {"entities": [], "relations": []},
+            "edited_at": None,
+        },
     )
-    assert created.status_code == 201
+    assert created.status_code == 200
     annotation = created.json()
-    url = f"{BASE_URL}/{annotation['id']}"
     changed = {
         "name": "Latest",
         "payload": {"entities": [], "relations": []},
@@ -258,10 +243,9 @@ async def test_standalone_stale_edits_and_publish_preserve_latest_draft(
     assert updated.json()["edited_at"] != annotation["edited_at"]
     stale = await api_client.put(url, json={**changed, "name": "Stale overwrite"})
     assert stale.status_code == 409
-    stale_publish = await api_client.post(
-        url + "/publish", json={"edited_at": annotation["edited_at"]}
-    )
-    assert stale_publish.status_code == 409
+    loaded = await api_client.get(url)
+    assert loaded.status_code == 200
+    assert loaded.json() == updated.json()
     cursor = await postgres.execute(
         "SELECT name, edited_at FROM annotation_workspace_drafts WHERE id = %s",
         (annotation["id"],),
@@ -272,6 +256,66 @@ async def test_standalone_stale_edits_and_publish_preserve_latest_draft(
     )
     cursor = await postgres.execute(
         "SELECT COUNT(*) FROM annotation_workspace_publications"
+    )
+    assert await cursor.fetchone() == (1,)
+    assert vcr.all_played
+
+
+@pytest.mark.vcr("annotation_workspace_save_retry.yaml")
+async def test_standalone_save_retry_and_graph_conflict_preserve_committed_snapshot(
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+    vcr: Cassette,
+) -> None:
+    url = f"{BASE_URL}/{uuid4()}"
+    request = {
+        "name": "Saved topic",
+        "payload": {
+            "entities": [
+                {
+                    "kind": "topic",
+                    "source": "local",
+                    "id": "topic-1",
+                    "topic_name": "Saved topic",
+                }
+            ],
+            "relations": [],
+        },
+        "edited_at": None,
+    }
+    saved = await api_client.put(url, json=request)
+    assert saved.status_code == 200
+    retried = await api_client.put(url, json=request)
+    assert retried.status_code == 200
+    assert retried.json() == saved.json()
+
+    conflict = await api_client.put(
+        url,
+        json={
+            "name": "Unsaved topic",
+            "payload": {
+                "entities": [
+                    {
+                        "kind": "topic",
+                        "source": "graph",
+                        "id": "Missing topic",
+                        "metadata": [{"key": "status", "value": "active"}],
+                    }
+                ],
+                "relations": [],
+            },
+            "edited_at": saved.json()["edited_at"],
+        },
+    )
+    assert conflict.status_code == 409
+    loaded = await api_client.get(url)
+    assert loaded.status_code == 200
+    assert loaded.json() == saved.json()
+    assert _read_graph(
+        'match $topic isa topic, has topic_name $name; fetch { "name": $name };'
+    ) == [{"name": "Saved topic"}]
+    cursor = await postgres.execute(
+        "SELECT COUNT(*) FROM annotation_publication_pending"
     )
     assert await cursor.fetchone() == (0,)
     assert vcr.all_played
@@ -304,10 +348,11 @@ def _read_graph(query: str) -> list[dict[str, object]]:
     ("method", "path", "body"),
     [
         pytest.param(
-            "POST",
-            "",
+            "PUT",
+            "/00000000-0000-0000-0000-000000000001",
             {
                 "name": "Document draft",
+                "edited_at": None,
                 "payload": {
                     "entities": [
                         {

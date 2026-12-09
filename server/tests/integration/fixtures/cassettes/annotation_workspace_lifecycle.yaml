@@ -16,5 +16,4 @@ interactions:
       status:
         code: 200
         message: OK
-  - *id001
 version: 1

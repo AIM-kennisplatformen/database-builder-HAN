@@ -2,11 +2,51 @@ import { expect, test } from "vite-plus/test";
 import type { AnnotationPayload } from "../../src/api/client";
 import {
   addRelation,
+  getEntityRelationRoles,
+  getFileDocument,
   relationFields,
   removeRelation,
   setRelationReference,
   type RelationKind,
 } from "../../src/annotations/model";
+
+test("the file document reuses its saved local ID and skips IDs used by other local entities", () => {
+  const other: AnnotationPayload["entities"][number] = {
+    kind: "person",
+    id: "document-1",
+    source: "local",
+    metadata: [],
+  };
+  const existing: AnnotationPayload["entities"][number] = {
+    kind: "document",
+    id: "existing",
+    source: "graph",
+    metadata: [],
+  };
+  const document = getFileDocument([other, existing]);
+  expect(document).toMatchObject({ kind: "document", id: "document-2", source: "local" });
+  expect(getFileDocument([other, existing, document])).toBe(document);
+});
+
+test("a document offers only its compatible roles and anchors a new relation by reference", () => {
+  const document = { ...getFileDocument([]), title: "Report" };
+  const options = getEntityRelationRoles(document, ["employment", "authoring", "topic_assignment"]);
+  expect(options.map(({ kind, role }) => [kind, role.name])).toEqual([
+    ["authoring", "document"],
+    ["topic_assignment", "subject"],
+  ]);
+  const [{ role }] = options;
+  const result = addRelation({ entities: [document], relations: [] }, "authoring", {
+    role,
+    entity: document,
+  });
+  expect(result.relations[0]).toEqual({
+    kind: "authoring",
+    document: { kind: "document", id: document.id, source: "local" },
+    person: { kind: "person", id: "", source: "local" },
+    metadata: [],
+  });
+});
 
 test("adding contact channels creates a distinct local contact card for each relation", () => {
   const initial: AnnotationPayload = {

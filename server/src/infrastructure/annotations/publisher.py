@@ -29,6 +29,7 @@ from infrastructure.annotations.graph import (
     find_existing_annotation_facts,
     read_annotation_provenance,
 )
+from infrastructure.annotations.store import SavedAnnotation
 from infrastructure.shared.postgres.graph_provenance import (
     GraphProvenanceRecord,
     add_records,
@@ -42,10 +43,6 @@ class AnnotationPublication:
     edited_at: datetime
     published_at: datetime
     published_by: str
-
-
-class AnnotationDraftNotFound(ValueError):
-    """The selected target has no saved annotation."""
 
 
 class AnnotationPublicationFact(AnnotationModel):
@@ -64,6 +61,8 @@ class AnnotationPublicationIntent(AnnotationModel):
     changes: tuple[AnnotationGraphChange, ...]
     facts: tuple[AnnotationPublicationFact, ...]
     removals: tuple[AnnotationGraphFact, ...]
+    payload: AnnotationPayload
+    standalone_name: str | None = None
 
     @property
     def file(self) -> AnnotationPublicationFile | None:
@@ -153,6 +152,40 @@ async def _record_publication(
     provenance: frozenset[tuple[str, str]],
 ) -> AnnotationPublication:
     async with connection.transaction():
+        if intent.standalone_id is None:
+            _ = await connection.execute(
+                """INSERT INTO annotation_drive_items
+                       (drive_id, item_id, payload, edited_by, edited_at)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (drive_id, item_id) DO UPDATE SET
+                       payload = EXCLUDED.payload, edited_by = EXCLUDED.edited_by,
+                       edited_at = EXCLUDED.edited_at""",
+                (
+                    intent.drive_id,
+                    intent.item_id,
+                    Jsonb(intent.payload.model_dump(mode="json")),
+                    intent.published_by,
+                    intent.edited_at,
+                ),
+            )
+        else:
+            if intent.standalone_name is None:
+                raise RuntimeError("The standalone annotation has no name")
+            _ = await connection.execute(
+                """INSERT INTO annotation_workspace_drafts
+                       (id, name, payload, edited_by, edited_at)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (id) DO UPDATE SET
+                       name = EXCLUDED.name, payload = EXCLUDED.payload,
+                       edited_by = EXCLUDED.edited_by, edited_at = EXCLUDED.edited_at""",
+                (
+                    intent.standalone_id,
+                    intent.standalone_name,
+                    Jsonb(intent.payload.model_dump(mode="json")),
+                    intent.published_by,
+                    intent.edited_at,
+                ),
+            )
         published_at = await _record_publication_receipt(connection, intent)
         _ = await connection.execute(
             """INSERT INTO annotation_graph_facts (fact_id, fact, created_by_annotation)
@@ -238,18 +271,6 @@ async def _replace_fact_support(
         )
 
 
-def _read_publication_payload(
-    row: tuple[object, ...] | None, expected_edited_at: datetime
-) -> AnnotationPayload:
-    if row is None:
-        raise AnnotationDraftNotFound("Save the annotation before publishing")
-    if row[1] != expected_edited_at:
-        raise AnnotationPublicationConflict(
-            "The saved draft has changed. Reopen it before publishing"
-        )
-    return AnnotationPayload.model_validate(row[0])
-
-
 def _is_document_identity(fact: AnnotationGraphFact) -> bool:
     return (
         isinstance(fact.target, AnnotationGraphEntity)
@@ -264,25 +285,19 @@ class AnnotationPublisherPostgres:
         self._pool = pool
         self._typedb_client = typedb_client
 
-    async def publish_file(
+    async def save_file(
         self,
         drive_id: str,
         item_id: str,
         file_name: str,
+        payload: AnnotationPayload,
         *,
         published_by: str,
-        expected_edited_at: datetime,
+        expected_edited_at: datetime | None,
         authorize_document: Callable[[str], Awaitable[None]],
-    ) -> AnnotationPublication:
+    ) -> SavedAnnotation:
         async with graph_publication_connection(self._pool) as connection:
             await self._recover_publication(connection)
-            cursor = await connection.execute(
-                "SELECT payload, edited_at FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s",
-                (drive_id, item_id),
-            )
-            payload = _read_publication_payload(
-                await cursor.fetchone(), expected_edited_at
-            )
             changes = build_annotation_projection(payload, drive_id, item_id)
             for change in changes:
                 target = change.fact.target
@@ -292,37 +307,93 @@ class AnnotationPublisherPostgres:
                     and target.kind == "document"
                 ):
                     await authorize_document(target.id)
-            return await self._publish_changes(
+            cursor = await connection.execute(
+                """SELECT item.payload, item.edited_at, item.edited_by
+                   FROM annotation_drive_items AS item
+                   JOIN annotation_publications AS publication
+                     ON (item.drive_id, item.item_id, item.edited_at) =
+                        (publication.drive_id, publication.item_id, publication.edited_at)
+                   WHERE item.drive_id = %s AND item.item_id = %s""",
+                (drive_id, item_id),
+            )
+            row = await cursor.fetchone()
+            if row is not None and AnnotationPayload.model_validate(row[0]) == payload:
+                return SavedAnnotation(
+                    payload, cast(str, row[2]), cast(datetime, row[1])
+                )
+            current_edited_at = row[1] if row is not None else None
+            if current_edited_at != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The annotation has changed. Reopen it before saving"
+                )
+            clock = await connection.execute("SELECT clock_timestamp()")
+            clock_row = await clock.fetchone()
+            if clock_row is None:
+                raise RuntimeError("The annotation revision clock returned no row")
+            edited_at = cast(datetime, clock_row[0])
+            _ = await self._publish_changes(
                 connection,
                 changes,
-                edited_at=expected_edited_at,
+                edited_at=edited_at,
                 published_by=published_by,
                 file=AnnotationPublicationFile(
                     drive_id=drive_id, item_id=item_id, file_name=file_name
                 ),
+                payload=payload,
             )
+            return SavedAnnotation(payload, published_by, edited_at)
 
-    async def publish_standalone(
-        self, annotation_id: UUID, *, published_by: str, expected_edited_at: datetime
+    async def save_standalone(
+        self,
+        annotation_id: UUID,
+        name: str,
+        payload: AnnotationPayload,
+        *,
+        published_by: str,
+        expected_edited_at: datetime | None,
     ) -> AnnotationPublication:
         async with graph_publication_connection(self._pool) as connection:
             await self._recover_publication(connection)
             cursor = await connection.execute(
-                "SELECT payload, edited_at FROM annotation_workspace_drafts WHERE id = %s",
+                """SELECT draft.payload, draft.edited_at, draft.name,
+                          publication.published_at, publication.published_by
+                   FROM annotation_workspace_drafts AS draft
+                   JOIN annotation_workspace_publications AS publication
+                     ON (draft.id, draft.edited_at) =
+                        (publication.annotation_id, publication.edited_at)
+                   WHERE draft.id = %s""",
                 (annotation_id,),
             )
-            payload = _read_publication_payload(
-                await cursor.fetchone(), expected_edited_at
-            )
+            row = await cursor.fetchone()
+            if (
+                row is not None
+                and row[2] == name
+                and AnnotationPayload.model_validate(row[0]) == payload
+            ):
+                return AnnotationPublication(
+                    cast(datetime, row[1]), cast(datetime, row[3]), cast(str, row[4])
+                )
+            current_edited_at = row[1] if row is not None else None
+            if current_edited_at != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The annotation has changed. Reopen it before saving"
+                )
+            clock = await connection.execute("SELECT clock_timestamp()")
+            clock_row = await clock.fetchone()
+            if clock_row is None:
+                raise RuntimeError("The annotation revision clock returned no row")
+            edited_at = cast(datetime, clock_row[0])
             changes = build_standalone_annotation_projection(
                 payload, str(annotation_id)
             )
             return await self._publish_changes(
                 connection,
                 changes,
-                edited_at=expected_edited_at,
+                edited_at=edited_at,
                 published_by=published_by,
                 standalone_id=annotation_id,
+                payload=payload,
+                standalone_name=name,
             )
 
     async def _publish_changes(
@@ -332,8 +403,10 @@ class AnnotationPublisherPostgres:
         *,
         edited_at: datetime,
         published_by: str,
+        payload: AnnotationPayload,
         file: AnnotationPublicationFile | None = None,
         standalone_id: UUID | None = None,
+        standalone_name: str | None = None,
     ) -> AnnotationPublication:
         changes = projection + await _load_referenced_card_fields(
             connection, projection
@@ -367,6 +440,8 @@ class AnnotationPublisherPostgres:
             changes=changes,
             facts=facts,
             removals=removals,
+            payload=payload,
+            standalone_name=standalone_name,
         )
         _ = await connection.execute(
             "INSERT INTO annotation_publication_pending (intent) VALUES (%s)",
