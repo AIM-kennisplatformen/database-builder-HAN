@@ -17,6 +17,14 @@ class DocumentDriveBrowseSource(Protocol):
         self, location: GroupDriveLocation, item_id: str
     ) -> DocumentDriveItem | None: ...
 
+    async def get_accessible_drive_root(
+        self, location: GroupDriveLocation
+    ) -> DocumentDriveItem | None: ...
+
+    async def get_accessible_file_ancestors(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> tuple[DocumentDriveItem, ...] | None: ...
+
     async def can_access_item(
         self, location: GroupDriveLocation, item_id: str
     ) -> bool: ...

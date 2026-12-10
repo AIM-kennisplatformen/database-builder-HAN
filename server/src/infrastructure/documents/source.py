@@ -55,6 +55,18 @@ class DocumentSourceMsGraph(DocumentSource):
         return await self._browse.get_accessible_item(location, item_id)
 
     @override
+    async def get_accessible_drive_root(
+        self, location: GroupDriveLocation
+    ) -> DocumentDriveItem | None:
+        return await self._browse.get_accessible_drive_root(location)
+
+    @override
+    async def get_accessible_file_ancestors(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> tuple[DocumentDriveItem, ...] | None:
+        return await self._browse.get_accessible_file_ancestors(location, item_id)
+
+    @override
     async def can_access_item(self, location: GroupDriveLocation, item_id: str) -> bool:
         return await self._browse.can_access_item(location, item_id)
 

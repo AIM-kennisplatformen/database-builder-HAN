@@ -69,6 +69,63 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
             item_id, item.name, "folder" if item.folder is not None else "file"
         )
 
+    @override
+    async def get_accessible_drive_root(
+        self, location: GroupDriveLocation
+    ) -> DocumentDriveItem | None:
+        if not location.drive_id or location.drive_id in {".", ".."}:
+            return None
+        if location.root_item_id != "root":
+            root = await self.get_accessible_item(location, location.root_item_id)
+            return root if root is not None and root.kind == "folder" else None
+        item = await self._get_access_item(location.drive_id, "root", drive_root=True)
+        if (
+            item is None
+            or item.folder is None
+            or not item.id
+            or not item.name
+            or not item.name.strip()
+        ):
+            return None
+        return DocumentDriveItem(item.id, item.name, "folder")
+
+    @override
+    async def get_accessible_file_ancestors(
+        self, location: GroupDriveLocation, item_id: str
+    ) -> tuple[DocumentDriveItem, ...] | None:
+        if not item_id or item_id in {".", ".."}:
+            return None
+        root = await self.get_accessible_drive_root(location)
+        if root is None:
+            return None
+        item = await self._get_access_item(location.drive_id, item_id)
+        if item is None or item.file is None or item.folder is not None:
+            return None
+        folders: list[DocumentDriveItem] = []
+        seen_ids = {item_id}
+        while True:
+            parent = item.parent_reference
+            if (
+                parent is None
+                or parent.drive_id != location.drive_id
+                or not parent.id
+                or parent.id in {".", ".."}
+                or parent.id in seen_ids
+            ):
+                return None
+            if parent.id == root.item_id:
+                return (root, *reversed(folders))
+            seen_ids.add(parent.id)
+            item = await self._get_access_item(location.drive_id, parent.id)
+            if (
+                item is None
+                or item.folder is None
+                or not item.name
+                or not item.name.strip()
+            ):
+                return None
+            folders.append(DocumentDriveItem(parent.id, item.name, "folder"))
+
     async def _get_accessible_item(
         self, location: GroupDriveLocation, item_id: str
     ) -> GraphDriveAccessItem | None:
@@ -103,12 +160,14 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
         return None
 
     async def _get_access_item(
-        self, drive_id: str, item_id: str
+        self, drive_id: str, item_id: str, *, drive_root: bool = False
     ) -> GraphDriveAccessItem | None:
         url = (
             "https://graph.microsoft.com/v1.0/drives/"
             f"{quote(drive_id, safe='')}/items/{quote(item_id, safe='')}"
         )
+        if drive_root:
+            url = f"https://graph.microsoft.com/v1.0/drives/{quote(drive_id, safe='')}/root"
         response = cast(
             Response | None,
             await self.client.drives.by_drive_id(drive_id)
@@ -133,7 +192,9 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
             else None
         )
         if (
-            item.id != item_id
+            not item.id
+            or item.id in {".", ".."}
+            or (not drive_root and item.id != item_id)
             or (item.folder is None and item.file is None)
             or item.remote_item is not None
             or item.deleted is not None

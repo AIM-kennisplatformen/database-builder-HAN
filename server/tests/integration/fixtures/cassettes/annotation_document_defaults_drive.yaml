@@ -1,0 +1,146 @@
+interactions:
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":"group-1","displayName":"Research","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
+    response:
+      body:
+        string: '{"value":[{"id":"drive-1","name":"Research Documents"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/root/delta
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/root
+    response:
+      body:
+        string: '{"id":"root-1","name":"Research Documents","folder":{}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/root-1
+    response:
+      body:
+        string: '{"id":"root-1","name":"Research Documents","folder":{}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/folder-1
+    response:
+      body:
+        string: '{"id":"folder-1","name":"Project files","folder":{},"parentReference":{"driveId":"drive-1","id":"root-1"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/nested-1
+    response:
+      body:
+        string: '{"id":"nested-1","name":"Research","folder":{},"parentReference":{"driveId":"drive-1","id":"folder-1"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/file-1
+    response:
+      body:
+        string: '{"id":"file-1","name":"Research notes.pdf","file":{},"parentReference":{"driveId":"drive-1","id":"nested-1"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+version: 1
