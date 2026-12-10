@@ -1,0 +1,131 @@
+interactions:
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/users/operator/memberOf
+    response:
+      body:
+        string: '{"value":[{"id":"group-1","displayName":"Research","@odata.type":"#microsoft.graph.group"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/groups/group-1/drives
+    response:
+      body:
+        string: '{"value":[]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels
+    response:
+      body:
+        string: '{"value":[{"id":"channel-1","membershipType":"private"}]}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/teams/group-1/channels/channel-1/filesFolder
+    response:
+      body:
+        string: '{"id":"channel-root","parentReference":{"driveId":"channel-drive"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive
+    response:
+      body:
+        string: '{"id":"channel-drive","name":"Channel Documents"}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/allowed
+    response:
+      body:
+        string: '{"id": "allowed", "file": {}, "parentReference": {"driveId": "channel-drive",
+          "id": "nested-folder"}, "name": "C Research notes.pdf"}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/nested-folder
+    response:
+      body:
+        string: '{"id":"nested-folder","folder":{},"parentReference":{"driveId":"channel-drive","id":"channel-root"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/channel-drive/items/channel-root
+    response:
+      body:
+        string: '{"id":"channel-root","folder":{},"parentReference":{"driveId":"channel-drive","id":"drive-root"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
+version: 1

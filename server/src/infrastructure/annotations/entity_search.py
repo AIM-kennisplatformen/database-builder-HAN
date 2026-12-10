@@ -134,6 +134,54 @@ def _read_document_matches(
     return matches
 
 
+def _read_entity_by_id(
+    transaction: Transaction, kind: AnnotationNamedEntityKind, entity_id: str
+) -> AnnotationEntityMatch | None:
+    query = f"""given $requested_id: string;
+    match
+        {_SEARCH_PATTERNS[kind]}
+        $key == $requested_id;
+    select $label;
+    reduce $match_label = min($label);"""
+    for row in rows(transaction, query, [{"requested_id": entity_id}]):
+        label = row.get("match_label")
+        if label is not None:
+            return AnnotationEntityMatch(
+                id=entity_id, label=label.as_value().get_string()
+            )
+    return None
+
+
+def _read_document_by_id(
+    transaction: Transaction, entity_id: str, drive_ids: tuple[str, ...]
+) -> AnnotationDocumentMatch | None:
+    query = """given $requested_id: string, $allowed_drive: string;
+    match
+        $document isa document, has document_id $id, has drive_id $drive,
+            has item_id $item, has file_name $filename;
+        $id == $requested_id;
+        $drive == $allowed_drive;
+        { $document has title $title; let $label = $title + ""; }
+        or { not { $document has title $_; }; let $label = $filename + ""; };
+    select $label, $drive, $item;
+    distinct;
+    limit 1;"""
+    parameters = [
+        {"requested_id": entity_id, "allowed_drive": drive_id} for drive_id in drive_ids
+    ]
+    for row in rows(transaction, query, parameters):
+        label, drive, item = row.get("label"), row.get("drive"), row.get("item")
+        if label is None or drive is None or item is None:
+            raise RuntimeError("The document lookup returned an incomplete row")
+        return AnnotationDocumentMatch(
+            id=entity_id,
+            label=label.as_value().get_string(),
+            drive_id=drive.as_attribute().get_string(),
+            item_id=item.as_attribute().get_string(),
+        )
+    return None
+
+
 class AnnotationEntitySearchTypeDb:
     def __init__(self, client: TypeDbClient) -> None:
         self._client = client
@@ -154,4 +202,22 @@ class AnnotationEntitySearchTypeDb:
             lambda transaction: _read_document_matches(
                 transaction, term, drive_ids, offset, limit
             ),
+        )
+
+    async def resolve(
+        self, kind: AnnotationNamedEntityKind, entity_id: str
+    ) -> AnnotationEntityMatch | None:
+        return await self._client.transaction(
+            TransactionType.READ,
+            lambda transaction: _read_entity_by_id(transaction, kind, entity_id),
+        )
+
+    async def resolve_document(
+        self, entity_id: str, drive_ids: tuple[str, ...]
+    ) -> AnnotationDocumentMatch | None:
+        if not drive_ids:
+            return None
+        return await self._client.transaction(
+            TransactionType.READ,
+            lambda transaction: _read_document_by_id(transaction, entity_id, drive_ids),
         )

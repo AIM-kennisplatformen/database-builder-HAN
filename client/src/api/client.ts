@@ -148,6 +148,34 @@ export async function searchAnnotationEntities(
   return data;
 }
 
+export async function resolveAnnotationEntity(
+  groupId: string,
+  kind: AnnotationEntityKind,
+  id: string,
+  signal: AbortSignal,
+) {
+  const { data, response } = await client.GET(
+    "/api/v1/documents/groups/{group_id}/annotation-entities/resolve",
+    { params: { path: { group_id: groupId }, query: { kind, id } }, signal },
+  );
+  if (!response.ok) throw new Error(`Could not resolve this entity (HTTP ${response.status}).`);
+  return data ?? null;
+}
+
+export async function resolveStandaloneEntity(
+  kind: AnnotationEntityKind,
+  id: string,
+  signal: AbortSignal,
+) {
+  if (kind === "document" || kind === "contact_card") return null;
+  const { data, error, response } = await client.GET(`${standalonePath}/entities/resolve`, {
+    params: { query: { kind, id } },
+    signal,
+  });
+  if (!response.ok) throw workspaceError("Could not resolve this entity", error, response.status);
+  return data ?? null;
+}
+
 export async function listGroups(signal: AbortSignal) {
   const { data, response } = await client.GET("/api/v1/documents/groups/drives", {
     signal,

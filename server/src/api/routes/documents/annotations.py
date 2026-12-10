@@ -342,6 +342,66 @@ async def _search_accessible_documents(
         offset += _DOCUMENT_SEARCH_PAGE_SIZE
 
 
+async def _resolve_accessible_document(
+    group_id: str,
+    user_id: str,
+    source: DocumentSource,
+    search: AnnotationEntitySearchTypeDb,
+    entity_id: str,
+) -> AnnotationEntityMatch | None:
+    group = await list_group_drives(user_id, group_id, source)
+    candidate = await search.resolve_document(entity_id, group.drive_ids)
+    if candidate is None:
+        return None
+    location = next(
+        (drive for drive in group.locations if drive.drive_id == candidate.drive_id),
+        None,
+    )
+    if location is None:
+        return None
+    item = await source.get_accessible_item(location, candidate.item_id)
+    return candidate if item is not None and item.kind == "file" else None
+
+
+@router.get(
+    "/groups/{group_id}/annotation-entities/resolve",
+    response_model=AnnotationEntityMatchResponse | None,
+    responses=_ACCESS_RESPONSES,
+)
+async def resolve_annotation_entity(
+    group_id: GroupId,
+    kind: AnnotationEntitySearchKind,
+    id: Annotated[str, Query(pattern=r"\S")],
+    user_id: CurrentGraphUser,
+    source: Annotated[DocumentSource, Depends(get_document_source)],
+    search: Annotated[
+        AnnotationEntitySearchTypeDb, Depends(get_annotation_entity_search)
+    ],
+) -> AnnotationEntityMatchResponse | JSONResponse | None:
+    try:
+        if kind == "document":
+            match = await _resolve_accessible_document(
+                group_id, user_id, source, search, id
+            )
+        else:
+            _ = await get_user_group(user_id, group_id, source)
+            match = await search.resolve(kind, id)
+    except Exception as exc:  # noqa: BLE001 - avoid exposing graph query errors
+        error = MetadataErrorMapper.describe(exc)
+        log_api_failure(
+            "annotation.resolve",
+            exc,
+            error,
+            identifiers={"group_id": group_id, "kind": kind},
+        )
+        return _build_access_error_response(error)
+    return (
+        AnnotationEntityMatchResponse(kind=kind, id=match.id, label=match.label)
+        if match is not None
+        else None
+    )
+
+
 @router.get(
     "/groups/{group_id}/annotation-entities",
     response_model=list[AnnotationEntityMatchResponse],

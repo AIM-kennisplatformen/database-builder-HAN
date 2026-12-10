@@ -98,7 +98,7 @@ The team page can also start ingestion for selected files and folders and follow
 Open the side panel from **Edit team defaults** or **Edit** beside a file or folder.
 Checking an individual file for ingestion also opens its annotation with the file's Document and optional title ready to edit.
 Select an entity to see the relations it can play, then use an existing entity or create one inline where the relation permits it. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
-Existing entities can be linked and given new annotation metadata. Their existing fields are read-only.
+Existing entities can be linked and given new annotation metadata. Their existing fields are read-only. Reopening an annotation looks up the current names of linked entities.
 A contact card is edited inside its contact channel after selecting a person, project, or organization as the owner.
 
 **Fill empty sections** fills entities and relations independently.
@@ -108,7 +108,7 @@ A file copy updates the draft in the browser.
 A folder copy asks for confirmation, then saves folder templates and stages descendant file drafts in the browser for review. [Editor](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/annotations/AnnotationPanel.tsx)
 
 **Save annotation** writes the open file's annotation to TypeDB.
-**Save all document drafts** saves the drafts listed on the team page.
+The file tree marks browser drafts and failed saves. All drafts are selected for batch saving by default. Uncheck any draft to save only the remaining selection.
 Files save independently, and drafts that fail remain available for correction or retry.
 The Document shown in a file annotation represents the open file. Relation pickers can link existing entities.
 Saving again replaces the contribution from that file and retains facts supported by other sources.

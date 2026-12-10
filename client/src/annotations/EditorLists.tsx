@@ -22,6 +22,7 @@ import {
   type EntityKind,
   type RelationKind,
 } from "./model";
+import { useReferenceLabels } from "./ReferenceLabels";
 import { RelationFields } from "./RelationFields";
 import { actionClass, fieldClass } from "./styles";
 
@@ -42,11 +43,13 @@ export function AnnotationEntities({
   availableRelations?: readonly RelationKind[];
   onChange: (payload: AnnotationPayload) => void;
 }>) {
+  const { labelFor } = useReferenceLabels();
   const { entities, relations } = payload;
   const [kind, setKind] = useState<EntityKind>(availableKinds[0]);
   const [selection, setSelection] = useState<AnnotationReference>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [rowKeys, setRowKeys] = useState(() => relations.map((_, index) => index));
+  const [focusedRow, setFocusedRow] = useState<number>();
   const graphOwners = new Map<string, AnnotationReference>(
     relations.flatMap((relation) =>
       relation.kind === "contact_channel" && relation.contactable.kind === "organization"
@@ -148,6 +151,8 @@ export function AnnotationEntities({
           relation={relation}
           entities={entities}
           anchor={anchor}
+          focusMissingRole={key === focusedRow}
+          onRoleFocused={() => setFocusedRow(undefined)}
           availableKinds={nestedKinds}
           allowDocuments={availableKinds.includes("document")}
           onEntityChange={updateEntity}
@@ -181,7 +186,8 @@ export function AnnotationEntities({
               >
                 {selectable.map((entity) => (
                   <option key={getReferenceKey(entity)} value={getReferenceKey(entity)}>
-                    {entityLabels[entity.kind]} · {getLabel(entity, entities)}
+                    {entityLabels[entity.kind]} ·{" "}
+                    {entity.source === "graph" ? labelFor(entity) : getLabel(entity, entities)}
                   </option>
                 ))}
               </select>
@@ -250,7 +256,7 @@ export function AnnotationEntities({
       ) : (
         subject && (
           <p className="text-sm font-medium">
-            {entityLabels[subject.kind]} · {subject.id}
+            {entityLabels[subject.kind]} · {labelFor(subject)}
           </p>
         )
       )}
@@ -262,7 +268,9 @@ export function AnnotationEntities({
             subject={subject}
             kinds={availableRelations}
             onAdd={(kind, role) => {
-              setRowKeys([...rowKeys, Math.max(-1, ...rowKeys) + 1]);
+              const key = Math.max(-1, ...rowKeys) + 1;
+              setRowKeys([...rowKeys, key]);
+              setFocusedRow(key);
               onChange(addRelation(withDocument(), kind, { role, entity: subject }));
             }}
           />
@@ -304,6 +312,7 @@ function EntityDetails({
   onChange: (updated: AnnotationEntity) => void;
   onRemove?: () => void;
 }>) {
+  const { labelFor } = useReferenceLabels();
   return (
     <fieldset className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
       <legend className="max-w-full wrap-anywhere px-1 text-sm font-semibold">
@@ -319,7 +328,7 @@ function EntityDetails({
           <EntityFields entity={entity} onChange={onChange} />
         </div>
       ) : (
-        <p className="wrap-anywhere text-sm text-slate-700">{entity.id}</p>
+        <p className="wrap-anywhere text-sm text-slate-700">{labelFor(entity)}</p>
       )}
       {"metadata" in entity && (
         <MetadataFields

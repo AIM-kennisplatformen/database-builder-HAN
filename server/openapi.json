@@ -494,6 +494,95 @@
         }
       }
     },
+    "/api/v1/documents/groups/{group_id}/annotation-entities/resolve": {
+      "get": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Resolve Annotation Entity",
+        "operationId": "resolve_annotation_entity_api_v1_documents_groups__group_id__annotation_entities_resolve_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AnnotationNamedEntityKind"
+                },
+                {
+                  "const": "document",
+                  "type": "string"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AnnotationEntityMatchResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Resolve Annotation Entity Api V1 Documents Groups  Group Id  Annotation Entities Resolve Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/groups/{group_id}/annotation-entities": {
       "get": {
         "tags": [
@@ -772,6 +861,102 @@
                     "$ref": "#/components/schemas/StandaloneAnnotationEntityResponse"
                   },
                   "title": "Response Search Standalone Annotation Entities Api V1 Annotations Entities Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/annotations/entities/resolve": {
+      "get": {
+        "tags": [
+          "Standalone annotations"
+        ],
+        "summary": "Resolve Standalone Annotation Entity",
+        "operationId": "resolve_standalone_annotation_entity_api_v1_annotations_entities_resolve_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "person",
+                "project",
+                "topic",
+                "organization"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StandaloneAnnotationEntityResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Resolve Standalone Annotation Entity Api V1 Annotations Entities Resolve Get"
                 }
               }
             }

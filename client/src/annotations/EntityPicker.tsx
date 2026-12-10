@@ -7,6 +7,7 @@ import {
 import { useApiData } from "../api/useApiData";
 import { RequestError } from "../components/RequestStatus";
 import { entityLabels } from "./model";
+import { useReferenceLabels } from "./ReferenceLabels";
 import { actionClass, fieldClass } from "./styles";
 
 type SearchRequest = { kind: AnnotationEntityKind; term: string };
@@ -20,6 +21,7 @@ export function EntityPicker({
   kinds: readonly AnnotationEntityKind[];
   onPick: (entity: AnnotationEntityMatch) => void;
 }>) {
+  const { remember } = useReferenceLabels();
   const [kind, setKind] = useState(kinds[0]);
   const [term, setTerm] = useState("");
   const [search, setSearch] = useState<SearchRequest>();
@@ -79,6 +81,7 @@ export function EntityPicker({
           searchEntities={searchEntities}
           search={search}
           onPick={(choice) => {
+            remember(choice);
             onPick(choice);
             setSearch(undefined);
             setTerm("");

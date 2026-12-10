@@ -3,6 +3,7 @@ import {
   getAnnotation,
   saveAnnotation,
   searchAnnotationEntities,
+  resolveAnnotationEntity,
   type AnnotationEntitySearch,
   type AnnotationPayload,
   type AnnotationResponse,
@@ -14,6 +15,7 @@ import { copyDefaults, copyFolderDefaults, type CopyMode } from "./copyDefaults"
 import { getFileDocument, hasIncompleteRelation } from "./model";
 import { includeFileDocument, type AnnotationFile, type FileDraft } from "./browserDrafts";
 import { AnnotationEntities } from "./EditorLists";
+import { AnnotationReferenceLabels, type ResolveEntityLabel } from "./ReferenceLabels";
 import { actionClass } from "./styles";
 
 const emptyAnnotation: AnnotationPayload = { entities: [], relations: [] };
@@ -27,6 +29,7 @@ export function AnnotationPanel({
   onBusyChange,
   fileDraft,
   onFileDraftChange,
+  onFileSaveError,
   getFileDraft,
   onCacheFileDraft,
 }: Readonly<{
@@ -38,6 +41,7 @@ export function AnnotationPanel({
   onBusyChange: (busy: boolean) => void;
   fileDraft?: FileDraft;
   onFileDraftChange: (draft: FileDraft | null) => void;
+  onFileSaveError: (message: string) => void;
   getFileDraft: (file: AnnotationFile) => FileDraft | undefined;
   onCacheFileDraft: (file: AnnotationFile, draft: FileDraft) => void;
 }>) {
@@ -56,7 +60,7 @@ export function AnnotationPanel({
       aria-labelledby="annotation-heading"
       className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
     >
-      <header className="mb-4 flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+      <header className="sticky top-0 z-30 mb-4 flex items-start justify-between gap-3 border-b border-slate-200 bg-white py-2">
         <div className="min-w-0">
           <h2
             className="wrap-anywhere text-lg font-semibold"
@@ -87,6 +91,7 @@ export function AnnotationPanel({
           onBusyChange={onBusyChange}
           fileDraft={fileDraft}
           onFileDraftChange={onFileDraftChange}
+          onFileSaveError={onFileSaveError}
           getFileDraft={getFileDraft}
           onCacheFileDraft={onCacheFileDraft}
           locked={closeDisabled}
@@ -109,6 +114,7 @@ function AnnotationForm({
   onBusyChange,
   fileDraft,
   onFileDraftChange,
+  onFileSaveError,
   getFileDraft,
   onCacheFileDraft,
   locked,
@@ -120,6 +126,7 @@ function AnnotationForm({
   onBusyChange: (busy: boolean) => void;
   fileDraft?: FileDraft;
   onFileDraftChange: (draft: FileDraft | null) => void;
+  onFileSaveError: (message: string) => void;
   getFileDraft: (file: AnnotationFile) => FileDraft | undefined;
   onCacheFileDraft: (file: AnnotationFile, draft: FileDraft) => void;
   locked: boolean;
@@ -135,6 +142,10 @@ function AnnotationForm({
   const needsDocument = document !== undefined && !draft.entities.includes(document);
   const searchEntities = useCallback<AnnotationEntitySearch>(
     (kind, term, signal) => searchAnnotationEntities(groupId, kind, term, signal),
+    [groupId],
+  );
+  const resolveEntity = useCallback<ResolveEntityLabel>(
+    (kind, id, signal) => resolveAnnotationEntity(groupId, kind, id, signal),
     [groupId],
   );
   const incompleteRelation = hasIncompleteRelation(draft.relations, draft.entities);
@@ -168,9 +179,9 @@ function AnnotationForm({
   async function save() {
     if ((!dirty && !needsDocument) || incompleteRelation || busy) return;
     const controller = startOperation({ kind: "saving" });
+    const payload = target.kind === "file" ? includeFileDocument(draft) : draft;
+    const editedAt = fileDraft ? cachedRevision : (saved?.edited_at ?? null);
     try {
-      const payload = target.kind === "file" ? includeFileDocument(draft) : draft;
-      const editedAt = fileDraft ? cachedRevision : (saved?.edited_at ?? null);
       const updated = await saveAnnotation(groupId, target, payload, controller.signal, editedAt);
       if (controller.signal.aborted) return;
       setSaved(updated);
@@ -181,11 +192,14 @@ function AnnotationForm({
         message: target.kind === "file" ? "Annotation saved to TypeDB." : "Template saved.",
       });
     } catch (error) {
-      if (!controller.signal.aborted)
-        setOperation({
-          kind: "error",
-          message: getErrorMessage(error, "Could not save this annotation."),
-        });
+      if (!controller.signal.aborted) {
+        const message = getErrorMessage(error, "Could not save this annotation.");
+        if (target.kind === "file") {
+          onFileDraftChange({ target: { ...target, kind: "file" }, payload, editedAt });
+          onFileSaveError(message);
+        }
+        setOperation({ kind: "error", message });
+      }
     } finally {
       finishOperation(controller);
     }
@@ -308,15 +322,17 @@ function AnnotationForm({
         </section>
       )}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <AnnotationEntities
-          key={revision}
-          searchEntities={searchEntities}
-          payload={draft}
-          file={target.kind === "file"}
-          onChange={updateDraft}
-        />
+        <AnnotationReferenceLabels payload={draft} resolve={resolveEntity}>
+          <AnnotationEntities
+            key={revision}
+            searchEntities={searchEntities}
+            payload={draft}
+            file={target.kind === "file"}
+            onChange={updateDraft}
+          />
+        </AnnotationReferenceLabels>
       </fieldset>
-      <footer className="space-y-2 border-t border-slate-200 pt-4">
+      <footer className="sticky bottom-0 z-20 space-y-2 border-t border-slate-200 bg-white py-2">
         {incompleteRelation && (
           <output className="block text-sm text-red-800">
             Choose an entity for every relation role before saving.

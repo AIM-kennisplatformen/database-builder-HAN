@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { ingestDocuments } from "../api/ingestion";
 import { DriveTree, type DriveTreeEntry } from "../components/DriveTree";
+import { IngestionReview } from "./IngestionReview";
 import { IngestionDialog } from "../components/IngestionDialog";
 import {
   buildIngestionRequest,
@@ -24,7 +25,7 @@ type Progress = {
 };
 type State =
   | { status: "idle" | "preparing" }
-  | { status: "review"; selection: SelectedDriveFiles[] }
+  | { status: "review"; selection: SelectedDriveFiles[]; excluded: SelectionRule[] }
   | { status: "running"; progress: Progress }
   | {
       status: "complete";
@@ -50,6 +51,10 @@ export function TeamIngestion({
 }) {
   const [rules, setRules] = useState<SelectionRule[]>([]);
   const [state, setState] = useState<State>({ status: "idle" });
+  const [resolvedCount, setResolvedCount] = useState<number>();
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const scope = useRef<HTMLElement>(null);
+  const focusAfterReview = useRef(false);
   const active = useRef<AbortController | null>(null);
   const running = state.status === "running";
   const shouldBlockNavigation = running || hasUnsavedAnnotation;
@@ -57,6 +62,13 @@ export function TeamIngestion({
   const locked = running || state.status === "preparing" || state.status === "review";
 
   useEffect(() => () => active.current?.abort(), []);
+
+  useEffect(() => {
+    if (locked || !focusAfterReview.current) return;
+    focusAfterReview.current = false;
+    if (reviewButton.current?.disabled) scope.current?.focus();
+    else reviewButton.current?.focus();
+  }, [locked]);
 
   useEffect(() => {
     if (!shouldBlockNavigation) return;
@@ -75,10 +87,11 @@ export function TeamIngestion({
     try {
       const selection = await resolveSelection(groupId, rules, controller.signal);
       controller.signal.throwIfAborted();
+      setResolvedCount(countFiles(selection));
       if (selection.length === 0) {
         setState({ status: "error", message: "The selection contains no supported files." });
       } else {
-        setState({ status: "review", selection });
+        setState({ status: "review", selection, excluded: rules.filter((rule) => !rule.selected) });
       }
     } catch (error) {
       setState({
@@ -92,6 +105,21 @@ export function TeamIngestion({
     } finally {
       active.current = null;
     }
+  }
+
+  function excludeFile(driveId: string, path: string) {
+    if (state.status !== "review") return;
+    const exclusion: SelectionRule = { driveId, path, kind: "file", selected: false };
+    const selection = state.selection
+      .map((drive) =>
+        drive.driveId === driveId
+          ? { ...drive, paths: drive.paths.filter((entry) => entry !== path) }
+          : drive,
+      )
+      .filter((drive) => drive.paths.length > 0);
+    setRules((previous) => updateSelection(previous, exclusion));
+    setResolvedCount(countFiles(selection));
+    setState({ status: "review", selection, excluded: [...state.excluded, exclusion] });
   }
 
   async function startIngestion(selection: SelectedDriveFiles[]) {
@@ -165,6 +193,7 @@ export function TeamIngestion({
             return;
           const change = { ...entry, selected: input.checked };
           setRules((previous) => updateSelection(previous, change));
+          setResolvedCount(undefined);
         }}
       />
     );
@@ -174,14 +203,42 @@ export function TeamIngestion({
     return drives.find((drive) => drive.drive_id === driveId)?.name ?? driveId;
   }
 
+  const folders = rules.filter((rule) => rule.selected && rule.kind === "folder").length;
+  const files = rules.filter((rule) => rule.selected && rule.kind === "file").length;
+  const exclusions = rules.filter((rule) => !rule.selected).length;
   const progress = "progress" in state ? state.progress : undefined;
 
   return (
     <>
-      <section aria-label="Document ingestion" className="mb-4" hidden={drives.length === 0}>
+      <section
+        ref={scope}
+        tabIndex={-1}
+        aria-label="Document ingestion"
+        className="sticky top-0 z-10 mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3"
+        hidden={drives.length === 0}
+      >
+        <p aria-live="polite" className="mb-2 text-sm font-medium">
+          {rules.length === 0
+            ? "No files or folders selected"
+            : `Folders selected ${folders} · Individual files selected ${files} · Exclusions ${exclusions}`}
+          {resolvedCount !== undefined && ` · ${resolvedCount} files to ingest`}
+        </p>
         <div className="flex flex-wrap gap-2">
           <button
+            className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-white disabled:cursor-default disabled:opacity-50"
+            type="button"
+            disabled={locked || rules.length === 0}
+            onClick={() => {
+              setRules([]);
+              setResolvedCount(undefined);
+              scope.current?.focus();
+            }}
+          >
+            Clear selection
+          </button>
+          <button
             className="cursor-pointer rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:cursor-default disabled:bg-slate-400"
+            ref={reviewButton}
             disabled={locked || !rules.some((rule) => rule.selected)}
             onClick={() => void reviewSelection()}
             type="button"
@@ -198,6 +255,19 @@ export function TeamIngestion({
             </button>
           )}
         </div>
+        {rules.length > 0 && (
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer">Selection scope</summary>
+            <ul className="max-h-28 list-disc overflow-auto pl-5">
+              {rules.map(({ driveId, path, selected }) => (
+                <li className="wrap-anywhere" key={JSON.stringify([driveId, path])}>
+                  {selected ? "Include" : "Exclude"} {driveName(driveId)}
+                  {path && ` / ${path}`}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <div aria-live="polite" className="mt-2 text-sm text-slate-700">
           {state.status === "preparing" && <p>Resolving selected files…</p>}
           {state.status === "running" && (
@@ -252,32 +322,17 @@ export function TeamIngestion({
       )}
 
       {state.status === "review" && (
-        <IngestionDialog
-          title="Confirm ingestion"
-          confirmLabel="Start ingestion"
-          cancelLabel="Back to selection"
+        <IngestionReview
+          selection={state.selection}
+          excluded={state.excluded}
+          driveName={driveName}
+          onRemove={excludeFile}
           onConfirm={() => void startIngestion(state.selection)}
-          onCancel={() => setState({ status: "idle" })}
-        >
-          <p>
-            Submit {state.selection.reduce((total, drive) => total + drive.paths.length, 0)} files
-            for ingestion. Unchanged files are included.
-          </p>
-          <ul className="mt-3 max-h-60 space-y-3 overflow-y-auto rounded-lg bg-slate-50 p-3 text-sm">
-            {state.selection.map(({ driveId, paths }) => (
-              <li key={driveId}>
-                <p className="font-semibold">{driveName(driveId)}</p>
-                <ul className="list-disc pl-4">
-                  {paths.map((path) => (
-                    <li className="wrap-anywhere" key={path}>
-                      {path}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </IngestionDialog>
+          onCancel={() => {
+            focusAfterReview.current = true;
+            setState({ status: "idle" });
+          }}
+        />
       )}
 
       {blocker.state === "blocked" && (
@@ -301,4 +356,8 @@ export function TeamIngestion({
       )}
     </>
   );
+}
+
+function countFiles(selection: SelectedDriveFiles[]) {
+  return selection.reduce((count, drive) => count + drive.paths.length, 0);
 }

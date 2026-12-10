@@ -21,11 +21,12 @@ The interface submits confirmed file selections to the ingestion endpoint and di
 
 ## Annotation editing API
 
-| Methods      | Path relative to `/api/v1/documents`                              | Purpose                                                     |
-| ------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| `GET`, `PUT` | `/groups/{group_id}/annotation-defaults`                          | Read or replace a team's defaults.                          |
-| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation` | Read or replace the annotation of a folder or file.         |
-| `GET`        | `/groups/{group_id}/annotation-entities`                          | Find graph references by entity `kind` and search term `q`. |
+| Methods      | Path relative to `/api/v1/documents`                              | Purpose                                                          |
+| ------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET`, `PUT` | `/groups/{group_id}/annotation-defaults`                          | Read or replace a team's defaults.                               |
+| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation` | Read or replace the annotation of a folder or file.              |
+| `GET`        | `/groups/{group_id}/annotation-entities`                          | Find graph references by entity `kind` and search term `q`.      |
+| `GET`        | `/groups/{group_id}/annotation-entities/resolve`                  | Resolve the current label by entity `kind` and exact graph `id`. |
 
 A read returns `null` if an accessible file has no committed annotation or a folder has no template.
 A team save takes the typed annotation payload directly. A folder or file save takes `{payload, edited_at}`.
@@ -43,12 +44,12 @@ The team interface makes a separate request per file in a batch. [Publication an
 
 Search returns an ID, kind, graph source, and label for each result.
 Contact cards match the associated person, project, or organization name and use that name as the label.
-Documents match their title or filename and appear only after a live SharePoint check using the same group and channel restrictions as the item routes. [TypeDB search](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/entity_search.py)
+Documents match their title or filename and appear only after a live SharePoint check using the same group and channel restrictions as the item routes. Exact lookup returns one picker result or `null` if the reference is missing or its document is inaccessible. [TypeDB search](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/entity_search.py)
 
 ## Standalone Annotation API
 
 The `/api/v1/annotations` endpoints list and read committed workspace annotations independently of the drive browser.
-`GET /api/v1/annotations/entities` searches people, projects, topics, and organizations in TypeDB.
+`GET /api/v1/annotations/entities` searches people, projects, topics, and organizations in TypeDB. `GET /api/v1/annotations/entities/resolve` resolves the same entity kinds by exact graph ID and returns `null` if there is no match.
 Reads and searches use PostgreSQL or TypeDB directly.
 
 `PUT /api/v1/annotations/{annotation_id}` takes `{name, payload, edited_at}`. For a new annotation, the caller supplies a UUID and a `null` revision.

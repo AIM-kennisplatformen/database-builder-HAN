@@ -3,6 +3,7 @@ import {
   getStandaloneAnnotation,
   saveStandaloneAnnotation,
   searchStandaloneEntities,
+  resolveStandaloneEntity,
   type AnnotationPayload,
   type StandaloneAnnotation,
 } from "../api/client";
@@ -12,6 +13,7 @@ import type { StandaloneDraft } from "./browserDrafts";
 import { AnnotationEntities } from "./EditorLists";
 import { TextField } from "./Fields";
 import { hasIncompleteRelation, type EntityKind, type RelationKind } from "./model";
+import { AnnotationReferenceLabels } from "./ReferenceLabels";
 import { actionClass } from "./styles";
 
 const entityKinds: readonly EntityKind[] = ["project", "person", "topic"];
@@ -64,7 +66,7 @@ export function StandaloneAnnotationEditor({
       aria-labelledby="workspace-editor"
       className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
     >
-      <header className="mb-4 flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+      <header className="sticky top-0 z-30 mb-4 flex items-start justify-between gap-3 border-b border-slate-200 bg-white py-2">
         <h2 id="workspace-editor" ref={heading} tabIndex={-1} className="text-lg font-semibold">
           {isNew ? "New annotation" : "Edit annotation"}
         </h2>
@@ -183,16 +185,18 @@ function StandaloneAnnotationForm({
           value={name}
           onChange={(value) => updateDraft(value, draft)}
         />
-        <AnnotationEntities
-          key={editorVersion}
-          searchEntities={searchStandaloneEntities}
-          payload={draft}
-          availableKinds={entityKinds}
-          availableRelations={relationKinds}
-          onChange={(payload) => updateDraft(name, payload)}
-        />
+        <AnnotationReferenceLabels payload={draft} resolve={resolveStandaloneEntity}>
+          <AnnotationEntities
+            key={editorVersion}
+            searchEntities={searchStandaloneEntities}
+            payload={draft}
+            availableKinds={entityKinds}
+            availableRelations={relationKinds}
+            onChange={(payload) => updateDraft(name, payload)}
+          />
+        </AnnotationReferenceLabels>
       </fieldset>
-      <footer className="space-y-2 border-t border-slate-200 pt-4">
+      <footer className="sticky bottom-0 z-20 space-y-2 border-t border-slate-200 bg-white py-2">
         {incomplete && (
           <output className="block text-sm text-red-800">
             Choose an entity for every relation role before saving.

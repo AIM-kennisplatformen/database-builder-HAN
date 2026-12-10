@@ -39,8 +39,10 @@ Select files and folders from a team's named drives.
 A folder selection includes supported files in its descendants, including folders that are still collapsed.
 Uncheck a file or folder to exclude it from the parent selection.
 
-Review ingestion resolves the selection to exact file paths and shows which files will be submitted, including unchanged files.
-Confirm to send one request for the team.
+The selection toolbar shows the chosen folders, individual files, and exclusions before the browser resolves the full set of files.
+**Review ingestion** resolves exact file paths, groups them by drive and folder, and shows exclusions.
+Removing a file in review updates the tree selection.
+Confirm to send one request for the team with the remaining files, including unchanged files.
 The team page reports progress, file failures, and the operation ID.
 Cancel closes the request, and the page warns before navigation during a run. Published results remain available. [Team ingestion interface](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/ingestion/TeamIngestion.tsx) · [Operation outcomes](#follow-an-operation)
 

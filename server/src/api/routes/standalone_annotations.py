@@ -159,6 +159,29 @@ async def search_standalone_annotation_entities(
         return _build_failure_response(exc)
 
 
+@router.get(
+    "/entities/resolve", response_model=StandaloneAnnotationEntityResponse | None
+)
+async def resolve_standalone_annotation_entity(
+    kind: StandaloneAnnotationSearchKind,
+    id: Annotated[str, Query(pattern=r"\S")],
+    search: Annotated[
+        AnnotationEntitySearchTypeDb, Depends(get_annotation_entity_search)
+    ],
+) -> StandaloneAnnotationEntityResponse | JSONResponse | None:
+    try:
+        match = await search.resolve(kind, id)
+        return (
+            StandaloneAnnotationEntityResponse(
+                kind=kind, id=match.id, label=match.label
+            )
+            if match is not None
+            else None
+        )
+    except Exception as exc:  # noqa: BLE001 - avoid exposing graph query errors
+        return _build_failure_response(exc)
+
+
 @router.get("/{annotation_id}", response_model=StandaloneAnnotationResponse)
 async def get_standalone_annotation(
     annotation_id: UUID,

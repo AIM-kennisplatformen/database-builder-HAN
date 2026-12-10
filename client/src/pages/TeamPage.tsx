@@ -47,13 +47,19 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
   const [batch, setBatch] = useState<{
     saved: number;
     total: number;
-    errors: Record<string, string>;
     running: boolean;
   }>();
+  const [excludedDraftKeys, setExcludedDraftKeys] = useState<Set<string>>(() => new Set());
+  const [draftErrors, setDraftErrors] = useState<Record<string, string>>({});
   const activeBatch = useRef<AbortController>(null);
   const trigger = useRef<HTMLElement>(null);
   const locked = busy || batch?.running === true;
   const cachedFiles = Object.entries(cache.drafts);
+  const selectedDrafts = cachedFiles.filter(([key]) => !excludedDraftKeys.has(key));
+  const batchSaveLabel =
+    selectedDrafts.length === cachedFiles.length
+      ? "Save all document drafts"
+      : `Save selected drafts (${selectedDrafts.length})`;
   const drives = group.drives.flatMap(({ drive_id, name }) =>
     name === null ? [] : [{ drive_id, name }],
   );
@@ -75,15 +81,28 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
   }
 
   function cacheDraft(file: AnnotationFile, draft: FileDraft | null) {
-    cache.write(fileDraftKey(groupId, file), draft);
+    const key = fileDraftKey(groupId, file);
+    cache.write(key, draft);
+    if (!draft) {
+      setExcludedDraftKeys((previous) => {
+        const next = new Set(previous);
+        next.delete(key);
+        return next;
+      });
+      setDraftErrors((previous) => {
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      });
+    }
   }
 
   async function saveDrafts() {
-    if (locked || activeBatch.current || cachedFiles.length === 0) return;
+    if (locked || activeBatch.current || selectedDrafts.length === 0) return;
     const controller = new AbortController();
     activeBatch.current = controller;
-    const drafts = cachedFiles.map(([, draft]) => draft);
-    setBatch({ saved: 0, total: drafts.length, errors: {}, running: true });
+    const drafts = selectedDrafts.map(([, draft]) => draft);
+    setBatch({ saved: 0, total: drafts.length, running: true });
     try {
       const result = await saveFileDrafts(groupId, drafts, controller.signal, (draft) => {
         cacheDraft(draft.target, null);
@@ -91,7 +110,8 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
           setPanelVersion((version) => version + 1);
         }
       });
-      setBatch({ ...result, total: drafts.length, running: false });
+      setDraftErrors((previous) => ({ ...previous, ...result.errors }));
+      setBatch({ saved: result.saved, total: drafts.length, running: false });
     } catch (error) {
       if (!controller.signal.aborted) throw error;
     } finally {
@@ -108,17 +128,27 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
     if (!itemId) return null;
     const item = { driveId, itemId, kind, name, path };
     const selected = target !== undefined && getTargetKey(target) === getTargetKey(item);
+    const key = fileDraftKey(groupId, { ...item, kind: "file" });
+    const draft = kind === "file" && key in cache.drafts;
+    const failure = draftErrors[key];
     return (
-      <button
-        type="button"
-        className="cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-sky-900 hover:bg-sky-50 aria-pressed:border-sky-700 aria-pressed:bg-sky-100 disabled:cursor-default disabled:opacity-50"
-        aria-label={`Edit annotation for ${path}`}
-        aria-pressed={selected}
-        disabled={locked}
-        onClick={(event) => changeTarget(item, event.currentTarget)}
-      >
-        Edit
-      </button>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        {draft && (
+          <span className={failure ? "text-xs text-red-800" : "text-xs text-slate-600"}>
+            {failure ? "Save failed" : "Draft"}
+          </span>
+        )}
+        <button
+          type="button"
+          className="cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-sky-900 hover:bg-sky-50 aria-pressed:border-sky-700 aria-pressed:bg-sky-100 disabled:cursor-default disabled:opacity-50"
+          aria-label={`Edit annotation for ${path}`}
+          aria-pressed={selected}
+          disabled={locked}
+          onClick={(event) => changeTarget(item, event.currentTarget)}
+        >
+          Edit
+        </button>
+      </div>
     );
   }
 
@@ -146,10 +176,10 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
             <button
               type="button"
               className={actionClass}
-              disabled={locked || cachedFiles.length === 0}
+              disabled={locked || selectedDrafts.length === 0}
               onClick={() => void saveDrafts()}
             >
-              {batch?.running ? "Saving annotations…" : "Save all document drafts"}
+              {batch?.running ? "Saving annotations…" : batchSaveLabel}
             </button>
           </div>
           {cache.error && (
@@ -166,7 +196,26 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
           {cachedFiles.length > 0 && (
             <ul className="space-y-1">
               {cachedFiles.map(([key, { target: file }]) => (
-                <li key={key} className="text-sm">
+                <li
+                  key={key}
+                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-sky-800"
+                    aria-label={`Include ${file.path} in batch save`}
+                    checked={!excludedDraftKeys.has(key)}
+                    disabled={locked}
+                    onChange={(event) => {
+                      const included = event.currentTarget.checked;
+                      setExcludedDraftKeys((previous) => {
+                        const next = new Set(previous);
+                        if (included) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      });
+                    }}
+                  />
                   <button
                     type="button"
                     className="wrap-anywhere text-left text-sky-800 underline disabled:opacity-50"
@@ -175,7 +224,9 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
                   >
                     {file.path}
                   </button>
-                  {batch?.errors[key] && <div className="text-red-800">{batch.errors[key]}</div>}
+                  {draftErrors[key] && (
+                    <div className="col-start-2 text-red-800">{draftErrors[key]}</div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -208,6 +259,11 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
             fileDraft={target.kind === "file" ? getDraft({ ...target, kind: "file" }) : undefined}
             getFileDraft={getDraft}
             onCacheFileDraft={cacheDraft}
+            onFileSaveError={(message) => {
+              if (target.kind !== "file") return;
+              const key = fileDraftKey(groupId, { ...target, kind: "file" });
+              setDraftErrors((previous) => ({ ...previous, [key]: message }));
+            }}
             onFileDraftChange={(draft) => {
               if (target.kind === "file") cacheDraft({ ...target, kind: "file" }, draft);
             }}
