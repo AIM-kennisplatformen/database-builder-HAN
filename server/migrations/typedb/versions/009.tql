@@ -1,0 +1,5 @@
+define
+attribute edited_at, value datetime-tz;
+annotated_metadata owns edited_at @card(0..1);
+annotated_metadata relates annotater @card(0..1);
+person plays annotated_metadata:annotater;

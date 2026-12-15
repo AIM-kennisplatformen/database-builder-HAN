@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Sequence
+from datetime import datetime
 
 from typedb.driver import Transaction
 
@@ -12,6 +13,10 @@ from domain.models.annotation_publication import (
     AnnotationGraphRelation,
     AnnotationPublicationConflict,
     AnnotationPublicationFile,
+)
+from infrastructure.annotations.editor import (
+    ensure_annotation_editor,
+    to_annotation_timestamp,
 )
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.shared.typedb.query import execute, rows
@@ -297,11 +302,16 @@ def _ensure_attribute(transaction: Transaction, change: AnnotationGraphChange) -
     )
 
 
-def _ensure_metadata(transaction: Transaction, change: AnnotationGraphChange) -> None:
+def _ensure_metadata(
+    transaction: Transaction,
+    change: AnnotationGraphChange,
+    editor_id: str,
+    edited_at: datetime,
+) -> None:
     fact = change.fact
-    if _fact_exists(transaction, fact):
-        return
-    if not change.create or fact.value is None:
+    if fact.value is None or (
+        not change.create and not _fact_exists(transaction, fact)
+    ):
         raise AnnotationPublicationConflict(
             "Referenced graph metadata no longer exists"
         )
@@ -310,12 +320,18 @@ def _ensure_metadata(transaction: Transaction, change: AnnotationGraphChange) ->
             "Annotation metadata target no longer exists"
         )
     players, declaration, parameters = _build_target_pattern(fact.target)
-    parameters.update(metadata_key=fact.metadata_key, value=fact.value)
+    parameters.update(
+        metadata_key=fact.metadata_key, value=fact.value, editor_id=editor_id
+    )
+    given = _build_given(parameters).removesuffix(";") + ", $edited_at: datetime-tz;"
+    parameters["edited_at"] = to_annotation_timestamp(edited_at)
     execute(
         transaction,
-        f"""{_build_given(parameters)} match {players}{declaration}
-        insert $metadata isa annotated_metadata, links (subject: $target),
-          has metadata_key == $metadata_key, has metadata_value == $value;""",
+        f"""{given} match {players}{declaration}
+          $editor isa person, has person_id == $editor_id;
+        put $metadata isa annotated_metadata, links (subject: $target),
+          has metadata_key == $metadata_key, has metadata_value == $value;
+        update $metadata links (annotater: $editor), has edited_at == $edited_at;""",
         [parameters],
     )
 
@@ -334,6 +350,8 @@ def apply_annotation_facts(
     removals: Sequence[AnnotationGraphFact],
     *,
     file: AnnotationPublicationFile | None,
+    edited_by: str,
+    edited_at: datetime,
 ) -> None:
     read_only_cards = frozenset(
         change.fact.target.id
@@ -346,6 +364,11 @@ def apply_annotation_facts(
         _delete_fact(transaction, fact)
     if file is not None:
         _ensure_publication_document(transaction, file)
+    editor_id = (
+        ensure_annotation_editor(transaction, edited_by)
+        if any(change.fact.metadata_key is not None for change in changes)
+        else None
+    )
     for change in sorted(changes, key=lambda change: _get_fact_phase(change.fact)):
         phase = _get_fact_phase(change.fact)
         if phase == 0:
@@ -354,8 +377,8 @@ def apply_annotation_facts(
             _ensure_relation(transaction, change, read_only_cards)
         elif phase == 2:
             _ensure_attribute(transaction, change)
-        else:
-            _ensure_metadata(transaction, change)
+        elif editor_id is not None:
+            _ensure_metadata(transaction, change, editor_id, edited_at)
 
 
 def _ensure_publication_document(

@@ -12,7 +12,7 @@ The delivery pipeline has three stages:
 2. Form coherent passages while preserving their source locations.
 3. Embed passages using the configured embedding service.
 
-Service endpoints and models are configured in the environment. The planned project annotation interface is tracked in [issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20).
+Service endpoints and models are configured in the environment. Project annotations use the same drive and item IDs as ingestion. [Project annotations](../09-data.md#project-annotations)
 
 ## File publication and outcomes
 

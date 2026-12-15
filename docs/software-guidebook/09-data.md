@@ -30,6 +30,16 @@ PostgreSQL journals the operation before the TypeDB commit. Afterwards it record
 Republishing can remove a graph fact created by annotation when the draft stops contributing it and no file or standalone annotation supports it.
 Facts that were already present when first referenced remain in the graph. Deleting a published annotation uses the same recovery mechanism to withdraw its contribution, remove its provenance, and delete the saved record. Facts supported elsewhere and the canonical SharePoint document identity remain. [Publication adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/publisher.py)
 
+## Project annotations
+
+PostgreSQL stores one project default per Microsoft Graph group and one project decision per file within a group, keyed by the catalogue's drive and item IDs.
+The saved decision records the editor and revision and references a TypeDB project by its graph ID where applicable.
+The file read can resolve the applicable decision in one query. A file override or exclusion wins, and a file without a decision uses the group default.
+Reprocessing uses the same drive and item IDs, so it leaves project decisions and revisions intact. [Project annotation API](07-external-interfaces.md#project-annotation-api)
+
+TypeDB metadata entries link to the last editor through the `annotater` role and own an `edited_at` timestamp.
+Publication resolves the editor through their Microsoft account link to a person. [Metadata schema](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/versions/009.tql)
+
 ## Interpreting source evidence
 
 Use stable source identifiers to support joins. A workbook name is evidence to resolve against the employee directory, and an unresolved or ambiguous reference can still support facts about the source row or project. Attributing participation to a specific colleague requires a resolved identity. [Workbook validation notes](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/9#issuecomment-7380589549) · [Workbook publication](06-software-architecture.md#publication-and-recovery)

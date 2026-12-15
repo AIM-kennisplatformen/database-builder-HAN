@@ -12,10 +12,10 @@ from psycopg.conninfo import make_conninfo
 from psycopg.rows import TupleRow
 from psycopg_pool.pool_async import AsyncConnectionPool
 
+from api.routes.annotations.router import router as annotations_router
 from api.routes.documents.router import router as documents_router
 from api.routes.employees.router import router as employees_router
 from api.routes.operations import router as operations_router
-from api.routes.standalone_annotations import router as standalone_annotations_router
 from api.routes.ubwfris.snapshots.router import router as ubwfris_snapshots_router
 from config import config
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
@@ -151,5 +151,5 @@ app.add_middleware(
 app.include_router(employees_router)
 app.include_router(operations_router)
 app.include_router(documents_router)
-app.include_router(standalone_annotations_router)
+app.include_router(annotations_router)
 app.include_router(ubwfris_snapshots_router)

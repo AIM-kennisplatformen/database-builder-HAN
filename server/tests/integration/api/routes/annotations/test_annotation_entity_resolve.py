@@ -3,10 +3,12 @@ from contextlib import closing
 
 import httpx
 import pytest
-from integration.api.routes.documents.test_annotation_document_search import (
+from integration.api.routes.annotations.test_annotation_document_search import (
     document_search_graph,
 )
-from integration.api.routes.documents.test_annotation_entity_search import search_graph
+from integration.api.routes.annotations.test_annotation_entity_search import (
+    search_graph,
+)
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 

@@ -11,7 +11,7 @@ External data is limited to the fields and content the current ingestion code al
 - [Teams and SharePoint files](../data-sources/msgraph/documents.md) supply file metadata and searchable passages from selected files.
 - [UBW FRIS workbooks](../data-sources/ubwfris.md) supply project and employee associations and reported hour figures from IB and RHA exports. Available workbooks are demo data.
 
-The planned [SharePoint project annotation interface](#sharepoint-project-annotation-journey) is the sole source of additional data. Editors enter project titles, descriptions, topic tags, and project links or exclusions for inventoried files.
+The [SharePoint project annotation interface](#sharepoint-project-annotation-journey) is the sole source of additional data. Editors enter project titles, descriptions, topic tags, and project links or exclusions for inventoried files.
 
 ## Core Capabilities
 
@@ -63,7 +63,7 @@ These journeys describe the intended behavior of the planned capabilities above.
 4. If Graph verifies only some files, Studio reports the limited coverage and uses only the verified files. A failed access check or identity mismatch returns an explicit error and withholds document data.
 
 The [document ingestion API](sharepoint-documents/ingestion.md) is implemented and its acceptance checklist is complete in [issue #19](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/19).
-Project links depend on the planned [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
+Project links are managed through the [SharePoint Project Annotation Journey](#sharepoint-project-annotation-journey).
 The delegated Graph lookup still needs validation in the HAN tenant, and the Studio integration is tracked in [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21).
 
 ### Expert Discovery Journey
@@ -114,14 +114,13 @@ The file tree marks browser drafts and failed saves. All drafts are selected for
 Files save independently, and drafts that fail remain available for correction or retry. Delete a saved annotation or template from its editor. Deleting a document default changes future suggestions. Annotations already copied and saved stay published until their own editor changes or deletes them.
 The Document shown in a file annotation represents the open file. Relation pickers can link existing entities.
 Saving again replaces the contribution from that file and retains facts supported by other sources.
-The effective project-default workflow is planned. [Annotation publication](09-data.md#annotation-publication)
+Use **Default project** in the team editor to select or clear the group's project.
+Create a project in the annotation workspace if it is missing from the picker.
+In a file's **Project link** editor, choose **Use team default**, **Choose another project**, or **Exclude from project linking**.
+The service verifies current group membership and live file access before saving a file decision, and records the editor and time.
+A saved file override or exclusion takes precedence immediately, including when the group default changes later. [Project annotations](09-data.md#project-annotations)
 
-1. An editor selects a group with inventoried Teams or SharePoint files and enters a project title, description, and topic tags.
-2. The editor sets or updates the group's default project. For an individual file, the editor can override the default with a different project or exclude the file from project linking.
-3. Before saving, the service checks the editor's current group membership and, for individual file edits, current access to the file.
-4. The interface shows the effective project link or exclusion and indicates when a file inherits the group default. The system records who made the change and when.
-
-The planned Studio search uses the effective project links and their source references when answering questions about projects.
+The planned Studio search uses these project links and their source references when answering questions about projects.
 The [annotation requirements in issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20) define this workflow.
 
 ### Standalone Annotation Journey

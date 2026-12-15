@@ -37,18 +37,13 @@ from infrastructure.annotations.store import AnnotationStorePostgres, SavedAnnot
 _NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 
 
-def _prevent_annotation_caching(response: Response) -> None:
+def prevent_annotation_caching(response: Response) -> None:
     response.headers.update(_NO_STORE_HEADERS)
 
 
-router = APIRouter(
-    tags=["Annotations"], dependencies=[Depends(_prevent_annotation_caching)]
-)
+group_router = APIRouter()
+item_router = APIRouter()
 
-_TEAM_DEFAULTS_PATH = "/groups/{group_id}/annotation-defaults"
-_ITEM_ANNOTATION_PATH = (
-    "/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation"
-)
 _DOCUMENT_SEARCH_PAGE_SIZE = 50
 
 GroupId = Annotated[str, Path(pattern=r"\S")]
@@ -175,8 +170,8 @@ ItemAnnotationAccess = Annotated[
 ]
 
 
-@router.get(
-    _TEAM_DEFAULTS_PATH,
+@group_router.get(
+    "/annotation-defaults",
     response_model=AnnotationResponse | None,
     responses=_ACCESS_RESPONSES,
 )
@@ -191,8 +186,10 @@ async def get_team_annotation_defaults(
     return _build_annotation_response(saved) if saved is not None else None
 
 
-@router.put(
-    _TEAM_DEFAULTS_PATH, response_model=AnnotationResponse, responses=_ACCESS_RESPONSES
+@group_router.put(
+    "/annotation-defaults",
+    response_model=AnnotationResponse,
+    responses=_ACCESS_RESPONSES,
 )
 async def save_team_annotation_defaults(
     group_id: GroupId,
@@ -207,8 +204,8 @@ async def save_team_annotation_defaults(
     return _build_annotation_response(saved)
 
 
-@router.get(
-    _ITEM_ANNOTATION_PATH,
+@item_router.get(
+    "/annotation",
     response_model=AnnotationResponse | None,
     responses=_ACCESS_RESPONSES,
 )
@@ -226,8 +223,8 @@ async def get_drive_item_annotation(
     return _build_annotation_response(saved) if saved is not None else None
 
 
-@router.put(
-    _ITEM_ANNOTATION_PATH,
+@item_router.put(
+    "/annotation",
     response_model=AnnotationResponse,
     responses={
         **_ACCESS_RESPONSES,
@@ -287,8 +284,8 @@ async def save_drive_item_annotation(
     return _build_annotation_response(saved)
 
 
-@router.delete(
-    _TEAM_DEFAULTS_PATH,
+@group_router.delete(
+    "/annotation-defaults",
     status_code=204,
     responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
 )
@@ -307,8 +304,8 @@ async def delete_team_annotation_defaults(
     return Response(status_code=204, headers=_NO_STORE_HEADERS)
 
 
-@router.delete(
-    _ITEM_ANNOTATION_PATH,
+@item_router.delete(
+    "/annotation",
     status_code=204,
     responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
 )
@@ -430,8 +427,8 @@ async def _resolve_accessible_document(
     return candidate if item is not None and item.kind == "file" else None
 
 
-@router.get(
-    "/groups/{group_id}/annotation-entities/resolve",
+@group_router.get(
+    "/annotation-entities/resolve",
     response_model=AnnotationEntityMatchResponse | None,
     responses=_ACCESS_RESPONSES,
 )
@@ -469,8 +466,8 @@ async def resolve_annotation_entity(
     )
 
 
-@router.get(
-    "/groups/{group_id}/annotation-entities",
+@group_router.get(
+    "/annotation-entities",
     response_model=list[AnnotationEntityMatchResponse],
     responses=_ACCESS_RESPONSES,
 )

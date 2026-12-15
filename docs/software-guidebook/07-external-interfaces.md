@@ -36,7 +36,7 @@ A successful save returns the saved payload, current Graph operator ID, and revi
 The operator must still belong to the group for both reads and saves.
 Item routes also verify the drive's current association with the group and the operator's access to the item by ID.
 For private and shared channels, the API follows parent IDs to verify that the item is inside the discovered channel folder.
-Inaccessible groups, drives, and items return `404`. [Annotation routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/annotations.py) · [Microsoft Graph drive item lookup](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
+Inaccessible groups, drives, and items return `404`. [Annotation routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/annotations/documents.py) · [Microsoft Graph drive item lookup](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
 
 A file save writes to TypeDB and records the committed snapshot and provenance in PostgreSQL.
 A stale revision or a conflict with existing graph data returns `409`.
@@ -45,6 +45,22 @@ The team interface makes a separate request per file in a batch. [Publication an
 Search returns an ID, kind, graph source, and label for each result.
 Contact cards match the associated person, project, or organization name and use that name as the label.
 Documents match their title or filename and appear only after a live SharePoint check using the same group and channel restrictions as the item routes. Exact lookup returns one picker result or `null` if the reference is missing or its document is inaccessible. [TypeDB search](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/entity_search.py)
+
+### Project annotation API
+
+Paths are relative to `/api/v1/documents`.
+
+| Methods      | Path                                                                      | Purpose                               |
+| ------------ | ------------------------------------------------------------------------- | ------------------------------------- |
+| `GET`, `PUT` | `/groups/{group_id}/project-annotation`                                   | Read or change the group's default.   |
+| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/project-annotation` | Read or change a file-level decision. |
+
+A group save takes `{project_id, edited_at}`. Pass a null project ID to clear the default.
+A file save takes `{mode, project_id, edited_at}` with `inherit`, `override`, or `exclude` as the mode. Supply a project ID for `override`.
+The response contains the saved mode, project ID if applicable, and revision time. A missing group default or file decision returns `null`.
+On a file read, `?effective=true` falls back to the group default when the file has no decision.
+Pass the last revision when saving, or `null` for a new decision. A stale revision returns `409`.
+The routes check current group membership and live access to the selected file. [Project annotation routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/annotations/project.py) · [Project annotations](09-data.md#project-annotations)
 
 ### Document defaults API
 
@@ -56,7 +72,7 @@ Paths below are relative to `/api/v1/documents`.
 | `GET`, `PUT`, `DELETE` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/document-defaults`           | Edit defaults for a folder.                                                 |
 | `GET`                  | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/inherited-document-defaults` | Preview the nearest defaults for each relation type for an accessible file. |
 
-A default save takes `{payload, edited_at}`. Send a null revision to create it. The typed payload uses one local document placeholder for the supported relations and can include local or graph targets. An inherited result groups suggestions by the source folder. The lookup checks live SharePoint access to the file and its ancestors. [Document defaults routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/document_defaults.py)
+A default save takes `{payload, edited_at}`. Send a null revision to create it. The typed payload uses one local document placeholder for the supported relations and can include local or graph targets. An inherited result groups suggestions by the source folder. The lookup checks live SharePoint access to the file and its ancestors. [Document defaults routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/annotations/document_defaults.py)
 
 All annotation and defaults DELETE endpoints require the last saved `edited_at` as a query parameter. A successful deletion or a repeated deletion of an absent record returns `204`, and a stale revision returns `409`. [Publication and provenance](09-data.md#annotation-publication)
 
@@ -69,7 +85,7 @@ Reads and searches use PostgreSQL or TypeDB directly.
 `PUT /api/v1/annotations/{annotation_id}` takes `{name, payload, edited_at}`. For a new annotation, the caller supplies a UUID and a `null` revision.
 A save records the signed-in Microsoft Graph operator and returns `409` for a stale revision or graph conflict.
 Workspace payloads support project participation and management and exclude document references.
-`DELETE /api/v1/annotations/{annotation_id}` removes the record and withdraws its published contribution. The workspace uses the same fact ownership and recovery as a file save. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/standalone_annotations.py) · [Annotation publication](09-data.md#annotation-publication)
+`DELETE /api/v1/annotations/{annotation_id}` removes the record and withdraws its published contribution. The workspace uses the same fact ownership and recovery as a file save. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/annotations/standalone.py) · [Annotation publication](09-data.md#annotation-publication)
 
 ## Inputs
 

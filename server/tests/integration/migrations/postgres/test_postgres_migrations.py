@@ -46,6 +46,7 @@ def test_upgrade_creates_missing_database_and_preserves_existing_data(
         "annotation_drive_items",
         "annotation_graph_facts",
         "annotation_graph_support",
+        "annotation_project_links",
         "annotation_publication_pending",
         "annotation_publications",
         "annotation_team_defaults",

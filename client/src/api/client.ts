@@ -336,3 +336,62 @@ export async function deleteStandaloneAnnotation(
   if (!response.ok)
     throw workspaceError("Could not delete this annotation", error, response.status);
 }
+
+export type ProjectAnnotation = components["schemas"]["ProjectAnnotationResponse"];
+export type ProjectAnnotationTarget =
+  | { kind: "team" }
+  | {
+      kind: "file";
+      driveId: string;
+      itemId: string;
+    };
+export type ProjectFileMode = "inherit" | "override" | "exclude";
+const groupProjectPath = "/api/v1/documents/groups/{group_id}/project-annotation";
+const fileProjectPath =
+  "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/project-annotation";
+
+export async function getProjectAnnotation(
+  groupId: string,
+  target: ProjectAnnotationTarget,
+  signal: AbortSignal,
+) {
+  const { data, error, response } =
+    target.kind === "team"
+      ? await client.GET(groupProjectPath, { params: { path: { group_id: groupId } }, signal })
+      : await client.GET(fileProjectPath, {
+          params: { path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId } },
+          signal,
+        });
+  if (!response.ok || data === undefined)
+    throw workspaceError("Could not load the project link", error, response.status);
+  return data;
+}
+
+export async function saveProjectAnnotation(
+  groupId: string,
+  target: ProjectAnnotationTarget,
+  mode: ProjectFileMode,
+  projectId: string | null,
+  editedAt: string | null,
+  signal: AbortSignal,
+) {
+  const { data, error, response } =
+    target.kind === "team"
+      ? await client.PUT(groupProjectPath, {
+          params: { path: { group_id: groupId } },
+          body: { project_id: projectId, edited_at: editedAt },
+          signal,
+        })
+      : await client.PUT(fileProjectPath, {
+          params: { path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId } },
+          body: {
+            mode,
+            ...(mode === "override" ? { project_id: projectId } : {}),
+            edited_at: editedAt,
+          },
+          signal,
+        });
+  if (!response.ok || data === undefined)
+    throw workspaceError("Could not save the project link", error, response.status);
+  return data;
+}

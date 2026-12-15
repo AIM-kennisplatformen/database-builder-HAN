@@ -219,6 +219,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/groups/{group_id}/project-annotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Group Project Annotation */
+        get: operations["get_group_project_annotation_api_v1_documents_groups__group_id__project_annotation_get"];
+        /** Save Group Project Annotation */
+        put: operations["save_group_project_annotation_api_v1_documents_groups__group_id__project_annotation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/project-annotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get File Project Annotation */
+        get: operations["get_file_project_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__project_annotation_get"];
+        /** Save File Project Annotation */
+        put: operations["save_file_project_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__project_annotation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotations": {
         parameters: {
             query?: never;
@@ -800,6 +836,37 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @enum {string} */
+        ProjectAnnotationMode: "default" | "override" | "exclude";
+        /** ProjectAnnotationResponse */
+        ProjectAnnotationResponse: {
+            mode: components["schemas"]["ProjectAnnotationMode"];
+            /** Project Id */
+            project_id: string | null;
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+        };
+        /** ProjectDefaultSaveRequestBody */
+        ProjectDefaultSaveRequestBody: {
+            project_id: components["schemas"]["ProjectId"] | null;
+            /** Edited At */
+            edited_at: string | null;
+        };
+        /** ProjectFileSaveRequestBody */
+        ProjectFileSaveRequestBody: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "inherit" | "override" | "exclude";
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** Edited At */
+            edited_at: string | null;
+        };
+        ProjectId: string;
         /** PublicError */
         PublicError: {
             /** Code */
@@ -1770,6 +1837,198 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_group_project_annotation_api_v1_documents_groups__group_id__project_annotation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAnnotationResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_group_project_annotation_api_v1_documents_groups__group_id__project_annotation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectDefaultSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAnnotationResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_project_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__project_annotation_get: {
+        parameters: {
+            query?: {
+                effective?: boolean;
+            };
+            header?: never;
+            path: {
+                group_id: string;
+                drive_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAnnotationResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_file_project_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__project_annotation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+                drive_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectFileSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAnnotationResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
                 };
             };
             /** @description Validation Error */

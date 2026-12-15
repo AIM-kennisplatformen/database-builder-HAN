@@ -10,11 +10,14 @@ class contribution << (R,#F4D376) >>
 class annotated_metadata << (R,#F4D376) >> {
     metadata_key
     metadata_value
+    edited_at [0..1]
     -- Roles --
     {field} subject [1]
+    {field} annotater [0..1]
 }
 
 annotated_metadata -- person : subject
+annotated_metadata -- person : annotater
 annotated_metadata -- project : subject
 annotated_metadata -- document : subject
 annotated_metadata -- topic : subject

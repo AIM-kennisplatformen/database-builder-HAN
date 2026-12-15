@@ -1,0 +1,5 @@
+undefine
+plays annotated_metadata:annotater from person;
+relates annotater from annotated_metadata;
+owns edited_at from annotated_metadata;
+edited_at;

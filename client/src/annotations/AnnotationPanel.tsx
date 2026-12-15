@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   deleteAnnotation,
   getAnnotation,
@@ -18,6 +18,7 @@ import { includeFileDocument, type AnnotationFile, type FileDraft } from "./brow
 import { InheritedDefaults } from "./InheritedDefaults";
 import { AnnotationEntities } from "./EditorLists";
 import { AnnotationReferenceLabels, type ResolveEntityLabel } from "./ReferenceLabels";
+import { ProjectLinkEditor } from "./ProjectLinkEditor";
 import { actionClass } from "./styles";
 
 const emptyAnnotation: AnnotationPayload = { entities: [], relations: [] };
@@ -145,6 +146,12 @@ function AnnotationForm({
   onCacheFileDraft: (file: AnnotationFile, draft: FileDraft) => void;
   locked: boolean;
 }>) {
+  const projectTarget = useMemo(
+    () => (target.kind === "team" ? target : { ...target, kind: "file" as const }),
+    [target],
+  );
+  const [projectDirty, setProjectDirty] = useState(false);
+  const [projectBusy, setProjectBusy] = useState(false);
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(fileDraft?.payload ?? initial?.payload ?? emptyAnnotation);
   const [cachedRevision, setCachedRevision] = useState(fileDraft?.editedAt ?? null);
@@ -165,6 +172,7 @@ function AnnotationForm({
   const incompleteRelation = hasIncompleteRelation(draft.relations, draft.entities);
   const busy =
     locked ||
+    projectBusy ||
     operation?.kind === "saving" ||
     operation?.kind === "deleting" ||
     operation?.kind === "copying";
@@ -176,8 +184,8 @@ function AnnotationForm({
       : "Applies to this file’s draft.";
 
   useEffect(() => {
-    onDirtyChange(target.kind !== "file" && dirty);
-  }, [dirty, onDirtyChange, target.kind]);
+    onDirtyChange(projectDirty || (target.kind !== "file" && dirty));
+  }, [dirty, projectDirty, onDirtyChange, target.kind]);
   useEffect(() => () => active.current?.abort(), []);
 
   function startOperation(state: EditorOperation) {
@@ -340,6 +348,18 @@ function AnnotationForm({
         void save();
       }}
     >
+      {target.kind !== "folder" && (
+        <ProjectLinkEditor
+          groupId={groupId}
+          target={projectTarget}
+          locked={busy}
+          onDirtyChange={setProjectDirty}
+          onBusyChange={(value) => {
+            setProjectBusy(value);
+            onBusyChange(value);
+          }}
+        />
+      )}
       {target.kind !== "team" && (
         <section aria-label="Copy team defaults" className="rounded-lg bg-slate-50 p-3">
           <h3 className="mb-2 text-sm font-semibold">Copy team defaults</h3>

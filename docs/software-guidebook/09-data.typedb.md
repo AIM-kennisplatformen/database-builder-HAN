@@ -167,7 +167,7 @@ People, projects and documents can share a topic, such as data management.
 
 ### Metadata
 
-Each metadata entry adds one text key and value to a person, project, document, topic, or contribution of any subtype.
+Each metadata entry adds one text key and value to a person, project, document, topic, or contribution of any subtype. Publication records the latest editor and revision timestamp on the entry.
 
 ```plantuml
 {{#include diagrams/data/typedb/metadata.puml}}

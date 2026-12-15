@@ -601,6 +601,8 @@ class AnnotationPublisherPostgres:
                 intent.changes,
                 intent.removals,
                 file=intent.file,
+                edited_by=intent.published_by,
+                edited_at=intent.edited_at,
             )
             provenance = read_annotation_provenance(transaction, intent.changes)
             transaction.commit()

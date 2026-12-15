@@ -7,14 +7,13 @@ from pydantic import BaseModel
 from starlette.responses import JSONResponse, Response
 
 from api.errors import PublicError, log_api_failure
-from api.routes.documents.annotations import (
+from api.routes.annotations.documents import (
     _ACCESS_RESPONSES,
     _NO_STORE_HEADERS,
     CurrentGraphUser,
     GroupId,
     ItemAnnotationAccess,
     _build_access_error_response,
-    _prevent_annotation_caching,
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies import get_document_source, get_postgres_pool
@@ -30,15 +29,8 @@ from infrastructure.annotations.document_defaults import (
     SavedDocumentDefaults,
 )
 
-router = APIRouter(
-    tags=["Annotations"], dependencies=[Depends(_prevent_annotation_caching)]
-)
-_DRIVE_PATH = "/groups/{group_id}/drives/{drive_id}"
-_DRIVE_DEFAULTS_PATH = f"{_DRIVE_PATH}/document-defaults"
-_ITEM_DEFAULTS_PATH = f"{_DRIVE_PATH}/items/{{item_id}}/document-defaults"
-_INHERITED_DEFAULTS_PATH = (
-    f"{_DRIVE_PATH}/items/{{item_id}}/inherited-document-defaults"
-)
+drive_router = APIRouter()
+item_router = APIRouter()
 
 Source = Annotated[DocumentSource, Depends(get_document_source)]
 Revision = Annotated[datetime, Query()]
@@ -196,8 +188,8 @@ _WRITE_RESPONSES = {
 }
 
 
-@router.get(
-    _DRIVE_DEFAULTS_PATH,
+@drive_router.get(
+    "/document-defaults",
     response_model=DocumentDefaultsResponse | None,
     responses=_ACCESS_RESPONSES,
 )
@@ -207,8 +199,8 @@ async def get_drive_document_defaults(
     return await _read_defaults(drive_id, root, store)
 
 
-@router.put(
-    _DRIVE_DEFAULTS_PATH,
+@drive_router.put(
+    "/document-defaults",
     response_model=DocumentDefaultsResponse,
     responses=_WRITE_RESPONSES,
 )
@@ -222,15 +214,15 @@ async def save_drive_document_defaults(
     return await _save_defaults(drive_id, root, body, user_id, store)
 
 
-@router.delete(_DRIVE_DEFAULTS_PATH, status_code=204, responses=_WRITE_RESPONSES)
+@drive_router.delete("/document-defaults", status_code=204, responses=_WRITE_RESPONSES)
 async def delete_drive_document_defaults(
     drive_id: str, root: DriveRoot, edited_at: Revision, store: Store
 ) -> Response:
     return await _delete_defaults(drive_id, root, edited_at, store)
 
 
-@router.get(
-    _ITEM_DEFAULTS_PATH,
+@item_router.get(
+    "/document-defaults",
     response_model=DocumentDefaultsResponse | None,
     responses=_ACCESS_RESPONSES,
 )
@@ -240,8 +232,8 @@ async def get_folder_document_defaults(
     return await _read_defaults(drive_id, folder, store)
 
 
-@router.put(
-    _ITEM_DEFAULTS_PATH,
+@item_router.put(
+    "/document-defaults",
     response_model=DocumentDefaultsResponse,
     responses=_WRITE_RESPONSES,
 )
@@ -255,15 +247,15 @@ async def save_folder_document_defaults(
     return await _save_defaults(drive_id, folder, body, user_id, store)
 
 
-@router.delete(_ITEM_DEFAULTS_PATH, status_code=204, responses=_WRITE_RESPONSES)
+@item_router.delete("/document-defaults", status_code=204, responses=_WRITE_RESPONSES)
 async def delete_folder_document_defaults(
     drive_id: str, folder: Folder, edited_at: Revision, store: Store
 ) -> Response:
     return await _delete_defaults(drive_id, folder, edited_at, store)
 
 
-@router.get(
-    _INHERITED_DEFAULTS_PATH,
+@item_router.get(
+    "/inherited-document-defaults",
     response_model=list[InheritedDocumentDefaultsResponse],
     responses=_ACCESS_RESPONSES,
 )

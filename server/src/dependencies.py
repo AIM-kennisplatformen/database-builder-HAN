@@ -23,6 +23,7 @@ from domain.ports.ubwfris.parser import UbwfrisParser
 from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.employee_resolution import EmployeeResolver
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
+from infrastructure.annotations.project import ProjectAnnotationStorePostgres
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.annotations.store import AnnotationStorePostgres
 from infrastructure.annotations.workspace import StandaloneAnnotationStorePostgres
@@ -86,6 +87,12 @@ def get_annotation_entity_search(request: Request) -> AnnotationEntitySearchType
 
 def get_annotation_publisher(request: Request) -> AnnotationPublisherPostgres:
     return _state(request).annotation_publisher
+
+
+def get_project_annotation_store(
+    pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
+) -> ProjectAnnotationStorePostgres:
+    return ProjectAnnotationStorePostgres(pool)
 
 
 def get_operation_run_reader(
