@@ -1,10 +1,17 @@
 """Load and validate application settings before serving requests."""
 
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, FiniteFloat, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    FiniteFloat,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -49,6 +56,28 @@ class _PostgresConfig(BaseModel):
     password: str = ""
     host: str = "127.0.0.1"
     port: int = 5432
+
+
+class _StudioAuthConfig(BaseModel):
+    service_key: SecretStr | None = None
+    encryption_key: SecretStr | None = None
+    redirect_uri: str | None = None
+
+    @model_validator(mode="after")
+    def validate_auth_keys(self) -> Self:
+        if self.service_key is None and self.encryption_key is None:
+            return self
+        if self.service_key is None or self.encryption_key is None:
+            raise ValueError("Studio authentication requires both keys")
+        service_key = self.service_key.get_secret_value()
+        if (
+            len(service_key) < 32
+            or service_key == self.encryption_key.get_secret_value()
+        ):
+            raise ValueError(
+                "Studio authentication requires a separate service key of at least 32 characters"
+            )
+        return self
 
 
 class _DeleteEndpointConfig(BaseModel):
@@ -103,6 +132,7 @@ class Config(BaseSettings):
     stream_progress_interval_seconds: float = Field(default=0.25, ge=0)
     postgres: _PostgresConfig = Field(default_factory=_PostgresConfig)
     graph: _GraphConfig = Field(default_factory=_GraphConfig)
+    studio_auth: _StudioAuthConfig = Field(default_factory=_StudioAuthConfig)
     delete_endpoints: _DeleteEndpointConfig = Field(
         default_factory=_DeleteEndpointConfig
     )

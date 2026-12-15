@@ -1,12 +1,15 @@
 # Infrastructure
 
-The local stack runs FastAPI on the host and PostgreSQL, TypeDB, and Qdrant with Compose. The API reads settings from the repository root `.env` and the process environment.
-Keep database connection settings consistent between Compose and the API. Microsoft Graph sign-in needs the configured tenant, client, and redirect URI, and SharePoint passage ingestion needs credentials for the configured embedding service. [Compose services](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/compose.yaml) · [API settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py)
+The local Compose stack runs the FastAPI backend and the Vite annotation frontend in separate containers alongside PostgreSQL, TypeDB, and Qdrant.
+HAN's backend also joins `han-studio`, which lets Studio reach `http://han-backend:8001` without joining HAN's database network.
+The API reads settings from the repository root `.env` and the process environment. [Container setup](https://github.com/AIM-kennisplatformen/database-builder-HAN#annotation-interface) · [API settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py)
 
-From the repository root, start the databases. Then run the migration and API tasks from `server/`.
+Microsoft sign-in in Compose prints the sign-in URL to the backend logs.
+The published host loopback callback port forwards to the Graph SDK listener in the HAN container.
+For a host-native API, start just the data services and run the migration and API tasks from `server/`.
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --wait postgres typedb qdrant
 cd server
 uv run --locked poe migrate-up
 uv run --locked poe server

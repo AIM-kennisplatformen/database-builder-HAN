@@ -19,5 +19,5 @@ Rel(han, msgraph, "Reads employee data, drive inventory, and file content")
 Rel(han, embeddings, "Sends extracted passages for embedding")
 Rel(staff, studio, "Asks about colleagues, projects, and passages")
 Rel(editor, han, "Browses group files. Annotation editing is planned.")
-Rel(studio, han, "Requests discovery context via MCP (planned)")
+Rel(studio, han, "Signs in via the local API and will request discovery context via MCP")
 @enduml

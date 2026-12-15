@@ -9,11 +9,13 @@ from api.routes.documents.drives import router as document_drives_router
 from api.routes.documents.ingestion import router as document_ingestion_router
 from api.routes.employees.sync import router as employees_router
 from api.routes.operations import router as operations_router
+from api.routes.studio_auth import router as studio_auth_router
 from api.routes.ubwfris.snapshots.ingest import router as ubwfris_snapshots_router
 
 router = APIRouter()
 router.include_router(employees_router)
 router.include_router(operations_router)
+router.include_router(studio_auth_router)
 router.include_router(standalone_annotations_router)
 router.include_router(ubwfris_snapshots_router)
 

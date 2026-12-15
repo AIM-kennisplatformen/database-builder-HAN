@@ -95,6 +95,13 @@ Workspace payloads support project participation and management and exclude docu
 | UBW FRIS workbook upload | [IB and RHA headers and semantics](../data-sources/ubwfris.md). Import uses uploaded exports.                                                                                                                                                                                                                                      |
 | Embedding service        | The ingestion pipeline passes prepared SharePoint passages to the configured OpenAI-compatible endpoint. Check the configuration for where content is sent and which model and vector dimensions the index uses. [Settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py)           |
 
-## Planned Studio interface
+## Studio authentication API
+
+Studio calls `POST /api/v1/studio/auth/token` to start interactive sign-in on the HAN workstation and receive a one-hour encrypted identity token.
+Its backend sends the token in the body of `POST /api/v1/studio/auth/resolve` to recover the verified Graph user ID.
+Both endpoints require the Studio service key as a bearer credential.
+HAN rejects expired or modified tokens and returns `409` when another Studio sign-in is in progress. [Route implementation](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/studio_auth.py) · [Identity boundaries](sharepoint-documents/search-design.md#local-identity-and-token-handling)
+
+## Planned Studio discovery interface
 
 The MCP service will provide user-scoped discovery context to Studio. Use the architecture issue for the open graph tool contract and the SharePoint design for reader identity checks, file-key matching, and passage trace handling. [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [SharePoint search design](sharepoint-documents/search-design.md)
