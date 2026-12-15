@@ -33,19 +33,18 @@ The same delegated Microsoft Graph sample returned a permission response for all
 
 ## Local identity and token handling
 
-The current API establishes the operator's identity through Microsoft Graph `GET /me` under its interactive delegated credential. For the proposed MCP flow, each local application would use its own delegated credential and permit one user per instance.
-The proposed MCP authentication flow compares the signed project JWT's `user_id` with `GET /me` under MCP's current delegated Graph token.
-Its retrieval middleware enforces that binding without treating a caller-supplied user ID as authority.
-A mismatch or missing Graph credential is an authentication error.
-The JWT contains only the user ID and minimal validation claims (`iss`, `aud`, `iat`, and `exp`), with an initially configurable 30-day lifetime; it never carries a Graph token.
-Delegated Graph access and refresh tokens are not stored in PostgreSQL or sent between the applications.
+The ingestion API establishes the operator's identity through Microsoft Graph `GET /me` under its existing interactive delegated credential.
+For Studio sign-in, HAN creates a separate interactive browser credential for each attempt, calls `GET /me` to establish the reader's identity, and closes the credential.
+The local flow uses the existing Entra application registration. In Compose, open the URL printed by the HAN backend in a browser on the Docker host. [Container sign-in setup](../10-infrastructure.md)
+HAN returns the verified user ID and a one-hour, authenticated encrypted identity token to the Studio backend. [Studio authentication API](../07-external-interfaces.md#studio-authentication-api)
 
-Both MCP's local flow and an API token endpoint may invoke the shared token-issuance use case.
-The use case derives identity from Microsoft Graph `/me` and defines claims; infrastructure signs the token.
-The API endpoint is intended only for Studio, which must authenticate the request with a separately configured signing key pair.
-The JWT signing key pair is separate from Studio's request-authentication key pair, and Studio's private key remains outside browser code.
-CORS restricts browser origins but does not authenticate Studio by itself.
-`GET /me` belongs to authentication, while file discovery addresses the authenticated user through `GET /users/{user-id}/memberOf`.
+Studio authenticates backchannel requests with a service key.
+The encryption key stays in HAN and is independent of the service key.
+Studio sends the encrypted token back for identity resolution, and Microsoft Graph credentials stay within the application that acquired them.
+
+For the planned MCP flow, the reader identity must match `GET /me` under the credential used for downstream Graph reads.
+An invalid identity, a mismatch, or a failed access check prevents the tool from returning protected data.
+The Studio sign-in flow establishes identity for this check, and downstream retrieval still needs its own delegated authorization. [Access-first search](#access-first-search)
 
 A future application credential may be added behind ingestion ports only if the workflow still respects the intended user-visible drive scope.
 An app-only token by itself does not establish an individual user's access and cannot replace the user-bound search source.

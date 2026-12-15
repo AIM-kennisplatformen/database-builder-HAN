@@ -108,6 +108,78 @@
         }
       }
     },
+    "/api/v1/studio/auth/token": {
+      "post": {
+        "tags": [
+          "Studio authentication"
+        ],
+        "summary": "Issue Studio Token",
+        "operationId": "issue_studio_token_api_v1_studio_auth_token_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSignInResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "StudioServiceKey": []
+          }
+        ]
+      }
+    },
+    "/api/v1/studio/auth/resolve": {
+      "post": {
+        "tags": [
+          "Studio authentication"
+        ],
+        "summary": "Resolve Studio Identity",
+        "operationId": "resolve_studio_identity_api_v1_studio_auth_resolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioIdentityResolveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioIdentityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "StudioServiceKey": []
+          }
+        ]
+      }
+    },
     "/api/v1/annotations": {
       "get": {
         "tags": [
@@ -3924,6 +3996,57 @@
         ],
         "title": "StandaloneAnnotationSummaryResponse"
       },
+      "StudioIdentityResolveRequestBody": {
+        "properties": {
+          "identity_token": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Identity Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "identity_token"
+        ],
+        "title": "StudioIdentityResolveRequestBody"
+      },
+      "StudioIdentityResponse": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "StudioIdentityResponse"
+      },
+      "StudioSignInResponse": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "identity_token": {
+            "type": "string",
+            "title": "Identity Token"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "identity_token",
+          "expires_at"
+        ],
+        "title": "StudioSignInResponse"
+      },
       "UbwfrisIngestResponse": {
         "properties": {
           "operation_id": {
@@ -4019,6 +4142,12 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "StudioServiceKey": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }

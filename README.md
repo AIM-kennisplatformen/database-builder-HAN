@@ -6,7 +6,26 @@ The [Software Guidebook](docs/software-guidebook/00-index.md) explains the syste
 
 ## Annotation interface
 
-Start the API with `uv run poe server` from `server/`.
+Run the HAN backend and frontend with Compose from the repository root.
+Start PostgreSQL, TypeDB, and Qdrant first, then run migrations and start the application containers.
+
+```sh
+docker compose up -d --wait postgres typedb qdrant
+docker compose run --rm han-backend sh -c 'alembic -c alembic.ini upgrade head && python -m migrations.typedb.migrate up'
+docker compose up -d --build han-backend han-frontend
+```
+
+Open the frontend at `http://localhost:5173` or the API at `http://localhost:8001`.
+Stop a host-native HAN API before switching the same databases to the container.
+Set `HAN_API_PORT` if another application uses port `8001`.
+Studio joins the `han-studio` Docker network and reaches HAN at `http://han-backend:8001` regardless of the published API port.
+
+For Microsoft sign-in, keep `GRAPH__REDIRECT_URI` set to the existing registered `http://localhost:<port>` callback and set `HAN_GRAPH_CALLBACK_PORT` to the same port if it differs from `8101`.
+Use the same loopback callback for Studio and ingestion in the container setup.
+When a sign-in request is pending, open the Microsoft URL printed in `docker compose logs -f han-backend` in a browser on the Docker host.
+The host loopback port forwards the callback to the Microsoft SDK listener in the HAN backend container.
+
+For host-native development, start the databases as above and run `uv run poe server` from `server/`.
 From `client/`, run `npm ci` and `npm run dev`, then open the URL printed by Vite+.
 The dev server proxies API requests to `http://127.0.0.1:8001` by default.
 Set `VITE_API_PROXY_TARGET` if the API runs at a different address.

@@ -34,4 +34,4 @@ Microsoft Graph supplies employee data and content from selected Teams and Share
 The project annotation interface is the only planned source of additional data. [Data sources](../data-sources/index.md) · [Functional Overview](02-functional-overview.md#data-scope)
 
 The ingestion operator and the Studio reader are separate roles. The planned Studio search must establish the reader's current file access before returning project links or passages, even for files already indexed by an operator.
-Studio's identity handoff and tracing behavior are still integration work. [SharePoint search design](sharepoint-documents/search-design.md) · [Search issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21)
+Studio can sign in through the local HAN API. Binding that identity to discovery calls and validating data tracing remain integration work. [Studio authentication API](07-external-interfaces.md#studio-authentication-api) · [Search issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21)

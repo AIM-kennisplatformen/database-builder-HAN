@@ -1,4 +1,44 @@
 services:
+  han-backend:
+    build: ./server
+    env_file: .env
+    environment:
+      BROWSER: echo
+      HAN_GRAPH_CALLBACK_PORT: ${HAN_GRAPH_CALLBACK_PORT:-8101}
+      POSTGRES__HOST: postgres
+      POSTGRES__PORT: "5432"
+      TYPEDB__HOST: typedb
+      TYPEDB__PORT_RPC: "1729"
+      TYPEDB__PORT_HTTP: "8000"
+      QDRANT__HOST: qdrant
+      QDRANT__PORT_RPC: "6334"
+      QDRANT__PORT_HTTP: "6333"
+    ports:
+      - "127.0.0.1:${HAN_API_PORT:-8001}:8001"
+      - "127.0.0.1:${HAN_GRAPH_CALLBACK_PORT:-8101}:18001"
+    networks:
+      - default
+      - han-studio
+    depends_on:
+      postgres:
+        condition: service_healthy
+      typedb:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  han-frontend:
+    build: ./client
+    environment:
+      VITE_API_PROXY_TARGET: http://han-backend:8001
+    ports:
+      - "127.0.0.1:${HAN_CLIENT_PORT:-5173}:5173"
+    depends_on:
+      - han-backend
+    restart: unless-stopped
+
   postgres:
     image: postgres:19-alpine
     environment:
@@ -60,6 +100,10 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+
+networks:
+  han-studio:
+    name: han-studio
 
 volumes:
   han_postgres_data:
