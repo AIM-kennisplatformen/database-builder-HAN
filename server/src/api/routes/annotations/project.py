@@ -11,14 +11,14 @@ from pydantic import (
 from starlette.responses import JSONResponse
 
 from api.errors import PublicError, log_api_failure
-from api.routes.annotations.documents import (
-    _ACCESS_RESPONSES,
+from api.routes.annotations.access import (
+    ANNOTATION_ACCESS_RESPONSES,
     AnnotationAccessErrorResponse,
     CurrentGraphUser,
     GroupId,
     ItemAnnotationAccess,
     TeamAnnotationAccess,
-    _build_access_error_response,
+    build_annotation_access_error_response,
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies import get_annotation_entity_search, get_project_annotation_store
@@ -30,12 +30,14 @@ from infrastructure.annotations.project import (
     SavedProjectAnnotation,
 )
 
-group_router = APIRouter()
-item_router = APIRouter()
+router = APIRouter()
 
 Store = Annotated[ProjectAnnotationStorePostgres, Depends(get_project_annotation_store)]
 Search = Annotated[AnnotationEntitySearchTypeDb, Depends(get_annotation_entity_search)]
-_SAVE_RESPONSES = {**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}}
+_SAVE_RESPONSES = {
+    **ANNOTATION_ACCESS_RESPONSES,
+    409: {"model": AnnotationAccessErrorResponse},
+}
 
 type ProjectId = Annotated[str, StringConstraints(pattern=r"\S")]
 
@@ -87,7 +89,7 @@ def _build_error(exc: Exception, group_id: str) -> JSONResponse:
     log_api_failure(
         "annotation.project", exc, error, identifiers={"group_id": group_id}
     )
-    return _build_access_error_response(error)
+    return build_annotation_access_error_response(error)
 
 
 def _check_file(access: ItemAnnotationAccess) -> PublicError | None:
@@ -110,23 +112,23 @@ async def _check_project(search: Search, project_id: str | None) -> None:
         raise AnnotationPublicationConflict("The selected project no longer exists")
 
 
-@group_router.get(
+@router.get(
     "/project-annotation",
     response_model=ProjectAnnotationResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_group_project_annotation(
     group_id: GroupId, access_error: TeamAnnotationAccess, store: Store
 ) -> ProjectAnnotationResponse | JSONResponse | None:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     try:
         return _build_response(await store.get_annotation(group_id))
     except Exception as exc:  # noqa: BLE001 - map store errors for the public API
         return _build_error(exc, group_id)
 
 
-@group_router.put(
+@router.put(
     "/project-annotation",
     response_model=ProjectAnnotationResponse | None,
     responses=_SAVE_RESPONSES,
@@ -140,7 +142,7 @@ async def save_group_project_annotation(
     search: Search,
 ) -> ProjectAnnotationResponse | JSONResponse | None:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     try:
         await _check_project(search, body.project_id)
         return _build_response(
@@ -156,10 +158,10 @@ async def save_group_project_annotation(
         return _build_error(exc, group_id)
 
 
-@item_router.get(
-    "/project-annotation",
+@router.get(
+    "/drives/{drive_id}/items/{item_id}/project-annotation",
     response_model=ProjectAnnotationResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_file_project_annotation(
     group_id: GroupId,
@@ -170,7 +172,7 @@ async def get_file_project_annotation(
     effective: bool = False,
 ) -> ProjectAnnotationResponse | JSONResponse | None:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     try:
         return _build_response(
             await store.get_annotation(
@@ -181,8 +183,8 @@ async def get_file_project_annotation(
         return _build_error(exc, group_id)
 
 
-@item_router.put(
-    "/project-annotation",
+@router.put(
+    "/drives/{drive_id}/items/{item_id}/project-annotation",
     response_model=ProjectAnnotationResponse | None,
     responses=_SAVE_RESPONSES,
 )
@@ -197,7 +199,7 @@ async def save_file_project_annotation(
     search: Search,
 ) -> ProjectAnnotationResponse | JSONResponse | None:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     try:
         await _check_project(search, body.project_id)
         return _build_response(

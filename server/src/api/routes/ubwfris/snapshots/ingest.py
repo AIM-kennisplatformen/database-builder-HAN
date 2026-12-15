@@ -40,7 +40,7 @@ from domain.ports.ubwfris.parser import UbwfrisParser
 from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.ubwfris_ingest import ingest_ubwfris_workbook
 
-router = APIRouter()
+router = APIRouter(prefix="/api/v1/ubwfris/snapshots", tags=["UBWFRIS snapshots"])
 
 
 class DeleteIbSnapshotsResponse(BaseModel):

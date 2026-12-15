@@ -317,6 +317,7 @@ async def test_project_annotations_require_current_group_and_file_access(
         json=body if method == "PUT" else None,
     )
     assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json()["error"]["code"] == error_code
     assert "Private Graph details" not in response.text
 

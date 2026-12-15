@@ -41,6 +41,7 @@ async def test_team_defaults_read_save_and_replace(
 ) -> None:
     initial = await api_client.get(TEAM_URL)
     assert initial.status_code == 200
+    assert initial.headers["Cache-Control"] == "no-store"
     assert initial.json() is None
     saved = await api_client.put(TEAM_URL, json=PAYLOAD)
     assert saved.status_code == 200

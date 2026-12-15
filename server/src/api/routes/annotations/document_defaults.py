@@ -7,13 +7,13 @@ from pydantic import BaseModel
 from starlette.responses import JSONResponse, Response
 
 from api.errors import PublicError, log_api_failure
-from api.routes.annotations.documents import (
-    _ACCESS_RESPONSES,
-    _NO_STORE_HEADERS,
+from api.routes.annotations.access import (
+    ANNOTATION_ACCESS_RESPONSES,
+    ANNOTATION_NO_STORE_HEADERS,
     CurrentGraphUser,
     GroupId,
     ItemAnnotationAccess,
-    _build_access_error_response,
+    build_annotation_access_error_response,
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies import get_document_source, get_postgres_pool
@@ -29,8 +29,10 @@ from infrastructure.annotations.document_defaults import (
     SavedDocumentDefaults,
 )
 
-drive_router = APIRouter()
-item_router = APIRouter()
+router = APIRouter()
+
+_DRIVE_DEFAULTS_PATH = "/drives/{drive_id}/document-defaults"
+_FOLDER_DEFAULTS_PATH = "/drives/{drive_id}/items/{item_id}/document-defaults"
 
 Source = Annotated[DocumentSource, Depends(get_document_source)]
 Revision = Annotated[datetime, Query()]
@@ -133,7 +135,7 @@ async def _read_defaults(
     drive_id: str, folder: DocumentDriveItem | PublicError, store: Store
 ) -> DocumentDefaultsResponse | JSONResponse | None:
     if isinstance(folder, PublicError):
-        return _build_access_error_response(folder)
+        return build_annotation_access_error_response(folder)
     records = await store.get_defaults(drive_id, [folder.item_id])
     saved = records.get(folder.item_id)
     return _response(saved) if saved is not None else None
@@ -147,7 +149,7 @@ async def _save_defaults(
     store: Store,
 ) -> DocumentDefaultsResponse | JSONResponse:
     if isinstance(folder, PublicError):
-        return _build_access_error_response(folder)
+        return build_annotation_access_error_response(folder)
     try:
         saved = await store.save_defaults(
             drive_id,
@@ -157,7 +159,7 @@ async def _save_defaults(
             expected_edited_at=body.edited_at,
         )
     except Exception as exc:  # noqa: BLE001 - map errors for the public API
-        return _build_access_error_response(
+        return build_annotation_access_error_response(
             _map_error(exc, "document_defaults.save", drive_id)
         )
     return _response(saved)
@@ -170,28 +172,28 @@ async def _delete_defaults(
     store: Store,
 ) -> Response:
     if isinstance(folder, PublicError):
-        return _build_access_error_response(folder)
+        return build_annotation_access_error_response(folder)
     try:
         await store.delete_defaults(
             drive_id, folder.item_id, expected_edited_at=edited_at
         )
     except Exception as exc:  # noqa: BLE001 - map errors for the public API
-        return _build_access_error_response(
+        return build_annotation_access_error_response(
             _map_error(exc, "document_defaults.delete", drive_id)
         )
-    return Response(status_code=204, headers=_NO_STORE_HEADERS)
+    return Response(status_code=204, headers=ANNOTATION_NO_STORE_HEADERS)
 
 
 _WRITE_RESPONSES = {
-    **_ACCESS_RESPONSES,
+    **ANNOTATION_ACCESS_RESPONSES,
     409: {"description": "The defaults changed since the supplied revision"},
 }
 
 
-@drive_router.get(
-    "/document-defaults",
+@router.get(
+    _DRIVE_DEFAULTS_PATH,
     response_model=DocumentDefaultsResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_drive_document_defaults(
     drive_id: str, root: DriveRoot, store: Store
@@ -199,8 +201,8 @@ async def get_drive_document_defaults(
     return await _read_defaults(drive_id, root, store)
 
 
-@drive_router.put(
-    "/document-defaults",
+@router.put(
+    _DRIVE_DEFAULTS_PATH,
     response_model=DocumentDefaultsResponse,
     responses=_WRITE_RESPONSES,
 )
@@ -214,17 +216,17 @@ async def save_drive_document_defaults(
     return await _save_defaults(drive_id, root, body, user_id, store)
 
 
-@drive_router.delete("/document-defaults", status_code=204, responses=_WRITE_RESPONSES)
+@router.delete(_DRIVE_DEFAULTS_PATH, status_code=204, responses=_WRITE_RESPONSES)
 async def delete_drive_document_defaults(
     drive_id: str, root: DriveRoot, edited_at: Revision, store: Store
 ) -> Response:
     return await _delete_defaults(drive_id, root, edited_at, store)
 
 
-@item_router.get(
-    "/document-defaults",
+@router.get(
+    _FOLDER_DEFAULTS_PATH,
     response_model=DocumentDefaultsResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_folder_document_defaults(
     drive_id: str, folder: Folder, store: Store
@@ -232,8 +234,8 @@ async def get_folder_document_defaults(
     return await _read_defaults(drive_id, folder, store)
 
 
-@item_router.put(
-    "/document-defaults",
+@router.put(
+    _FOLDER_DEFAULTS_PATH,
     response_model=DocumentDefaultsResponse,
     responses=_WRITE_RESPONSES,
 )
@@ -247,34 +249,34 @@ async def save_folder_document_defaults(
     return await _save_defaults(drive_id, folder, body, user_id, store)
 
 
-@item_router.delete("/document-defaults", status_code=204, responses=_WRITE_RESPONSES)
+@router.delete(_FOLDER_DEFAULTS_PATH, status_code=204, responses=_WRITE_RESPONSES)
 async def delete_folder_document_defaults(
     drive_id: str, folder: Folder, edited_at: Revision, store: Store
 ) -> Response:
     return await _delete_defaults(drive_id, folder, edited_at, store)
 
 
-@item_router.get(
-    "/inherited-document-defaults",
+@router.get(
+    "/drives/{drive_id}/items/{item_id}/inherited-document-defaults",
     response_model=list[InheritedDocumentDefaultsResponse],
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_inherited_document_defaults(
     drive_id: str, item_id: str, location: DriveLocation, source: Source, store: Store
 ) -> list[InheritedDocumentDefaultsResponse] | JSONResponse:
     if isinstance(location, PublicError):
-        return _build_access_error_response(location)
+        return build_annotation_access_error_response(location)
     try:
         ancestors = await source.get_accessible_file_ancestors(location, item_id)
         if ancestors is None:
-            return _build_access_error_response(
+            return build_annotation_access_error_response(
                 _not_accessible("Document is not accessible in this drive location")
             )
         records = await store.get_defaults(
             drive_id, [folder.item_id for folder in ancestors]
         )
     except Exception as exc:  # noqa: BLE001 - map errors for the public API
-        return _build_access_error_response(
+        return build_annotation_access_error_response(
             _map_error(exc, "document_defaults.inherit", drive_id)
         )
     results: list[InheritedDocumentDefaultsResponse] = []

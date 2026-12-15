@@ -50,7 +50,7 @@ from domain.use_cases.employee_sync import (
     sync_employees,
 )
 
-router = APIRouter()
+router = APIRouter(prefix="/api/v1/employees", tags=["Employees"])
 
 EMPLOYEE_SYNC_OPERATION = "employee.sync"
 EMPLOYEE_SYNC_WAIT_INTERVAL_SECONDS = 10

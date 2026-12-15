@@ -253,3 +253,10 @@ Names such as `models.py`, `source.py`, `store.py`, and `refresh.py` are clear i
 ### M7 — Create directories only when they establish useful structure
 
 A directory should group multiple files, separate substantial responsibilities, or establish a meaningful package boundary. Avoid a directory containing only `service.py` or `implementation.py` when it adds no architectural meaning. The two-file threshold in M1 is the minimum for extracting a shared prefix when the files are cohesive; a directory may also be justified by the other purposes in this rule.
+
+### M8 — Group HTTP routes by capability or shared HTTP policy
+
+Define one router per endpoint module and express resource nesting in the route paths.
+Register each endpoint router with an explicit `include_router` call in `api/routing.py`, applying shared prefixes, tags, and dependencies there.
+Mount the resulting API router once in `main.py`.
+Name endpoint modules for the capability they expose. [API route registration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routing.py)

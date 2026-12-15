@@ -61,6 +61,7 @@ async def test_defaults_are_shared_by_root_identity_with_revision_safe_updates_a
     root_url = f"{DRIVE_URL}/items/root-1/document-defaults"
     initial = await api_client.get(url)
     assert initial.status_code == 200
+    assert initial.headers["Cache-Control"] == "no-store"
     assert initial.json() is None
     payload = make_defaults(make_project_material("project-research"))
     created = await api_client.put(url, json={"payload": payload, "edited_at": None})
@@ -86,6 +87,7 @@ async def test_defaults_are_shared_by_root_identity_with_revision_safe_updates_a
         url, params={"edited_at": updated.json()["edited_at"]}
     )
     assert deleted.status_code == 204
+    assert deleted.headers["Cache-Control"] == "no-store"
     assert (await api_client.get(url)).json() is None
     repeated = await api_client.delete(
         url, params={"edited_at": updated.json()["edited_at"]}

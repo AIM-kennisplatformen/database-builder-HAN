@@ -1,29 +1,32 @@
-from dataclasses import dataclass
 from datetime import datetime
 from json import JSONDecodeError, loads
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from starlette.responses import JSONResponse, Response
 
 from api.errors import PublicError, log_api_failure
+from api.routes.annotations.access import (
+    ANNOTATION_ACCESS_RESPONSES,
+    ANNOTATION_NO_STORE_HEADERS,
+    AnnotationAccessErrorResponse,
+    CurrentGraphUser,
+    GroupId,
+    ItemAnnotationAccess,
+    TeamAnnotationAccess,
+    build_annotation_access_error_response,
+)
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies import (
     get_annotation_entity_search,
     get_annotation_publisher,
     get_annotation_store,
-    get_current_graph_user_id,
     get_document_source,
-    get_group_drive_source,
 )
 from domain.models.annotation_publication import AnnotationPublicationConflict
 from domain.models.annotations import AnnotationPayload
-from domain.ports.documents.drive_browse_source import DocumentDriveItem
-from domain.ports.documents.group_drive_source import (
-    GroupDriveLocation,
-    GroupDriveSource,
-)
+from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.source import DocumentSource
 from domain.use_cases.group_drive_discovery import get_user_group, list_group_drives
 from infrastructure.annotations.entity_search import (
@@ -34,20 +37,10 @@ from infrastructure.annotations.entity_search import (
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.annotations.store import AnnotationStorePostgres, SavedAnnotation
 
-_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
-
-
-def prevent_annotation_caching(response: Response) -> None:
-    response.headers.update(_NO_STORE_HEADERS)
-
-
-group_router = APIRouter()
-item_router = APIRouter()
+router = APIRouter()
 
 _DOCUMENT_SEARCH_PAGE_SIZE = 50
 
-GroupId = Annotated[str, Path(pattern=r"\S")]
-CurrentGraphUser = Annotated[str, Depends(get_current_graph_user_id)]
 AnnotationStore = Annotated[AnnotationStorePostgres, Depends(get_annotation_store)]
 
 
@@ -62,29 +55,11 @@ class AnnotationSaveRequestBody(BaseModel):
     edited_at: datetime | None
 
 
-@dataclass(frozen=True)
-class AccessibleAnnotationItem:
-    item: DocumentDriveItem
-    locations: dict[str, GroupDriveLocation]
-
-
-class AnnotationAccessErrorResponse(BaseModel):
-    error: PublicError
-
-
 class AnnotationEntityMatchResponse(BaseModel):
     kind: AnnotationEntitySearchKind
     source: Literal["graph"] = "graph"
     id: str
     label: str
-
-
-_ACCESS_RESPONSES: dict[int | str, dict[str, object]] = {
-    404: {
-        "model": AnnotationAccessErrorResponse,
-        "description": "Target is not accessible",
-    }
-}
 
 
 def _build_annotation_response(annotation: SavedAnnotation) -> AnnotationResponse:
@@ -95,85 +70,10 @@ def _build_annotation_response(annotation: SavedAnnotation) -> AnnotationRespons
     )
 
 
-def _build_access_error_response(error: PublicError) -> JSONResponse:
-    return JSONResponse(
-        status_code=error.http_status,
-        content=AnnotationAccessErrorResponse(error=error).model_dump(mode="json"),
-        headers=_NO_STORE_HEADERS,
-    )
-
-
-async def _check_team_annotation_access(
-    group_id: GroupId,
-    user_id: CurrentGraphUser,
-    source: Annotated[GroupDriveSource, Depends(get_group_drive_source)],
-) -> PublicError | None:
-    try:
-        _ = await get_user_group(user_id, group_id, source)
-    except Exception as exc:  # noqa: BLE001 - map external and unexpected failures safely
-        error = MetadataErrorMapper.describe(exc)
-        log_api_failure(
-            "annotation.access", exc, error, identifiers={"group_id": group_id}
-        )
-        return error
-    return None
-
-
-async def _check_item_annotation_access(
-    group_id: GroupId,
-    drive_id: str,
-    item_id: str,
-    user_id: CurrentGraphUser,
-    source: Annotated[DocumentSource, Depends(get_document_source)],
-) -> PublicError | AccessibleAnnotationItem:
-    try:
-        group = await list_group_drives(user_id, group_id, source)
-        location = next(
-            (drive for drive in group.locations if drive.drive_id == drive_id), None
-        )
-        if location is None:
-            return PublicError(
-                code="metadata.drive_not_accessible",
-                http_status=404,
-                detail="Drive is not accessible in this group",
-            )
-        item = await source.get_accessible_item(location, item_id)
-        if item is None:
-            return PublicError(
-                code="annotation.item_not_accessible",
-                http_status=404,
-                detail="Item is not accessible in this group's drive location",
-            )
-    except Exception as exc:  # noqa: BLE001 - map external and unexpected failures safely
-        error = MetadataErrorMapper.describe(exc)
-        log_api_failure(
-            "annotation.access",
-            exc,
-            error,
-            identifiers={
-                "group_id": group_id,
-                "drive_id": drive_id,
-                "item_id": item_id,
-            },
-        )
-        return error
-    return AccessibleAnnotationItem(
-        item, {drive.drive_id: drive for drive in group.locations}
-    )
-
-
-TeamAnnotationAccess = Annotated[
-    PublicError | None, Depends(_check_team_annotation_access)
-]
-ItemAnnotationAccess = Annotated[
-    PublicError | AccessibleAnnotationItem, Depends(_check_item_annotation_access)
-]
-
-
-@group_router.get(
+@router.get(
     "/annotation-defaults",
     response_model=AnnotationResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_team_annotation_defaults(
     group_id: GroupId,
@@ -181,15 +81,15 @@ async def get_team_annotation_defaults(
     store: AnnotationStore,
 ) -> AnnotationResponse | JSONResponse | None:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     saved = await store.get_team_defaults(group_id)
     return _build_annotation_response(saved) if saved is not None else None
 
 
-@group_router.put(
+@router.put(
     "/annotation-defaults",
     response_model=AnnotationResponse,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def save_team_annotation_defaults(
     group_id: GroupId,
@@ -199,15 +99,15 @@ async def save_team_annotation_defaults(
     store: AnnotationStore,
 ) -> AnnotationResponse | JSONResponse:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     saved = await store.save_team_defaults(group_id, payload, edited_by=user_id)
     return _build_annotation_response(saved)
 
 
-@item_router.get(
-    "/annotation",
+@router.get(
+    "/drives/{drive_id}/items/{item_id}/annotation",
     response_model=AnnotationResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def get_drive_item_annotation(
     drive_id: str,
@@ -216,18 +116,18 @@ async def get_drive_item_annotation(
     store: AnnotationStore,
 ) -> AnnotationResponse | JSONResponse | None:
     if isinstance(access, PublicError):
-        return _build_access_error_response(access)
+        return build_annotation_access_error_response(access)
     saved = await store.get_drive_item_annotation(
         drive_id, item_id, published_only=access.item.kind == "file"
     )
     return _build_annotation_response(saved) if saved is not None else None
 
 
-@item_router.put(
-    "/annotation",
+@router.put(
+    "/drives/{drive_id}/items/{item_id}/annotation",
     response_model=AnnotationResponse,
     responses={
-        **_ACCESS_RESPONSES,
+        **ANNOTATION_ACCESS_RESPONSES,
         409: {
             "model": AnnotationAccessErrorResponse,
             "description": "Annotation save conflicts with the current state",
@@ -247,7 +147,7 @@ async def save_drive_item_annotation(
     ],
 ) -> AnnotationResponse | JSONResponse:
     if isinstance(access, PublicError):
-        return _build_access_error_response(access)
+        return build_annotation_access_error_response(access)
     try:
         if access.item.kind == "folder":
             saved = await store.save_drive_item_annotation(
@@ -280,14 +180,17 @@ async def save_drive_item_annotation(
             error,
             identifiers={"drive_id": drive_id, "item_id": item_id},
         )
-        return _build_access_error_response(error)
+        return build_annotation_access_error_response(error)
     return _build_annotation_response(saved)
 
 
-@group_router.delete(
+@router.delete(
     "/annotation-defaults",
     status_code=204,
-    responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
+    responses={
+        **ANNOTATION_ACCESS_RESPONSES,
+        409: {"model": AnnotationAccessErrorResponse},
+    },
 )
 async def delete_team_annotation_defaults(
     group_id: GroupId,
@@ -296,18 +199,21 @@ async def delete_team_annotation_defaults(
     store: AnnotationStore,
 ) -> Response:
     if access_error is not None:
-        return _build_access_error_response(access_error)
+        return build_annotation_access_error_response(access_error)
     try:
         await store.delete_team_defaults(group_id, expected_edited_at=edited_at)
     except Exception as exc:  # noqa: BLE001 - return safe deletion errors
         return _build_annotation_delete_error(exc)
-    return Response(status_code=204, headers=_NO_STORE_HEADERS)
+    return Response(status_code=204, headers=ANNOTATION_NO_STORE_HEADERS)
 
 
-@item_router.delete(
-    "/annotation",
+@router.delete(
+    "/drives/{drive_id}/items/{item_id}/annotation",
     status_code=204,
-    responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
+    responses={
+        **ANNOTATION_ACCESS_RESPONSES,
+        409: {"model": AnnotationAccessErrorResponse},
+    },
 )
 async def delete_drive_item_annotation(
     drive_id: str,
@@ -321,7 +227,7 @@ async def delete_drive_item_annotation(
     ],
 ) -> Response:
     if isinstance(access, PublicError):
-        return _build_access_error_response(access)
+        return build_annotation_access_error_response(access)
     try:
         if access.item.kind == "folder":
             await store.delete_folder_annotation(
@@ -337,7 +243,7 @@ async def delete_drive_item_annotation(
             )
     except Exception as exc:  # noqa: BLE001 - return safe deletion errors
         return _build_annotation_delete_error(exc)
-    return Response(status_code=204, headers=_NO_STORE_HEADERS)
+    return Response(status_code=204, headers=ANNOTATION_NO_STORE_HEADERS)
 
 
 def _build_annotation_delete_error(exc: Exception) -> JSONResponse:
@@ -348,7 +254,7 @@ def _build_annotation_delete_error(exc: Exception) -> JSONResponse:
     else:
         error = MetadataErrorMapper.describe(exc)
     log_api_failure("annotation.delete", exc, error, identifiers={})
-    return _build_access_error_response(error)
+    return build_annotation_access_error_response(error)
 
 
 async def _authorize_linked_document(
@@ -427,10 +333,10 @@ async def _resolve_accessible_document(
     return candidate if item is not None and item.kind == "file" else None
 
 
-@group_router.get(
+@router.get(
     "/annotation-entities/resolve",
     response_model=AnnotationEntityMatchResponse | None,
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def resolve_annotation_entity(
     group_id: GroupId,
@@ -458,7 +364,7 @@ async def resolve_annotation_entity(
             error,
             identifiers={"group_id": group_id, "kind": kind},
         )
-        return _build_access_error_response(error)
+        return build_annotation_access_error_response(error)
     return (
         AnnotationEntityMatchResponse(kind=kind, id=match.id, label=match.label)
         if match is not None
@@ -466,10 +372,10 @@ async def resolve_annotation_entity(
     )
 
 
-@group_router.get(
+@router.get(
     "/annotation-entities",
     response_model=list[AnnotationEntityMatchResponse],
-    responses=_ACCESS_RESPONSES,
+    responses=ANNOTATION_ACCESS_RESPONSES,
 )
 async def search_annotation_entities(
     group_id: GroupId,
@@ -498,7 +404,7 @@ async def search_annotation_entities(
             error,
             identifiers={"group_id": group_id, "kind": kind},
         )
-        return _build_access_error_response(error)
+        return build_annotation_access_error_response(error)
     return [
         AnnotationEntityMatchResponse(kind=kind, id=match.id, label=match.label)
         for match in matches
