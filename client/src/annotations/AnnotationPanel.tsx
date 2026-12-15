@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  deleteAnnotation,
   getAnnotation,
   saveAnnotation,
   searchAnnotationEntities,
@@ -14,6 +15,7 @@ import { RequestError } from "../components/RequestStatus";
 import { copyDefaults, copyFolderDefaults, type CopyMode } from "./copyDefaults";
 import { getFileDocument, hasIncompleteRelation } from "./model";
 import { includeFileDocument, type AnnotationFile, type FileDraft } from "./browserDrafts";
+import { InheritedDefaults } from "./InheritedDefaults";
 import { AnnotationEntities } from "./EditorLists";
 import { AnnotationReferenceLabels, type ResolveEntityLabel } from "./ReferenceLabels";
 import { actionClass } from "./styles";
@@ -24,6 +26,7 @@ export function AnnotationPanel({
   groupId,
   target,
   onClose,
+  onOpenDocumentDefaults,
   closeDisabled,
   onDirtyChange,
   onBusyChange,
@@ -36,6 +39,7 @@ export function AnnotationPanel({
   groupId: string;
   target: AnnotationTarget;
   onClose: () => void;
+  onOpenDocumentDefaults?: () => void;
   closeDisabled: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
@@ -78,6 +82,16 @@ export function AnnotationPanel({
           Close editor
         </button>
       </header>
+      {target.kind === "folder" && onOpenDocumentDefaults && (
+        <button
+          type="button"
+          className={`${actionClass} mb-4`}
+          disabled={closeDisabled}
+          onClick={onOpenDocumentDefaults}
+        >
+          Edit document defaults
+        </button>
+      )}
       {result.status === "loading" && (
         <output className="block text-sm">Loading annotation…</output>
       )}
@@ -102,7 +116,7 @@ export function AnnotationPanel({
 }
 
 type EditorOperation =
-  | { kind: "saving" }
+  | { kind: "saving" | "deleting" }
   | { kind: "copying"; message: string }
   | { kind: "notice" | "error"; message: string; failures?: { path: string; message: string }[] };
 
@@ -149,7 +163,11 @@ function AnnotationForm({
     [groupId],
   );
   const incompleteRelation = hasIncompleteRelation(draft.relations, draft.entities);
-  const busy = locked || operation?.kind === "saving" || operation?.kind === "copying";
+  const busy =
+    locked ||
+    operation?.kind === "saving" ||
+    operation?.kind === "deleting" ||
+    operation?.kind === "copying";
   const folderCopyBlocked = target.kind === "folder" && dirty;
   const saveLabel = target.kind === "file" ? "Save annotation" : "Save template";
   const copyScope =
@@ -199,6 +217,38 @@ function AnnotationForm({
           onFileSaveError(message);
         }
         setOperation({ kind: "error", message });
+      }
+    } finally {
+      finishOperation(controller);
+    }
+  }
+
+  async function remove() {
+    if (!saved || busy) return;
+    const message =
+      target.kind === "file"
+        ? "Delete this annotation and withdraw its contribution from TypeDB? This browser draft will also be cleared."
+        : "Delete this saved template?";
+    if (!window.confirm(message)) return;
+    const controller = startOperation({ kind: "deleting" });
+    try {
+      await deleteAnnotation(groupId, target, saved.edited_at, controller.signal);
+      if (controller.signal.aborted) return;
+      setSaved(null);
+      setDraft(emptyAnnotation);
+      setCachedRevision(null);
+      setRevision((value) => value + 1);
+      if (target.kind === "file") onFileDraftChange(null);
+      setOperation({
+        kind: "notice",
+        message: target.kind === "file" ? "Annotation deleted." : "Template deleted.",
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setOperation({
+          kind: "error",
+          message: getErrorMessage(error, "Could not delete this annotation."),
+        });
       }
     } finally {
       finishOperation(controller);
@@ -328,6 +378,20 @@ function AnnotationForm({
             searchEntities={searchEntities}
             payload={draft}
             file={target.kind === "file"}
+            beforeRelations={
+              target.kind === "file" && (
+                <InheritedDefaults
+                  groupId={groupId}
+                  driveId={target.driveId}
+                  itemId={target.itemId}
+                  payload={draft}
+                  resolveEntity={resolveEntity}
+                  onCopy={(updated) => {
+                    updateDraft(updated);
+                  }}
+                />
+              )
+            }
             onChange={updateDraft}
           />
         </AnnotationReferenceLabels>
@@ -346,6 +410,16 @@ function AnnotationForm({
           >
             {operation?.kind === "saving" ? "Saving…" : saveLabel}
           </button>
+          {saved && (
+            <button
+              type="button"
+              className={actionClass}
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              {target.kind === "file" ? "Delete annotation" : "Delete template"}
+            </button>
+          )}
           {target.kind === "file" && fileDraft && (
             <button
               type="button"

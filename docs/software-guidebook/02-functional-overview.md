@@ -107,9 +107,11 @@ When copied relations need local entities, the editor includes the referenced en
 A file copy updates the draft in the browser.
 A folder copy asks for confirmation, then saves folder templates and stages descendant file drafts in the browser for review. [Editor](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/client/src/annotations/AnnotationPanel.tsx)
 
+Use **Defaults** beside a drive or **Edit document defaults** in a folder's editor to suggest project material, document contribution, authoring, and topic assignment for its documents. Each relation type comes from the nearest ancestor that defines it. The document editor previews the suggestions and their source. **Copy** and **Copy all** stage the selected relations in the browser draft, then **Save annotation** publishes them. New people and projects created in a default carry the same identity when copied into multiple documents.
+
 **Save annotation** writes the open file's annotation to TypeDB.
 The file tree marks browser drafts and failed saves. All drafts are selected for batch saving by default. Uncheck any draft to save only the remaining selection.
-Files save independently, and drafts that fail remain available for correction or retry.
+Files save independently, and drafts that fail remain available for correction or retry. Delete a saved annotation or template from its editor. Deleting a document default changes future suggestions. Annotations already copied and saved stay published until their own editor changes or deletes them.
 The Document shown in a file annotation represents the open file. Relation pickers can link existing entities.
 Saving again replaces the contribution from that file and retains facts supported by other sources.
 The effective project-default workflow is planned. [Annotation publication](09-data.md#annotation-publication)

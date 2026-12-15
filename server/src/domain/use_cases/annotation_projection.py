@@ -20,6 +20,8 @@ from domain.models.annotations import (
     AnnotationEntity,
     AnnotationMetadata,
     AnnotationPayload,
+    AnnotationPerson,
+    AnnotationProject,
     AnnotationReference,
     AnnotationRelation,
 )
@@ -40,6 +42,16 @@ def _build_local_identifier(
         return entity.topic_name
     if entity.kind == "project" and entity.project_id_manual:
         return entity.project_id_manual
+    if (
+        isinstance(entity, (AnnotationPerson, AnnotationProject))
+        and entity.default_entity_id is not None
+    ):
+        return str(
+            uuid5(
+                NAMESPACE_URL,
+                f"han.annotation.default:{entity.kind}:{entity.default_entity_id}",
+            )
+        )
     identity = dumps(
         ["han.annotation", *namespace, entity.kind, entity.id],
         ensure_ascii=False,
@@ -63,7 +75,9 @@ def _build_metadata_facts(
 def _build_entity_changes(
     entity: AnnotationEntity, target: AnnotationGraphEntity
 ) -> list[AnnotationGraphChange]:
-    fields = entity.model_dump(exclude={"kind", "id", "source", "metadata"})
+    fields = entity.model_dump(
+        exclude={"kind", "id", "source", "metadata", "default_entity_id"}
+    )
     populated = {name: value for name, value in fields.items() if value is not None}
     if entity.source == "graph" and populated:
         raise AnnotationPublicationConflict(

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router-dom";
+import { DocumentDefaultsEditor } from "../annotations/DocumentDefaultsEditor";
 import { AnnotationPanel } from "../annotations/AnnotationPanel";
 import {
   fileDraftKey,
@@ -33,14 +34,24 @@ export default function TeamPage() {
   );
 }
 
-function getTargetKey(target: AnnotationTarget) {
-  return target.kind === "team" ? "team" : JSON.stringify([target.driveId, target.itemId]);
+type WorkspaceTarget =
+  | AnnotationTarget
+  | {
+      kind: "document-defaults";
+      driveId: string;
+      itemId?: string;
+      name: string;
+    };
+
+function getTargetKey(target: WorkspaceTarget) {
+  if (target.kind === "team") return "team";
+  return JSON.stringify([target.kind, target.driveId, target.itemId]);
 }
 
 function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
   const groupId = group.group_id;
   const cache = useBrowserDrafts((storage) => readFileDrafts(groupId, storage));
-  const [target, setTarget] = useState<AnnotationTarget>();
+  const [target, setTarget] = useState<WorkspaceTarget>();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [panelVersion, setPanelVersion] = useState(0);
@@ -64,7 +75,7 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
     name === null ? [] : [{ drive_id, name }],
   );
 
-  function changeTarget(next?: AnnotationTarget, element?: HTMLElement) {
+  function changeTarget(next?: WorkspaceTarget, element?: HTMLElement) {
     if (next && target && getTargetKey(next) === getTargetKey(target)) return true;
     if (locked || (dirty && !window.confirm("Discard unsaved template changes?"))) return false;
     if (next && element) trigger.current = element;
@@ -125,7 +136,23 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
   }
 
   function renderEditorAction({ driveId, itemId, kind, name, path }: DriveTreeEntry) {
-    if (!itemId) return null;
+    if (!itemId) {
+      const defaults = { kind: "document-defaults", driveId, name } as const;
+      return (
+        <button
+          type="button"
+          className="cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-sky-900 hover:bg-sky-50 disabled:opacity-50"
+          disabled={locked}
+          aria-label={`Edit document defaults for ${name}`}
+          aria-pressed={
+            target?.kind === "document-defaults" && getTargetKey(target) === getTargetKey(defaults)
+          }
+          onClick={(event) => changeTarget(defaults, event.currentTarget)}
+        >
+          Defaults
+        </button>
+      );
+    }
     const item = { driveId, itemId, kind, name, path };
     const selected = target !== undefined && getTargetKey(target) === getTargetKey(item);
     const key = fileDraftKey(groupId, { ...item, kind: "file" });
@@ -247,12 +274,34 @@ function TeamWorkspace({ group }: Readonly<{ group: GroupDrives }>) {
             hasUnsavedAnnotation={dirty || locked || (cache.error && cachedFiles.length > 0)}
           />
         </div>
-        {target && (
+        {target?.kind === "document-defaults" && (
+          <DocumentDefaultsEditor
+            key={getTargetKey(target)}
+            groupId={groupId}
+            target={target}
+            onClose={() => changeTarget()}
+            busy={locked}
+            onBusyChange={setBusy}
+            onDirtyChange={setDirty}
+          />
+        )}
+        {target && target.kind !== "document-defaults" && (
           <AnnotationPanel
             key={JSON.stringify([getTargetKey(target), panelVersion])}
             groupId={group.group_id}
             target={target}
             onClose={() => changeTarget()}
+            onOpenDocumentDefaults={
+              target.kind === "folder"
+                ? () =>
+                    changeTarget({
+                      kind: "document-defaults",
+                      driveId: target.driveId,
+                      itemId: target.itemId,
+                      name: target.path,
+                    })
+                : undefined
+            }
             closeDisabled={locked}
             onDirtyChange={setDirty}
             onBusyChange={setBusy}

@@ -322,6 +322,71 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Delete Team Annotation Defaults",
+        "operationId": "delete_team_annotation_defaults_api_v1_documents_groups__group_id__annotation_defaults_delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "edited_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Edited At"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation": {
@@ -480,6 +545,89 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Delete Drive Item Annotation",
+        "operationId": "delete_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_delete",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "edited_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Edited At"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "description": "Validation Error",
@@ -654,6 +802,533 @@
                     "$ref": "#/components/schemas/AnnotationEntityMatchResponse"
                   },
                   "title": "Response Search Annotation Entities Api V1 Documents Groups  Group Id  Annotation Entities Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/document-defaults": {
+      "get": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Get Drive Document Defaults",
+        "operationId": "get_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_get",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentDefaultsResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Drive Document Defaults Api V1 Documents Groups  Group Id  Drives  Drive Id  Document Defaults Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Save Drive Document Defaults",
+        "operationId": "save_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_put",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentDefaultsSaveRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDefaultsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The defaults changed since the supplied revision"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Delete Drive Document Defaults",
+        "operationId": "delete_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_delete",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "edited_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Edited At"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The defaults changed since the supplied revision"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/document-defaults": {
+      "get": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Get Folder Document Defaults",
+        "operationId": "get_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_get",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentDefaultsResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Folder Document Defaults Api V1 Documents Groups  Group Id  Drives  Drive Id  Items  Item Id  Document Defaults Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Save Folder Document Defaults",
+        "operationId": "save_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_put",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentDefaultsSaveRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDefaultsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The defaults changed since the supplied revision"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Delete Folder Document Defaults",
+        "operationId": "delete_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_delete",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "edited_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Edited At"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Target is not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationAccessErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The defaults changed since the supplied revision"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/inherited-document-defaults": {
+      "get": {
+        "tags": [
+          "Documents",
+          "Annotations"
+        ],
+        "summary": "Get Inherited Document Defaults",
+        "operationId": "get_inherited_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__inherited_document_defaults_get",
+        "parameters": [
+          {
+            "name": "drive_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drive Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "\\S",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InheritedDocumentDefaultsResponse"
+                  },
+                  "title": "Response Get Inherited Document Defaults Api V1 Documents Groups  Group Id  Drives  Drive Id  Items  Item Id  Inherited Document Defaults Get"
                 }
               }
             }
@@ -1156,6 +1831,80 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Standalone annotations"
+        ],
+        "summary": "Delete Standalone Annotation",
+        "operationId": "delete_standalone_annotation_api_v1_annotations__annotation_id__delete",
+        "parameters": [
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Annotation Id"
+            }
+          },
+          {
+            "name": "edited_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Edited At"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneAnnotationErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ubwfris/snapshots/ib": {
@@ -1583,6 +2332,18 @@
             "const": "person",
             "title": "Kind"
           },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
           "given_name": {
             "anyOf": [
               {
@@ -1635,6 +2396,18 @@
             "type": "string",
             "const": "project",
             "title": "Kind"
+          },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
           },
           "project_name": {
             "anyOf": [
@@ -2153,6 +2926,77 @@
         ],
         "title": "Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"
       },
+      "DocumentDefaultsPayload": {
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/AnnotationEntity"
+            },
+            "type": "array",
+            "title": "Entities",
+            "default": []
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/AnnotationRelation"
+            },
+            "type": "array",
+            "title": "Relations",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DocumentDefaultsPayload"
+      },
+      "DocumentDefaultsResponse": {
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/DocumentDefaultsPayload"
+          },
+          "edited_by": {
+            "type": "string",
+            "title": "Edited By"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Edited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload",
+          "edited_by",
+          "edited_at"
+        ],
+        "title": "DocumentDefaultsResponse"
+      },
+      "DocumentDefaultsSaveRequestBody": {
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/DocumentDefaultsPayload"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload",
+          "edited_at"
+        ],
+        "title": "DocumentDefaultsSaveRequestBody"
+      },
       "DocumentDriveItemResponse": {
         "properties": {
           "item_id": {
@@ -2326,6 +3170,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InheritedDocumentDefaultsResponse": {
+        "properties": {
+          "folder_id": {
+            "type": "string",
+            "title": "Folder Id"
+          },
+          "folder_name": {
+            "type": "string",
+            "title": "Folder Name"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/AnnotationPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_id",
+          "folder_name",
+          "payload"
+        ],
+        "title": "InheritedDocumentDefaultsResponse"
       },
       "OperationRunResponse": {
         "properties": {

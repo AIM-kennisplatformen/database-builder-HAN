@@ -222,3 +222,117 @@ export async function openIngestionStream(
   }
   return data;
 }
+
+export type DocumentDefaultsTarget = { driveId: string; itemId?: string };
+export type DocumentDefaults = components["schemas"]["DocumentDefaultsResponse"];
+export type InheritedDocumentDefaults = components["schemas"]["InheritedDocumentDefaultsResponse"];
+
+const driveDefaultsPath = "/api/v1/documents/groups/{group_id}/drives/{drive_id}/document-defaults";
+const folderDefaultsPath =
+  "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/document-defaults";
+
+export async function getDocumentDefaults(
+  groupId: string,
+  target: DocumentDefaultsTarget,
+  signal: AbortSignal,
+) {
+  const path = { group_id: groupId, drive_id: target.driveId };
+  const { data, error, response } = target.itemId
+    ? await client.GET(folderDefaultsPath, {
+        params: { path: { ...path, item_id: target.itemId } },
+        signal,
+      })
+    : await client.GET(driveDefaultsPath, { params: { path }, signal });
+  if (!response.ok || data === undefined)
+    throw workspaceError("Could not load document defaults", error, response.status);
+  return data;
+}
+
+export async function saveDocumentDefaults(
+  groupId: string,
+  target: DocumentDefaultsTarget,
+  payload: AnnotationPayload,
+  editedAt: string | null,
+  signal: AbortSignal,
+) {
+  const path = { group_id: groupId, drive_id: target.driveId };
+  const body = { payload, edited_at: editedAt };
+  const { data, error, response } = target.itemId
+    ? await client.PUT(folderDefaultsPath, {
+        params: { path: { ...path, item_id: target.itemId } },
+        body,
+        signal,
+      })
+    : await client.PUT(driveDefaultsPath, { params: { path }, body, signal });
+  if (!data) throw workspaceError("Could not save document defaults", error, response.status);
+  return data;
+}
+
+export async function deleteDocumentDefaults(
+  groupId: string,
+  target: DocumentDefaultsTarget,
+  editedAt: string,
+  signal: AbortSignal,
+) {
+  const path = { group_id: groupId, drive_id: target.driveId };
+  const query = { edited_at: editedAt };
+  const { error, response } = target.itemId
+    ? await client.DELETE(folderDefaultsPath, {
+        params: { path: { ...path, item_id: target.itemId }, query },
+        signal,
+      })
+    : await client.DELETE(driveDefaultsPath, { params: { path, query }, signal });
+  if (!response.ok)
+    throw workspaceError("Could not delete document defaults", error, response.status);
+}
+
+export async function getInheritedDocumentDefaults(
+  groupId: string,
+  driveId: string,
+  itemId: string,
+  signal: AbortSignal,
+) {
+  const { data, error, response } = await client.GET(
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/inherited-document-defaults",
+    { params: { path: { group_id: groupId, drive_id: driveId, item_id: itemId } }, signal },
+  );
+  if (!data) throw workspaceError("Could not load inherited defaults", error, response.status);
+  return data;
+}
+
+export async function deleteAnnotation(
+  groupId: string,
+  target: AnnotationTarget,
+  editedAt: string,
+  signal: AbortSignal,
+) {
+  const query = { edited_at: editedAt };
+  const { error, response } =
+    target.kind === "team"
+      ? await client.DELETE(teamDefaultsPath, {
+          params: { path: { group_id: groupId }, query },
+          signal,
+        })
+      : await client.DELETE(itemAnnotationPath, {
+          params: {
+            path: { group_id: groupId, drive_id: target.driveId, item_id: target.itemId },
+            query,
+          },
+          signal,
+        });
+  if (!response.ok)
+    throw workspaceError("Could not delete this annotation", error, response.status);
+}
+
+export async function deleteStandaloneAnnotation(
+  id: string,
+  editedAt: string,
+  signal: AbortSignal,
+) {
+  const { error, response } = await client.DELETE(standaloneItemPath, {
+    params: { path: { annotation_id: id }, query: { edited_at: editedAt } },
+    signal,
+  });
+  if (!response.ok)
+    throw workspaceError("Could not delete this annotation", error, response.status);
+}

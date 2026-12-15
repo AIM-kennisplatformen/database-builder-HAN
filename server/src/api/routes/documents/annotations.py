@@ -287,6 +287,73 @@ async def save_drive_item_annotation(
     return _build_annotation_response(saved)
 
 
+@router.delete(
+    _TEAM_DEFAULTS_PATH,
+    status_code=204,
+    responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
+)
+async def delete_team_annotation_defaults(
+    group_id: GroupId,
+    edited_at: Annotated[datetime, Query()],
+    access_error: TeamAnnotationAccess,
+    store: AnnotationStore,
+) -> Response:
+    if access_error is not None:
+        return _build_access_error_response(access_error)
+    try:
+        await store.delete_team_defaults(group_id, expected_edited_at=edited_at)
+    except Exception as exc:  # noqa: BLE001 - return safe deletion errors
+        return _build_annotation_delete_error(exc)
+    return Response(status_code=204, headers=_NO_STORE_HEADERS)
+
+
+@router.delete(
+    _ITEM_ANNOTATION_PATH,
+    status_code=204,
+    responses={**_ACCESS_RESPONSES, 409: {"model": AnnotationAccessErrorResponse}},
+)
+async def delete_drive_item_annotation(
+    drive_id: str,
+    item_id: str,
+    edited_at: Annotated[datetime, Query()],
+    user_id: CurrentGraphUser,
+    access: ItemAnnotationAccess,
+    store: AnnotationStore,
+    publisher: Annotated[
+        AnnotationPublisherPostgres, Depends(get_annotation_publisher)
+    ],
+) -> Response:
+    if isinstance(access, PublicError):
+        return _build_access_error_response(access)
+    try:
+        if access.item.kind == "folder":
+            await store.delete_folder_annotation(
+                drive_id, item_id, expected_edited_at=edited_at
+            )
+        else:
+            await publisher.delete_file(
+                drive_id,
+                item_id,
+                access.item.name,
+                expected_edited_at=edited_at,
+                published_by=user_id,
+            )
+    except Exception as exc:  # noqa: BLE001 - return safe deletion errors
+        return _build_annotation_delete_error(exc)
+    return Response(status_code=204, headers=_NO_STORE_HEADERS)
+
+
+def _build_annotation_delete_error(exc: Exception) -> JSONResponse:
+    if isinstance(exc, AnnotationPublicationConflict):
+        error = PublicError(
+            code="annotation.delete_conflict", http_status=409, detail=str(exc)
+        )
+    else:
+        error = MetadataErrorMapper.describe(exc)
+    log_api_failure("annotation.delete", exc, error, identifiers={})
+    return _build_access_error_response(error)
+
+
 async def _authorize_linked_document(
     document_id: str,
     source: DocumentSource,

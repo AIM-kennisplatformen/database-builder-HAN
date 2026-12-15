@@ -1,4 +1,5 @@
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -31,6 +32,9 @@ class AnnotationEntityFields(AnnotationModel):
 
 class AnnotationPerson(AnnotationEntityFields):
     kind: Literal["person"]
+    default_entity_id: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     given_name: str | None = None
     surname: str | None = None
     metadata: tuple[AnnotationMetadata, ...] = ()
@@ -45,6 +49,9 @@ class AnnotationContactCard(AnnotationEntityFields):
 
 class AnnotationProject(AnnotationEntityFields):
     kind: Literal["project"]
+    default_entity_id: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     project_name: str | None = None
     project_id_manual: str | None = None
     metadata: tuple[AnnotationMetadata, ...] = ()

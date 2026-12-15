@@ -234,3 +234,23 @@ async def save_standalone_annotation(
         )
     except Exception as exc:  # noqa: BLE001 - map stale and persistence failures
         return _build_failure_response(exc, annotation_id=annotation_id)
+
+
+@router.delete("/{annotation_id}", status_code=204)
+async def delete_standalone_annotation(
+    annotation_id: UUID,
+    edited_at: Annotated[datetime, Query()],
+    user_id: CurrentGraphUser,
+    publisher: Annotated[
+        AnnotationPublisherPostgres, Depends(get_annotation_publisher)
+    ],
+) -> Response:
+    try:
+        await publisher.delete_standalone(
+            annotation_id,
+            expected_edited_at=edited_at,
+            published_by=user_id,
+        )
+    except Exception as exc:  # noqa: BLE001 - map stale and persistence failures
+        return _build_failure_response(exc, annotation_id=annotation_id)
+    return Response(status_code=204, headers=_NO_STORE_HEADERS)

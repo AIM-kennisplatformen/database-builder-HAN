@@ -143,4 +143,20 @@ interactions:
       status:
         code: 200
         message: OK
+  - request:
+      body: ""
+      headers:
+        accept:
+          - application/json
+      method: GET
+      uri: https://graph.microsoft.com/v1.0/drives/drive-1/items/file-2
+    response:
+      body:
+        string: '{"id":"file-2","name":"Additional notes.pdf","file":{},"parentReference":{"driveId":"drive-1","id":"nested-1"}}'
+      headers:
+        content-type:
+          - application/json
+      status:
+        code: 200
+        message: OK
 version: 1

@@ -87,7 +87,8 @@ export interface paths {
         /** Save Team Annotation Defaults */
         put: operations["save_team_annotation_defaults_api_v1_documents_groups__group_id__annotation_defaults_put"];
         post?: never;
-        delete?: never;
+        /** Delete Team Annotation Defaults */
+        delete: operations["delete_team_annotation_defaults_api_v1_documents_groups__group_id__annotation_defaults_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -105,7 +106,8 @@ export interface paths {
         /** Save Drive Item Annotation */
         put: operations["save_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_put"];
         post?: never;
-        delete?: never;
+        /** Delete Drive Item Annotation */
+        delete: operations["delete_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -137,6 +139,61 @@ export interface paths {
         };
         /** Search Annotation Entities */
         get: operations["search_annotation_entities_api_v1_documents_groups__group_id__annotation_entities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/document-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Drive Document Defaults */
+        get: operations["get_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_get"];
+        /** Save Drive Document Defaults */
+        put: operations["save_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_put"];
+        post?: never;
+        /** Delete Drive Document Defaults */
+        delete: operations["delete_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/document-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Folder Document Defaults */
+        get: operations["get_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_get"];
+        /** Save Folder Document Defaults */
+        put: operations["save_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_put"];
+        post?: never;
+        /** Delete Folder Document Defaults */
+        delete: operations["delete_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/groups/{group_id}/drives/{drive_id}/items/{item_id}/inherited-document-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Inherited Document Defaults */
+        get: operations["get_inherited_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__inherited_document_defaults_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -225,7 +282,8 @@ export interface paths {
         /** Save Standalone Annotation */
         put: operations["save_standalone_annotation_api_v1_annotations__annotation_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Standalone Annotation */
+        delete: operations["delete_standalone_annotation_api_v1_annotations__annotation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -397,6 +455,8 @@ export interface components {
              * @enum {string}
              */
             kind: "person";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
             /** Given Name */
             given_name?: string | null;
             /** Surname */
@@ -416,6 +476,8 @@ export interface components {
              * @enum {string}
              */
             kind: "project";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
             /** Project Name */
             project_name?: string | null;
             /** Project Id Manual */
@@ -609,6 +671,36 @@ export interface components {
              */
             file: string;
         };
+        /** DocumentDefaultsPayload */
+        DocumentDefaultsPayload: {
+            /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["AnnotationEntity"][];
+            /**
+             * Relations
+             * @default []
+             */
+            relations: components["schemas"]["AnnotationRelation"][];
+        };
+        /** DocumentDefaultsResponse */
+        DocumentDefaultsResponse: {
+            payload: components["schemas"]["DocumentDefaultsPayload"];
+            /** Edited By */
+            edited_by: string;
+            /**
+             * Edited At
+             * Format: date-time
+             */
+            edited_at: string;
+        };
+        /** DocumentDefaultsSaveRequestBody */
+        DocumentDefaultsSaveRequestBody: {
+            payload: components["schemas"]["DocumentDefaultsPayload"];
+            /** Edited At */
+            edited_at: string | null;
+        };
         /** DocumentDriveItemResponse */
         DocumentDriveItemResponse: {
             /** Item Id */
@@ -673,6 +765,14 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InheritedDocumentDefaultsResponse */
+        InheritedDocumentDefaultsResponse: {
+            /** Folder Id */
+            folder_id: string;
+            /** Folder Name */
+            folder_name: string;
+            payload: components["schemas"]["AnnotationPayload"];
         };
         /** OperationRunResponse */
         OperationRunResponse: {
@@ -1037,6 +1137,55 @@ export interface operations {
             };
         };
     };
+    delete_team_annotation_defaults_api_v1_documents_groups__group_id__annotation_defaults_delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_get: {
         parameters: {
             query?: never;
@@ -1134,6 +1283,57 @@ export interface operations {
             };
         };
     };
+    delete_drive_item_annotation_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__annotation_delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                drive_id: string;
+                item_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resolve_annotation_entity_api_v1_documents_groups__group_id__annotation_entities_resolve_get: {
         parameters: {
             query: {
@@ -1199,6 +1399,333 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnnotationEntityMatchResponse"][];
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDefaultsResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentDefaultsSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDefaultsResponse"];
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description The defaults changed since the supplied revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_drive_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__document_defaults_delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description The defaults changed since the supplied revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDefaultsResponse"] | null;
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentDefaultsSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDefaultsResponse"];
+                };
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description The defaults changed since the supplied revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_folder_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__document_defaults_delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                drive_id: string;
+                group_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Target is not accessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
+                };
+            };
+            /** @description The defaults changed since the supplied revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inherited_document_defaults_api_v1_documents_groups__group_id__drives__drive_id__items__item_id__inherited_document_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drive_id: string;
+                item_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InheritedDocumentDefaultsResponse"][];
                 };
             };
             /** @description Target is not accessible */
@@ -1503,6 +2030,64 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StandaloneAnnotationResponse"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_standalone_annotation_api_v1_annotations__annotation_id__delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {

@@ -37,6 +37,8 @@ from infrastructure.shared.postgres.graph_provenance import (
 )
 from infrastructure.shared.typedb.client import TypeDbClient
 
+_CLEAR_PUBLICATION_INTENT = "DELETE FROM annotation_publication_pending"
+
 
 @dataclass(frozen=True)
 class AnnotationPublication:
@@ -63,10 +65,11 @@ class AnnotationPublicationIntent(AnnotationModel):
     removals: tuple[AnnotationGraphFact, ...]
     payload: AnnotationPayload
     standalone_name: str | None = None
+    delete: bool = False
 
     @property
     def file(self) -> AnnotationPublicationFile | None:
-        if self.standalone_id is not None:
+        if self.standalone_id is not None or self.delete:
             return None
         if self.drive_id is None or self.item_id is None or self.file_name is None:
             raise RuntimeError(
@@ -210,8 +213,53 @@ async def _record_publication(
                 for kind, fact_id in provenance
             ],
         )
-        _ = await connection.execute("DELETE FROM annotation_publication_pending")
+        _ = await connection.execute(_CLEAR_PUBLICATION_INTENT)
     return AnnotationPublication(intent.edited_at, published_at, intent.published_by)
+
+
+async def _record_deletion(
+    connection: AsyncConnection, intent: AnnotationPublicationIntent
+) -> AnnotationPublication:
+    async with connection.transaction():
+        if intent.standalone_id is None:
+            parameters = (intent.drive_id, intent.item_id)
+            _ = await connection.execute(
+                "DELETE FROM annotation_graph_support WHERE drive_id = %s AND item_id = %s",
+                parameters,
+            )
+            _ = await connection.execute(
+                "DELETE FROM annotation_publications WHERE drive_id = %s AND item_id = %s",
+                parameters,
+            )
+            _ = await connection.execute(
+                "DELETE FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s",
+                parameters,
+            )
+        else:
+            parameters = (intent.standalone_id,)
+            _ = await connection.execute(
+                "DELETE FROM annotation_workspace_support WHERE annotation_id = %s",
+                parameters,
+            )
+            _ = await connection.execute(
+                "DELETE FROM annotation_workspace_publications WHERE annotation_id = %s",
+                parameters,
+            )
+            _ = await connection.execute(
+                "DELETE FROM annotation_workspace_drafts WHERE id = %s", parameters
+            )
+        _ = await connection.execute(
+            """DELETE FROM annotation_graph_facts AS fact
+               WHERE NOT EXISTS (SELECT 1 FROM annotation_fact_sources AS source WHERE source.fact_id = fact.fact_id)"""
+        )
+        _ = await connection.execute(
+            "DELETE FROM graph_provenance WHERE source_type = 'annotation' AND source_id = %s",
+            (intent.source_id,),
+        )
+        _ = await connection.execute(_CLEAR_PUBLICATION_INTENT)
+    return AnnotationPublication(
+        intent.edited_at, intent.edited_at, intent.published_by
+    )
 
 
 async def _record_publication_receipt(
@@ -396,6 +444,91 @@ class AnnotationPublisherPostgres:
                 standalone_name=name,
             )
 
+    async def delete_file(
+        self,
+        drive_id: str,
+        item_id: str,
+        file_name: str,
+        *,
+        published_by: str,
+        expected_edited_at: datetime,
+    ) -> None:
+        file = AnnotationPublicationFile(
+            drive_id=drive_id, item_id=item_id, file_name=file_name
+        )
+        async with graph_publication_connection(self._pool) as connection:
+            await self._recover_publication(connection)
+            cursor = await connection.execute(
+                "SELECT edited_at FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s",
+                (drive_id, item_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return
+            if row[0] != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The annotation has changed. Reopen it before deleting"
+                )
+            await self._delete_annotation(
+                connection, expected_edited_at, published_by, file=file
+            )
+
+    async def delete_standalone(
+        self,
+        annotation_id: UUID,
+        *,
+        published_by: str,
+        expected_edited_at: datetime,
+    ) -> None:
+        async with graph_publication_connection(self._pool) as connection:
+            await self._recover_publication(connection)
+            cursor = await connection.execute(
+                "SELECT edited_at FROM annotation_workspace_drafts WHERE id = %s",
+                (annotation_id,),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return
+            if row[0] != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The annotation has changed. Reopen it before deleting"
+                )
+            await self._delete_annotation(
+                connection,
+                expected_edited_at,
+                published_by,
+                standalone_id=annotation_id,
+            )
+
+    async def _delete_annotation(
+        self,
+        connection: AsyncConnection,
+        edited_at: datetime,
+        published_by: str,
+        *,
+        file: AnnotationPublicationFile | None = None,
+        standalone_id: UUID | None = None,
+    ) -> None:
+        removals = await _load_retired_facts(connection, file, standalone_id, ())
+        intent = AnnotationPublicationIntent(
+            drive_id=file.drive_id if file else None,
+            item_id=file.item_id if file else None,
+            file_name=file.file_name if file else None,
+            standalone_id=standalone_id,
+            edited_at=edited_at,
+            published_by=published_by,
+            changes=(),
+            facts=(),
+            removals=removals,
+            payload=AnnotationPayload(),
+            delete=True,
+        )
+        _ = await connection.execute(
+            "INSERT INTO annotation_publication_pending (intent) VALUES (%s)",
+            (Jsonb(intent.model_dump(mode="json")),),
+        )
+        _ = await self._apply_publication(connection, intent)
+
     async def _publish_changes(
         self,
         connection: AsyncConnection,
@@ -479,9 +612,9 @@ class AnnotationPublisherPostgres:
                     TransactionType.WRITE, publish
                 )
             except AnnotationPublicationConflict:
-                _ = await connection.execute(
-                    "DELETE FROM annotation_publication_pending"
-                )
+                _ = await connection.execute(_CLEAR_PUBLICATION_INTENT)
                 raise
+            if intent.delete:
+                return await _record_deletion(connection, intent)
             return await _record_publication(connection, intent, provenance)
         raise RuntimeError("The annotation publication was interrupted")

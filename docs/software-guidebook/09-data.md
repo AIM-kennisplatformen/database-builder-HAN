@@ -19,6 +19,8 @@ The browser cache retains unsaved file and standalone edits on the current brows
 For a file or standalone annotation, PostgreSQL records the editor payload and revision as a committed snapshot alongside provenance after the graph write succeeds.
 File snapshots use drive and item IDs, so a rename or move inside the same drive retains the saved annotation and teams with access to the same item see the same saved revision. [Annotation editing API](07-external-interfaces.md#annotation-editing-api)
 
+Document defaults are stored in PostgreSQL under a drive ID and the stable folder ID, including defaults set on the drive's accessible root. File suggestions follow the current SharePoint ancestor chain. Saving a default stores the template in PostgreSQL. Copying it puts a snapshot into a browser draft and binds the document role to that file. [Document defaults API](07-external-interfaces.md#document-defaults-api)
+
 ## Annotation publication
 
 Saving a draft submits its payload and the committed revision it was based on. File annotations use the open SharePoint file as the document identity. Standalone annotations use a client-generated UUID and can contribute graph facts without creating a document.
@@ -26,7 +28,7 @@ Both types can reference existing graph entities by their graph IDs.
 Publication applies the graph changes in a single TypeDB transaction.
 PostgreSQL journals the operation before the TypeDB commit. Afterwards it records the committed editor snapshot, publisher, and fact support in a single transaction. The next save recovers a pending operation after an interruption.
 Republishing can remove a graph fact created by annotation when the draft stops contributing it and no file or standalone annotation supports it.
-Facts that were already present when first referenced remain in the graph. [Publication adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/publisher.py)
+Facts that were already present when first referenced remain in the graph. Deleting a published annotation uses the same recovery mechanism to withdraw its contribution, remove its provenance, and delete the saved record. Facts supported elsewhere and the canonical SharePoint document identity remain. [Publication adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/publisher.py)
 
 ## Interpreting source evidence
 

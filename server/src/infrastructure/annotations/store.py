@@ -4,6 +4,7 @@ from typing import cast
 
 from psycopg.types.json import Jsonb
 
+from domain.models.annotation_publication import AnnotationPublicationConflict
 from domain.models.annotations import AnnotationPayload
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction
@@ -98,3 +99,43 @@ class AnnotationStorePostgres(PoolStorePostgres):
                 values,
             )
             return _parse_written_annotation(await cursor.fetchone())
+
+    async def delete_team_defaults(
+        self, group_id: str, *, expected_edited_at: datetime
+    ) -> None:
+        async with pool_transaction(self._pool) as connection:
+            cursor = await connection.execute(
+                "SELECT edited_at FROM annotation_team_defaults WHERE group_id = %s FOR UPDATE",
+                (group_id,),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return
+            if row[0] != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The defaults have changed. Reopen them before deleting"
+                )
+            _ = await connection.execute(
+                "DELETE FROM annotation_team_defaults WHERE group_id = %s", (group_id,)
+            )
+
+    async def delete_folder_annotation(
+        self, drive_id: str, item_id: str, *, expected_edited_at: datetime
+    ) -> None:
+        async with pool_transaction(self._pool) as connection:
+            cursor = await connection.execute(
+                """SELECT edited_at FROM annotation_drive_items
+                   WHERE drive_id = %s AND item_id = %s FOR UPDATE""",
+                (drive_id, item_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return
+            if row[0] != expected_edited_at:
+                raise AnnotationPublicationConflict(
+                    "The template has changed. Reopen it before deleting"
+                )
+            _ = await connection.execute(
+                "DELETE FROM annotation_drive_items WHERE drive_id = %s AND item_id = %s",
+                (drive_id, item_id),
+            )

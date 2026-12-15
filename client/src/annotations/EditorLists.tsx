@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AnnotationEntitySearch, AnnotationPayload } from "../api/client";
 import { EntityPicker } from "./EntityPicker";
 import { EntityFields, MetadataFields } from "./Fields";
@@ -32,6 +32,8 @@ export function AnnotationEntities({
   searchEntities,
   payload,
   file = false,
+  documentTemplate = false,
+  beforeRelations,
   availableKinds = entityKinds,
   availableRelations = relationKinds,
   onChange,
@@ -39,6 +41,8 @@ export function AnnotationEntities({
   searchEntities: AnnotationEntitySearch;
   payload: AnnotationPayload;
   file?: boolean;
+  documentTemplate?: boolean;
+  beforeRelations?: ReactNode;
   availableKinds?: readonly EntityKind[];
   availableRelations?: readonly RelationKind[];
   onChange: (payload: AnnotationPayload) => void;
@@ -62,7 +66,7 @@ export function AnnotationEntities({
     ...entities.filter((entity) => !isRelationOwnedEntity(entity)),
     ...graphOwners.values(),
   ];
-  const document = file ? getFileDocument(entities) : undefined;
+  const document = file || documentTemplate ? getFileDocument(entities) : undefined;
   const subject =
     document ??
     selectable.find((entity) => selection && matchesReference(entity, selection)) ??
@@ -70,7 +74,9 @@ export function AnnotationEntities({
   const subjectEntity =
     document ?? entities.find((entity) => subject && matchesReference(entity, subject));
   const subjectKey = subject && getReferenceKey(subject);
-  const rows = relations.map((relation, index) => ({ relation, index, key: rowKeys[index] }));
+  const lastKey = Math.max(-1, ...rowKeys);
+  const keys = relations.map((_, index) => rowKeys[index] ?? lastKey + 1 + index - rowKeys.length);
+  const rows = relations.map((relation, index) => ({ relation, index, key: keys[index] }));
   const subjectRows = rows.filter(({ relation }) => subject && referencesEntity(relation, subject));
   const otherRows = rows.filter(({ relation }) =>
     file
@@ -85,9 +91,10 @@ export function AnnotationEntities({
           !relations.some((relation) => referencesEntity(relation, entity)),
       )
     : [];
-  const nestedKinds = file
-    ? availableKinds.filter((entry) => entry !== "document")
-    : availableKinds;
+  const nestedKinds =
+    file || documentTemplate
+      ? availableKinds.filter((entry) => entry !== "document")
+      : availableKinds;
 
   function selectEntity(entity: AnnotationReference) {
     setSelection(entity);
@@ -139,8 +146,14 @@ export function AnnotationEntities({
             className={actionClass}
             aria-label={`Remove ${label}`}
             onClick={() => {
-              setRowKeys(rowKeys.filter((_, row) => row !== index));
-              onChange(removeRelation(payload, index));
+              setRowKeys(keys.filter((_, row) => row !== index));
+              const updated = removeRelation(payload, index);
+              const activeEntities = documentTemplate
+                ? updated.entities.filter((entity) =>
+                    updated.relations.some((entry) => referencesEntity(entry, entity)),
+                  )
+                : updated.entities;
+              onChange({ ...updated, entities: activeEntities });
             }}
           >
             Remove
@@ -169,7 +182,7 @@ export function AnnotationEntities({
 
   return (
     <div className="space-y-4">
-      {!file && (
+      {!file && !documentTemplate && (
         <section className="space-y-2" aria-label="Select an entity">
           {selectable.length > 0 && (
             <label className="block text-sm font-medium">
@@ -242,24 +255,26 @@ export function AnnotationEntities({
           )}
         </section>
       )}
-      {subjectEntity ? (
-        <EntityDetails
-          key={getReferenceKey(subjectEntity)}
-          entity={subjectEntity}
-          onChange={updateEntity}
-          onRemove={
-            !file && !relations.some((relation) => referencesEntity(relation, subjectEntity))
-              ? () => removeEntity(subjectEntity)
-              : undefined
-          }
-        />
-      ) : (
-        subject && (
-          <p className="text-sm font-medium">
-            {entityLabels[subject.kind]} · {labelFor(subject)}
-          </p>
-        )
-      )}
+      {!documentTemplate &&
+        (subjectEntity ? (
+          <EntityDetails
+            key={getReferenceKey(subjectEntity)}
+            entity={subjectEntity}
+            onChange={updateEntity}
+            onRemove={
+              !file && !relations.some((relation) => referencesEntity(relation, subjectEntity))
+                ? () => removeEntity(subjectEntity)
+                : undefined
+            }
+          />
+        ) : (
+          subject && (
+            <p className="text-sm font-medium">
+              {entityLabels[subject.kind]} · {labelFor(subject)}
+            </p>
+          )
+        ))}
+      {beforeRelations}
       {subject && (
         <section className="space-y-3 border-t border-slate-200 pt-4" aria-label="Relations">
           <h3 className="text-base font-semibold">Relations</h3>
@@ -268,8 +283,8 @@ export function AnnotationEntities({
             subject={subject}
             kinds={availableRelations}
             onAdd={(kind, role) => {
-              const key = Math.max(-1, ...rowKeys) + 1;
-              setRowKeys([...rowKeys, key]);
+              const key = Math.max(-1, ...keys) + 1;
+              setRowKeys([...keys, key]);
               setFocusedRow(key);
               onChange(addRelation(withDocument(), kind, { role, entity: subject }));
             }}

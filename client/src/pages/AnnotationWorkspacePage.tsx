@@ -18,6 +18,7 @@ export default function AnnotationWorkspacePage() {
   const cache = useBrowserDrafts(readStandaloneDrafts);
   const drafts = Object.values(cache.drafts);
   const [busy, setBusy] = useState(false);
+  const newAnnotationButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const blockNavigation = busy || (cache.error && drafts.length > 0);
   const blocker = useBlocker(blockNavigation);
@@ -49,6 +50,7 @@ export default function AnnotationWorkspacePage() {
         <h1 className="text-2xl font-semibold">Standalone annotations</h1>
         <button
           type="button"
+          ref={newAnnotationButton}
           className={actionClass}
           disabled={busy}
           onClick={(event) =>
@@ -137,6 +139,11 @@ export default function AnnotationWorkspacePage() {
             busy={busy}
             onClose={() => openEditor()}
             onSaved={refreshWorkspace}
+            onDeleted={() => {
+              setSelected(undefined);
+              result.retry();
+              requestAnimationFrame(() => newAnnotationButton.current?.focus());
+            }}
             onDraftChange={(draft) => cache.write(standaloneDraftKey(selected.id), draft)}
             onBusyChange={setBusy}
           />

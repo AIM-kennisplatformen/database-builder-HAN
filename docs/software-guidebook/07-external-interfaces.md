@@ -21,12 +21,12 @@ The interface submits confirmed file selections to the ingestion endpoint and di
 
 ## Annotation editing API
 
-| Methods      | Path relative to `/api/v1/documents`                              | Purpose                                                          |
-| ------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `GET`, `PUT` | `/groups/{group_id}/annotation-defaults`                          | Read or replace a team's defaults.                               |
-| `GET`, `PUT` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation` | Read or replace the annotation of a folder or file.              |
-| `GET`        | `/groups/{group_id}/annotation-entities`                          | Find graph references by entity `kind` and search term `q`.      |
-| `GET`        | `/groups/{group_id}/annotation-entities/resolve`                  | Resolve the current label by entity `kind` and exact graph `id`. |
+| Methods                | Path relative to `/api/v1/documents`                              | Purpose                                                          |
+| ---------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET`, `PUT`, `DELETE` | `/groups/{group_id}/annotation-defaults`                          | Read, replace, or delete a team's defaults.                      |
+| `GET`, `PUT`, `DELETE` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/annotation` | Read, replace, or delete the annotation of a folder or file.     |
+| `GET`                  | `/groups/{group_id}/annotation-entities`                          | Find graph references by entity `kind` and search term `q`.      |
+| `GET`                  | `/groups/{group_id}/annotation-entities/resolve`                  | Resolve the current label by entity `kind` and exact graph `id`. |
 
 A read returns `null` if an accessible file has no committed annotation or a folder has no template.
 A team save takes the typed annotation payload directly. A folder or file save takes `{payload, edited_at}`.
@@ -46,6 +46,20 @@ Search returns an ID, kind, graph source, and label for each result.
 Contact cards match the associated person, project, or organization name and use that name as the label.
 Documents match their title or filename and appear only after a live SharePoint check using the same group and channel restrictions as the item routes. Exact lookup returns one picker result or `null` if the reference is missing or its document is inaccessible. [TypeDB search](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/annotations/entity_search.py)
 
+### Document defaults API
+
+Paths below are relative to `/api/v1/documents`.
+
+| Methods                | Path                                                                               | Purpose                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET`, `PUT`, `DELETE` | `/groups/{group_id}/drives/{drive_id}/document-defaults`                           | Edit defaults for the accessible drive root.                                |
+| `GET`, `PUT`, `DELETE` | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/document-defaults`           | Edit defaults for a folder.                                                 |
+| `GET`                  | `/groups/{group_id}/drives/{drive_id}/items/{item_id}/inherited-document-defaults` | Preview the nearest defaults for each relation type for an accessible file. |
+
+A default save takes `{payload, edited_at}`. Send a null revision to create it. The typed payload uses one local document placeholder for the supported relations and can include local or graph targets. An inherited result groups suggestions by the source folder. The lookup checks live SharePoint access to the file and its ancestors. [Document defaults routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/documents/document_defaults.py)
+
+All annotation and defaults DELETE endpoints require the last saved `edited_at` as a query parameter. A successful deletion or a repeated deletion of an absent record returns `204`, and a stale revision returns `409`. [Publication and provenance](09-data.md#annotation-publication)
+
 ## Standalone Annotation API
 
 The `/api/v1/annotations` endpoints list and read committed workspace annotations independently of the drive browser.
@@ -55,7 +69,7 @@ Reads and searches use PostgreSQL or TypeDB directly.
 `PUT /api/v1/annotations/{annotation_id}` takes `{name, payload, edited_at}`. For a new annotation, the caller supplies a UUID and a `null` revision.
 A save records the signed-in Microsoft Graph operator and returns `409` for a stale revision or graph conflict.
 Workspace payloads support project participation and management and exclude document references.
-The workspace uses the same fact ownership and recovery as a file save. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/standalone_annotations.py) · [Annotation publication](09-data.md#annotation-publication)
+`DELETE /api/v1/annotations/{annotation_id}` removes the record and withdraws its published contribution. The workspace uses the same fact ownership and recovery as a file save. [Workspace routes](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/standalone_annotations.py) · [Annotation publication](09-data.md#annotation-publication)
 
 ## Inputs
 

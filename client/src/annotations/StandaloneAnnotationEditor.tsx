@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  deleteStandaloneAnnotation,
   getStandaloneAnnotation,
   saveStandaloneAnnotation,
   searchStandaloneEntities,
@@ -31,6 +32,7 @@ const emptyDraft: AnnotationPayload = { entities: [], relations: [] };
 
 type EditorEvents = {
   onSaved: (record: StandaloneAnnotation) => void;
+  onDeleted: () => void;
   onDraftChange: (draft: StandaloneDraft | null) => void;
   onBusyChange: (busy: boolean) => void;
 };
@@ -88,6 +90,7 @@ function StandaloneAnnotationForm({
   cached,
   initial,
   onSaved,
+  onDeleted,
   onDraftChange,
   onBusyChange,
 }: Readonly<
@@ -100,7 +103,8 @@ function StandaloneAnnotationForm({
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState(cached?.name ?? initial?.name ?? "");
   const [draft, setDraft] = useState(cached?.payload ?? initial?.payload ?? emptyDraft);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<"saving" | "deleting">();
+  const busy = operation !== undefined;
   const [editorVersion, setEditorVersion] = useState(0);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
   const active = useRef<AbortController | null>(null);
@@ -131,31 +135,54 @@ function StandaloneAnnotationForm({
     );
   }
 
-  async function save() {
-    if (active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    onBusyChange(true);
-    setMessage(undefined);
-    try {
+  function save() {
+    if (!canSave) return;
+    void write("saving", async (signal) => {
       const updated = await saveStandaloneAnnotation(
         id,
         name.trim(),
         draft,
         cached ? cached.editedAt : (saved?.edited_at ?? null),
-        controller.signal,
+        signal,
       );
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       setSaved(updated);
       setDraft(updated.payload);
       setName(updated.name);
-      setMessage({
-        error: false,
-        text: "Annotation saved to TypeDB.",
-      });
+      setMessage({ error: false, text: "Annotation saved to TypeDB." });
       onDraftChange(null);
       onSaved(updated);
+    });
+  }
+
+  function remove() {
+    if (
+      !saved ||
+      !window.confirm(
+        "Delete this annotation and withdraw its contribution from TypeDB? This browser draft will also be cleared.",
+      )
+    )
+      return;
+    void write("deleting", async (signal) => {
+      await deleteStandaloneAnnotation(id, saved.edited_at, signal);
+      if (signal.aborted) return;
+      onDraftChange(null);
+      onDeleted();
+    });
+  }
+
+  async function write(
+    kind: "saving" | "deleting",
+    request: (signal: AbortSignal) => Promise<void>,
+  ) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setOperation(kind);
+    onBusyChange(true);
+    setMessage(undefined);
+    try {
+      await request(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted)
         setMessage({
@@ -165,7 +192,7 @@ function StandaloneAnnotationForm({
     } finally {
       active.current = null;
       if (!controller.signal.aborted) {
-        setBusy(false);
+        setOperation(undefined);
         onBusyChange(false);
       }
     }
@@ -176,7 +203,7 @@ function StandaloneAnnotationForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSave) void save();
+        save();
       }}
     >
       <fieldset disabled={busy} className="min-w-0 space-y-4">
@@ -208,8 +235,13 @@ function StandaloneAnnotationForm({
             disabled={!canSave || busy}
             className="cursor-pointer rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:cursor-default disabled:bg-slate-400"
           >
-            {busy ? "Saving…" : "Save annotation"}
+            {operation === "saving" ? "Saving…" : "Save annotation"}
           </button>
+          {saved && (
+            <button type="button" className={actionClass} disabled={busy} onClick={remove}>
+              {operation === "deleting" ? "Deleting…" : "Delete annotation"}
+            </button>
+          )}
           {cached && (
             <button
               type="button"
