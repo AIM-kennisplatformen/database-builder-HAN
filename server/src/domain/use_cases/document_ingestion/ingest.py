@@ -4,20 +4,20 @@ from collections.abc import AsyncGenerator
 from uuid import UUID
 
 from domain.exceptions.document_ingest_errors import DocumentStageFailure
-from domain.models.documents.content_preparation import (
+from domain.models.documents.ingestion.events import (
     DocumentIngestionCompleted,
     DocumentProcessingCompleted,
     DocumentProcessingFailed,
     DocumentProcessingStarted,
     IngestionStarted,
-    PublishedDocumentGeneration,
 )
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
     ProcessingOutcome,
+    PublishedDocumentGeneration,
 )
-from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.models.documents.ingestion.operation import DocumentDiscoverySummary
 from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.content_processor import ContentProcessor
 from domain.ports.documents.content_source import DocumentContentSource

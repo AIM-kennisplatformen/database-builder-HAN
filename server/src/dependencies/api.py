@@ -26,11 +26,11 @@ from domain.ports.ubwfris.store import UbwfrisSnapshotDeleter, UbwfrisWriter
 from domain.use_cases.employee_resolution import EmployeeResolver
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.project import ProjectAnnotationStorePostgres
-from infrastructure.annotations.publisher import AnnotationPublisherPostgres
+from infrastructure.annotations.publication.publisher import AnnotationPublisherPostgres
+from infrastructure.annotations.standalone import StandaloneAnnotationStorePostgres
 from infrastructure.annotations.store import AnnotationStorePostgres
-from infrastructure.annotations.workspace import StandaloneAnnotationStorePostgres
 from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
-from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.store.writer import EmployeeWriterTypeDb
 from infrastructure.operation_run_store import OperationRunReaderPostgres
 from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 from infrastructure.ubwfris.parser.ib_parser import UbwfrisIbExcelParser

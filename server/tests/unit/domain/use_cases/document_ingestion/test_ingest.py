@@ -16,18 +16,20 @@ from domain.exceptions.document_ingest_errors import (
 )
 from domain.exceptions.metadata_ingest_errors import MetadataSourceError
 from domain.models.documents.content_preparation import (
-    DocumentIngestionCompleted,
-    DocumentProcessingCompleted,
-    DocumentProcessingFailed,
-    DocumentProcessingStarted,
     IngestedDocument,
-    IngestionStarted,
     PreparedChunk,
     ProcessedContent,
     ProseSection,
     SourceFile,
 )
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.events import (
+    DocumentIngestionCompleted,
+    DocumentProcessingCompleted,
+    DocumentProcessingFailed,
+    DocumentProcessingStarted,
+    IngestionStarted,
+)
+from domain.models.documents.ingestion.models import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
     DocumentProcessingState,
@@ -35,7 +37,7 @@ from domain.models.documents.ingestion import (
     ProcessingOutcome,
     ProcessingStatus,
 )
-from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.models.documents.ingestion.operation import DocumentDiscoverySummary
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.writer import DocumentFileClaim
 from domain.use_cases.document_ingestion.ingest import ingest_documents

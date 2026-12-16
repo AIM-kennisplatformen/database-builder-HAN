@@ -12,9 +12,11 @@ from domain.models.documents.content_preparation import (
     EmbeddedChunk,
     IngestedDocument,
     PreparedChunk,
+)
+from domain.models.documents.ingestion.models import (
+    DocumentProcessingCandidate,
     PublishedDocumentGeneration,
 )
-from domain.models.documents.ingestion import DocumentProcessingCandidate
 from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.content_processor import ContentProcessor
 from domain.ports.documents.content_source import DocumentContentSource

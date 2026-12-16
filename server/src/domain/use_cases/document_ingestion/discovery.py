@@ -11,11 +11,11 @@ from domain.exceptions.metadata_ingest_errors import (
     MetadataSourceUnavailable,
     MetadataStoreUnavailable,
 )
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
 )
-from domain.models.documents.ingestion_operation import (
+from domain.models.documents.ingestion.operation import (
     DocumentDiscoverySummary,
     FailedDriveOutcome,
     InterruptedDriveOutcome,

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 type GraphEntityKind = Literal[
@@ -67,6 +68,13 @@ class AnnotationPublicationFile:
     drive_id: str
     item_id: str
     file_name: str
+
+
+@dataclass(frozen=True)
+class AnnotationPublication:
+    edited_at: datetime
+    published_at: datetime
+    published_by: str
 
 
 class AnnotationPublicationConflict(ValueError):

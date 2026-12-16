@@ -18,7 +18,7 @@ from infrastructure.employees.directory import EmployeeDirectoryTypeDb
 from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.store.writer import EmployeeWriterTypeDb
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb

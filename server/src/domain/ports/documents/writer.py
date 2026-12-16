@@ -4,12 +4,12 @@ from typing import Protocol
 from uuid import UUID
 
 from domain.models.documents.document import Document
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentFileIngestSelection,
     DocumentProcessingCandidate,
     ProcessingOutcome,
 )
-from domain.models.documents.ingestion_operation import (
+from domain.models.documents.ingestion.operation import (
     DocumentDiscoverySummary,
     FailedDriveOutcome,
     InterruptedDriveOutcome,

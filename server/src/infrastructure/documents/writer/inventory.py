@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 
 from domain.exceptions.metadata_ingest_errors import MetadataRunAlreadyActive
 from domain.models.documents.document import Document, DocumentMetadata
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentProcessingCandidate,
     DocumentProcessingState,
     ProcessingOutcome,

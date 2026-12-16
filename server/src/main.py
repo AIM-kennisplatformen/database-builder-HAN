@@ -16,7 +16,7 @@ from api.routing import router as api_router
 from config import config
 from domain.ports.expertise.search import ExpertiseSearch
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
-from infrastructure.annotations.publisher import AnnotationPublisherPostgres
+from infrastructure.annotations.publication.publisher import AnnotationPublisherPostgres
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
 from infrastructure.documents.source import DocumentSourceMsGraph
 from infrastructure.documents.vector_store.qdrant import (
@@ -35,7 +35,7 @@ from infrastructure.employees.source import (
 from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.store.writer import EmployeeWriterTypeDb
 from infrastructure.expertise.typedb import ExpertiseSearchTypeDb
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.ubwfris.store.typedb import interrupt_ubwfris_imports

@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     from domain.ports.employees.source import EmployeeSource
     from domain.ports.expertise.search import ExpertiseSearch
     from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
-    from infrastructure.annotations.publisher import AnnotationPublisherPostgres
+    from infrastructure.annotations.publication.publisher import (
+        AnnotationPublisherPostgres,
+    )
     from infrastructure.employees.directory import EmployeeDirectoryTypeDb
     from infrastructure.employees.store.profile_publication import (
         EmployeeProfilePublicationTypeDb,

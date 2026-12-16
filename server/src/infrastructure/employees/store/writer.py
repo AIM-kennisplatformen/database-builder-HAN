@@ -20,13 +20,13 @@ from domain.ports.employees.store import (
     EmployeeWriteOutcome,
     EmployeeWriter,
 )
-from infrastructure.employees.store.postgres import (
+from infrastructure.employees.store.profile_publication import (
+    EmployeeProfilePublicationTypeDb,
+)
+from infrastructure.employees.store.sync_runs import (
     EMPLOYEE_RESET_LOCK,
     EmployeeSyncRunStorePostgres,
     employee_transaction,
-)
-from infrastructure.employees.store.profile_publication import (
-    EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.shared.postgres.graph_provenance import (
     GraphProvenanceRecord,
