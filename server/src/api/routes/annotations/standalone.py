@@ -18,13 +18,15 @@ from dependencies.api import (
     get_current_graph_user_id,
     get_standalone_annotation_store,
 )
-from domain.models.annotations.publication import AnnotationPublicationConflict
+from domain.models.annotations.publication import (
+    AnnotationPublicationConflict,
+)
 from domain.use_cases.annotation_projection import validate_standalone_annotation
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
-from infrastructure.annotations.publisher import (
+from infrastructure.annotations.publication.publisher import (
     AnnotationPublisherPostgres,
 )
-from infrastructure.annotations.workspace import (
+from infrastructure.annotations.standalone import (
     StandaloneAnnotationNotFound,
     StandaloneAnnotationStorePostgres,
 )

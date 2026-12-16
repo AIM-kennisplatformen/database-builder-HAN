@@ -12,7 +12,7 @@ from domain.models.documents.content_preparation import (
     ProseSection,
     SourceFile,
 )
-from domain.models.documents.ingestion import DocumentProcessingCandidate
+from domain.models.documents.ingestion.models import DocumentProcessingCandidate
 from domain.use_cases.document_ingestion.processing import process_document
 from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 

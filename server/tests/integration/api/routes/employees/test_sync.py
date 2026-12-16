@@ -13,7 +13,7 @@ from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
-import infrastructure.employees.store.typedb as employee_writer_module
+import infrastructure.employees.store.writer as employee_writer_module
 from domain.models.employee import (
     Employee,
     EmployeeSelfReportedDetails,
@@ -23,7 +23,7 @@ from infrastructure.employees.directory import EmployeeDirectoryTypeDb
 from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
-from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.employees.store.writer import EmployeeWriterTypeDb
 from infrastructure.shared.postgres.graph_provenance import finalize_publication
 from infrastructure.shared.typedb.client import TypeDbClient
 from state import get_application_state

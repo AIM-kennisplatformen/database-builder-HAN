@@ -213,3 +213,11 @@ def _status_selectors_conflict(
         for include_status in include_statuses
         for exclude_status in exclude_statuses
     )
+
+
+@dataclass(frozen=True)
+class PublishedDocumentGeneration:
+    generation_id: str
+    content_version: str | None
+    processing_policy_version: str
+    chunk_count: int

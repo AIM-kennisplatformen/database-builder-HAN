@@ -23,14 +23,14 @@ from dependencies.api import (
     get_document_vectorizer,
     get_ingested_document_store,
 )
-from domain.models.documents.content_preparation import (
+from domain.models.documents.ingestion.events import (
     DocumentIngestionCompleted,
     DocumentProcessingCompleted,
     DocumentProcessingFailed,
     DocumentProcessingStarted,
     IngestionStarted,
 )
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentIngestRequest,
     IngestionDriveSelector,
 )
@@ -42,7 +42,7 @@ from domain.ports.documents.vector_store import (
 )
 from domain.ports.documents.vectorizer import DocumentVectorizer
 from domain.ports.documents.writer import DocumentWriter
-from domain.use_cases.document_ingestion import ingest_documents
+from domain.use_cases.document_ingestion.ingest import ingest_documents
 
 router = APIRouter()
 

@@ -12,11 +12,11 @@ from psycopg_pool import AsyncConnectionPool
 from vcr.cassette import Cassette
 
 from config import config
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentFileIngestSelection,
     ProcessingStatus,
 )
-from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.models.documents.ingestion.operation import DocumentDiscoverySummary
 from infrastructure.documents.vector_store.qdrant_base import QdrantBase
 from infrastructure.documents.vector_store.typedb import (
     TypeDbIngestedDocumentStore,

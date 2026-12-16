@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentProcessingCandidate,
     DocumentProcessingState,
     ProcessingOutcome,

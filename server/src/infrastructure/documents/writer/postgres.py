@@ -10,11 +10,11 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentFileIngestSelection,
     ProcessingOutcome,
 )
-from domain.models.documents.ingestion_operation import (
+from domain.models.documents.ingestion.operation import (
     DocumentDiscoverySummary,
     DocumentIngestionDomainIds,
 )

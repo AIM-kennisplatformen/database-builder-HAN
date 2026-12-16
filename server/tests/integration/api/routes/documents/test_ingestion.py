@@ -12,12 +12,12 @@ from qdrant_client import models
 from typedb.driver import Transaction, TransactionType
 from vcr.cassette import Cassette
 
-from domain.models.documents.content_preparation import PublishedDocumentGeneration
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentFileIngestSelection,
     ProcessingStatus,
+    PublishedDocumentGeneration,
 )
-from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.models.documents.ingestion.operation import DocumentDiscoverySummary
 from infrastructure.documents.vector_store.qdrant_base import QdrantBase
 from infrastructure.documents.writer.postgres import DocumentWriterPostgres
 from infrastructure.shared.typedb.client import TypeDbClient

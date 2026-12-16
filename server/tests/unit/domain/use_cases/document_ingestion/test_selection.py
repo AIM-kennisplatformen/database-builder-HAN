@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 from unit.fixtures.document_ingestion import failed_candidate
 
-from domain.models.documents.ingestion import (
+from domain.models.documents.ingestion.models import (
     DocumentIngestRequest,
     DocumentProcessingCandidate,
     DocumentProcessingState,
