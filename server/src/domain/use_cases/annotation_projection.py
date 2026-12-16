@@ -1,13 +1,21 @@
 """Translate a saved annotation into its deterministic graph contribution."""
 
 from collections import Counter
+from dataclasses import fields
 from json import dumps
 from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
-from pydantic import ValidationError
-
-from domain.models.annotation_publication import (
+from domain.models.annotations.payload import (
+    AnnotationEntity,
+    AnnotationMetadata,
+    AnnotationPayload,
+    AnnotationPerson,
+    AnnotationProject,
+    AnnotationRelation,
+    annotation_roles,
+)
+from domain.models.annotations.publication import (
     AnnotationGraphChange,
     AnnotationGraphEntity,
     AnnotationGraphFact,
@@ -15,15 +23,6 @@ from domain.models.annotation_publication import (
     AnnotationGraphRole,
     AnnotationPublicationConflict,
     GraphAttribute,
-)
-from domain.models.annotations import (
-    AnnotationEntity,
-    AnnotationMetadata,
-    AnnotationPayload,
-    AnnotationPerson,
-    AnnotationProject,
-    AnnotationReference,
-    AnnotationRelation,
 )
 
 
@@ -75,10 +74,12 @@ def _build_metadata_facts(
 def _build_entity_changes(
     entity: AnnotationEntity, target: AnnotationGraphEntity
 ) -> list[AnnotationGraphChange]:
-    fields = entity.model_dump(
-        exclude={"kind", "id", "source", "metadata", "default_entity_id"}
-    )
-    populated = {name: value for name, value in fields.items() if value is not None}
+    populated = {
+        field.name: value
+        for field in fields(entity)
+        if field.name not in {"kind", "id", "source", "metadata", "default_entity_id"}
+        and (value := getattr(entity, field.name)) is not None
+    }
     if entity.source == "graph" and populated:
         raise AnnotationPublicationConflict(
             f"Existing {entity.kind} fields are read-only"
@@ -134,9 +135,7 @@ def _build_relation_changes(
 ) -> list[AnnotationGraphChange]:
     roles: list[AnnotationGraphRole] = []
     changes: list[AnnotationGraphChange] = []
-    for name, player in relation:
-        if not isinstance(player, AnnotationReference):
-            continue
+    for name, player in annotation_roles(relation):
         target = (
             local_entities[player.id]
             if player.source == "local"
@@ -204,10 +203,7 @@ def validate_standalone_annotation(payload: AnnotationPayload) -> None:
             raise AnnotationPublicationConflict(
                 "This relation type is unavailable in standalone annotations"
             )
-        if any(
-            isinstance(player, AnnotationReference) and player.kind == "document"
-            for _, player in relation
-        ):
+        if any(player.kind == "document" for _, player in annotation_roles(relation)):
             raise AnnotationPublicationConflict(
                 "Standalone annotations cannot reference documents"
             )
@@ -224,8 +220,8 @@ def _build_projection(
     payload: AnnotationPayload, namespace: tuple[str, ...], document_id: str | None
 ) -> tuple[AnnotationGraphChange, ...]:
     try:
-        payload = AnnotationPayload.model_validate(payload.model_dump())
-    except ValidationError as exc:
+        payload.validate_entity_references()
+    except ValueError as exc:
         raise AnnotationPublicationConflict("The saved annotation is invalid") from exc
     local_entities = {
         entity.id: AnnotationGraphEntity(
@@ -251,9 +247,9 @@ def _build_projection(
     for relation in payload.relations:
         changes.extend(_build_relation_changes(relation, local_entities))
 
-    distinct: dict[str, AnnotationGraphChange] = {}
+    distinct: dict[AnnotationGraphFact, AnnotationGraphChange] = {}
     for change in changes:
-        key = change.fact.model_dump_json()
+        key = change.fact
         previous = distinct.get(key)
         if previous is None or change.create:
             distinct[key] = change

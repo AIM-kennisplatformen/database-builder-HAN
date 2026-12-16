@@ -4,10 +4,11 @@ from typing import cast
 
 from psycopg.types.json import Jsonb
 
-from domain.models.annotation_publication import AnnotationPublicationConflict
-from domain.models.annotations import AnnotationPayload
+from domain.models.annotations.payload import AnnotationPayload
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction
+from serialization.annotations import annotation_payload_adapter
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class SavedAnnotation:
 def _parse_annotation(row: tuple[object, ...]) -> SavedAnnotation:
     payload, edited_by, edited_at = row
     return SavedAnnotation(
-        AnnotationPayload.model_validate(payload),
+        annotation_payload_adapter.validate_python(payload),
         cast(str, edited_by),
         cast(datetime, edited_at),
     )
@@ -33,8 +34,9 @@ def _parse_written_annotation(row: tuple[object, ...] | None) -> SavedAnnotation
 
 
 def serialize_annotation_payload(payload: AnnotationPayload) -> Jsonb:
-    validated = AnnotationPayload.model_validate(payload.model_dump(mode="json"))
-    return Jsonb(validated.model_dump(mode="json"))
+    data = annotation_payload_adapter.dump_python(payload, mode="json")
+    _ = annotation_payload_adapter.validate_python(data)
+    return Jsonb(data)
 
 
 class AnnotationStorePostgres(PoolStorePostgres):

@@ -1,6 +1,5 @@
+from dataclasses import dataclass
 from typing import Literal
-
-from domain.models.annotations import AnnotationModel
 
 type GraphEntityKind = Literal[
     "person", "project", "document", "topic", "organization", "contact_card"
@@ -31,34 +30,40 @@ type GraphAttribute = Literal[
 ]
 
 
-class AnnotationGraphEntity(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationGraphEntity:
     kind: GraphEntityKind
     id: str
 
 
-class AnnotationGraphRole(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationGraphRole:
     name: str
     player: AnnotationGraphEntity
 
 
-class AnnotationGraphRelation(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationGraphRelation:
     kind: GraphRelationKind
     roles: tuple[AnnotationGraphRole, ...]
 
 
-class AnnotationGraphFact(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationGraphFact:
     target: AnnotationGraphEntity | AnnotationGraphRelation
     attribute: GraphAttribute | None = None
     metadata_key: str | None = None
     value: str | None = None
 
 
-class AnnotationGraphChange(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationGraphChange:
     fact: AnnotationGraphFact
     create: bool = True
 
 
-class AnnotationPublicationFile(AnnotationModel):
+@dataclass(frozen=True, kw_only=True)
+class AnnotationPublicationFile:
     drive_id: str
     item_id: str
     file_name: str

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, cast
 
-from domain.models.annotation_publication import AnnotationPublicationConflict
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction
 

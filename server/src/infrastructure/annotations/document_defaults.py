@@ -4,10 +4,11 @@ from typing import cast
 
 from psycopg.types.json import Jsonb
 
-from domain.models.annotation_publication import AnnotationPublicationConflict
-from domain.models.document_defaults import DocumentDefaultsPayload
+from domain.models.annotations.document_defaults import DocumentDefaultsPayload
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
 from infrastructure.shared.postgres.transactions import pool_transaction
+from serialization.annotations import document_defaults_adapter
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class SavedDocumentDefaults:
 def _parse_defaults(row: tuple[object, ...]) -> SavedDocumentDefaults:
     payload, edited_by, edited_at = row
     return SavedDocumentDefaults(
-        DocumentDefaultsPayload.model_validate(payload),
+        document_defaults_adapter.validate_python(payload),
         cast(str, edited_by),
         cast(datetime, edited_at),
     )
@@ -51,7 +52,11 @@ class DocumentDefaultsStorePostgres(PoolStorePostgres):
         edited_by: str,
         expected_edited_at: datetime | None,
     ) -> SavedDocumentDefaults:
-        data = Jsonb(payload.assign_entity_ids().model_dump(mode="json"))
+        data = Jsonb(
+            document_defaults_adapter.dump_python(
+                payload.assign_entity_ids(), mode="json"
+            )
+        )
         async with pool_transaction(self._pool) as connection:
             if expected_edited_at is None:
                 cursor = await connection.execute(

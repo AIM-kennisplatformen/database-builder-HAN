@@ -17,9 +17,7 @@ from api.routes.annotations.access import (
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies.api import get_document_source, get_postgres_pool
-from domain.models.annotation_publication import AnnotationPublicationConflict
-from domain.models.annotations import AnnotationPayload
-from domain.models.document_defaults import DocumentDefaultsPayload
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from domain.ports.documents.drive_browse_source import DocumentDriveItem
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.source import DocumentSource
@@ -27,6 +25,10 @@ from domain.use_cases.group_drive_discovery import list_group_drives
 from infrastructure.annotations.document_defaults import (
     DocumentDefaultsStorePostgres,
     SavedDocumentDefaults,
+)
+from serialization.annotations import (
+    AnnotationPayloadValue,
+    DocumentDefaultsPayloadValue,
 )
 
 router = APIRouter()
@@ -39,20 +41,20 @@ Revision = Annotated[datetime, Query()]
 
 
 class DocumentDefaultsResponse(BaseModel):
-    payload: DocumentDefaultsPayload
+    payload: DocumentDefaultsPayloadValue
     edited_by: str
     edited_at: datetime
 
 
 class DocumentDefaultsSaveRequestBody(BaseModel):
-    payload: DocumentDefaultsPayload
+    payload: DocumentDefaultsPayloadValue
     edited_at: datetime | None
 
 
 class InheritedDocumentDefaultsResponse(BaseModel):
     folder_id: str
     folder_name: str
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
 
 
 def _get_store(

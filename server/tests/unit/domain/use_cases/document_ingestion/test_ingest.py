@@ -39,6 +39,7 @@ from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.writer import DocumentFileClaim
 from domain.use_cases.document_ingestion.ingest import ingest_documents
+from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 
 
 def _candidate(
@@ -108,6 +109,7 @@ async def test_exact_file_selector_scans_parent_and_selects_only_named_file(
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             request,
             source,
@@ -167,6 +169,7 @@ async def test_unscoped_ingestion_captures_paths_and_counts_only_depth_matches(
     writer.claim_file.side_effect = partial(_claim, candidates)
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1"),
             source,
@@ -228,6 +231,7 @@ async def test_failed_candidate_is_retried_by_default_at_unchanged_version(
     writer.claim_file.side_effect = partial(_claim, (candidate,))
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -342,6 +346,7 @@ async def test_candidates_are_collected_before_sequential_file_processing(
     _async_method(store_mock.record_file_outcome).side_effect = record_outcome
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -429,6 +434,7 @@ async def test_later_qdrant_batch_failure_persists_safe_upload_diagnostics(
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -520,6 +526,7 @@ async def test_later_batch_rate_limit_persists_batch_and_total_diagnostics(
     _async_method(vectorizer.vectorize).side_effect = vectorize
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -600,6 +607,7 @@ async def test_failed_typedb_publication_discards_qdrant_generation_and_continue
     ]
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -674,6 +682,7 @@ async def test_ingested_store_receives_stable_document_identity_and_source_locat
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -734,6 +743,7 @@ async def test_download_failure_reports_download_stage_and_continues(
     _async_method(source.download).side_effect = RuntimeError("Graph unavailable")
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -800,6 +810,7 @@ async def test_vectorizer_failure_is_persisted_to_operation_file_run(
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -897,6 +908,7 @@ async def test_rate_limit_failure_persists_safe_vectorization_diagnostics(
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -978,6 +990,7 @@ async def test_closing_after_failed_document_marks_operation_interrupted(
         "embedding service unavailable", request=request, response=response
     )
     events = ingest_documents(
+        AsyncOperationsAnyIO(),
         "user-1",
         DocumentIngestRequest(
             "group-1",
@@ -1032,6 +1045,7 @@ async def test_empty_chunk_result_is_failed_without_embedding_or_publication(
     )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest(
                 "group-1",
@@ -1074,6 +1088,7 @@ async def test_closing_after_started_aborts_before_discovery(
 ) -> None:
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1"),
             source,
@@ -1117,6 +1132,7 @@ async def test_cancelling_discovery_discards_staging_and_aborts(
     async def consume() -> None:
         async with aclosing(
             ingest_documents(
+                AsyncOperationsAnyIO(),
                 "user-1",
                 DocumentIngestRequest("group-1", "policy-v1"),
                 source,
@@ -1172,6 +1188,7 @@ async def test_retry_prepares_new_generation_after_uncommitted_postgres_failure(
     request = DocumentIngestRequest("group-1", "policy-v1")
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             request,
             source,
@@ -1190,6 +1207,7 @@ async def test_retry_prepares_new_generation_after_uncommitted_postgres_failure(
     published = ingested_store.mark_ingested.await_args.args[0]
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             request,
             source,
@@ -1262,6 +1280,7 @@ async def test_already_processed_after_discovery_completes_without_expensive_wor
     writer.claim_file.return_value = DocumentFileClaim(fresh)
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1"),
             source,
@@ -1348,6 +1367,7 @@ async def test_stale_source_preserves_processing_state_and_never_publishes(
     vectorizer.vectorize.return_value = ((0.1, 0.2),)
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1"),
             source,
@@ -1423,6 +1443,7 @@ async def test_claim_reselection_preserves_forced_processing_and_failed_retry(
     vectorizer.vectorize.return_value = ((0.1, 0.2),)
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1", include=include),
             source,
@@ -1474,6 +1495,7 @@ async def test_cancelling_outcome_recording_checks_postgres_before_cleanup(
     with anyio.CancelScope() as cancellation:
         async with aclosing(
             ingest_documents(
+                AsyncOperationsAnyIO(),
                 "user-1",
                 DocumentIngestRequest("group-1", "policy-v1"),
                 source,
@@ -1531,6 +1553,7 @@ async def test_uncertain_postgres_commit_preserves_only_potentially_active_point
         )
     async with aclosing(
         ingest_documents(
+            AsyncOperationsAnyIO(),
             "user-1",
             DocumentIngestRequest("group-1", "policy-v1"),
             source,

@@ -6,7 +6,7 @@ from datetime import datetime
 
 from typedb.driver import Transaction
 
-from domain.models.annotation_publication import (
+from domain.models.annotations.publication import (
     AnnotationGraphChange,
     AnnotationGraphEntity,
     AnnotationGraphFact,
@@ -20,6 +20,7 @@ from infrastructure.annotations.editor import (
 )
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.shared.typedb.query import execute, rows
+from serialization.annotations import annotation_graph_relation_adapter
 
 _ENTITY_KEYS = {
     "person": "person_id",
@@ -163,7 +164,10 @@ def read_annotation_provenance(
 
 
 def _build_relation_provenance(target: AnnotationGraphRelation) -> str:
-    return stable_graph_id("annotation_relation", target.model_dump_json())
+    return stable_graph_id(
+        "annotation_relation",
+        annotation_graph_relation_adapter.dump_json(target).decode("utf-8"),
+    )
 
 
 def _delete_fact(transaction: Transaction, fact: AnnotationGraphFact) -> None:

@@ -1,7 +1,22 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    TypeAdapter,
+    ValidateAs,
+)
+
+from domain.models.annotations import payload as domain
+from domain.models.annotations.document_defaults import DocumentDefaultsPayload
+from domain.models.annotations.publication import (
+    AnnotationGraphFact,
+    AnnotationGraphRelation,
+)
 
 type AnnotationId = Annotated[str, StringConstraints(min_length=1)]
 type AnnotationEntityKind = Literal[
@@ -11,7 +26,7 @@ type AnnotationReferenceSource = Literal["local", "graph"]
 
 
 class AnnotationModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, from_attributes=True)
 
 
 class AnnotationReference[EntityKind: str](AnnotationModel):
@@ -141,31 +156,37 @@ class AnnotationPayload(AnnotationModel):
     entities: tuple[AnnotationEntity, ...] = ()
     relations: tuple[AnnotationRelation, ...] = ()
 
-    @model_validator(mode="after")
-    def validate_entity_references(self) -> Self:
-        entity_ids: set[tuple[AnnotationReferenceSource, str, str]] = set()
-        local_kinds_by_id: dict[str, AnnotationEntityKind] = {}
-        for entity in self.entities:
-            entity_key = (entity.source, entity.kind, entity.id)
-            if entity_key in entity_ids:
-                raise ValueError(
-                    f"Duplicate annotation entity {entity.kind} {entity.id!r}"
-                )
-            entity_ids.add(entity_key)
-            if entity.source == "local":
-                if entity.id in local_kinds_by_id:
-                    raise ValueError(f"Duplicate local annotation ID {entity.id!r}")
-                local_kinds_by_id[entity.id] = entity.kind
 
-        for relation in self.relations:
-            for role, player in relation:
-                if (
-                    isinstance(player, AnnotationReference)
-                    and player.source == "local"
-                    and local_kinds_by_id.get(player.id) != player.kind
-                ):
-                    raise ValueError(
-                        f"{relation.kind}.{role} must reference a local {player.kind} "
-                        f"with ID {player.id!r}"
-                    )
-        return self
+# The wire models check field types and preserve the JSON shape. The domain
+# constructors validate relationships between the resulting annotation values.
+_domain_payload = TypeAdapter(domain.AnnotationPayload)
+_domain_defaults = TypeAdapter(DocumentDefaultsPayload)
+
+
+def _to_payload(wire: AnnotationPayload) -> domain.AnnotationPayload:
+    return _domain_payload.validate_python(wire.model_dump())
+
+
+def _to_defaults(wire: AnnotationPayload) -> DocumentDefaultsPayload:
+    return _domain_defaults.validate_python(wire.model_dump())
+
+
+def _to_wire(payload: domain.AnnotationPayload) -> AnnotationPayload:
+    return AnnotationPayload.model_validate(payload)
+
+
+type AnnotationPayloadValue = Annotated[
+    domain.AnnotationPayload,
+    ValidateAs(AnnotationPayload, _to_payload),
+    PlainSerializer(_to_wire, return_type=AnnotationPayload),
+]
+type DocumentDefaultsPayloadValue = Annotated[
+    DocumentDefaultsPayload,
+    ValidateAs(AnnotationPayload, _to_defaults),
+    PlainSerializer(_to_wire, return_type=AnnotationPayload),
+]
+
+annotation_payload_adapter = TypeAdapter(AnnotationPayloadValue)
+document_defaults_adapter = TypeAdapter(DocumentDefaultsPayloadValue)
+annotation_graph_fact_adapter = TypeAdapter(AnnotationGraphFact)
+annotation_graph_relation_adapter = TypeAdapter(AnnotationGraphRelation)

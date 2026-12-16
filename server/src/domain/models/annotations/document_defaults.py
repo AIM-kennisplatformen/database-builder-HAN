@@ -1,18 +1,16 @@
 """Edit document relations before assigning their document role to a file."""
 
 from collections.abc import Iterable
-from typing import Self
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
-from pydantic import model_validator
-
-from domain.models.annotations import (
+from domain.models.annotations.payload import (
     AnnotationDocument,
     AnnotationPayload,
     AnnotationPerson,
     AnnotationProject,
-    AnnotationReference,
     AnnotationRelation,
+    annotation_roles,
 )
 
 _DOCUMENT_DEFAULT_RELATIONS = frozenset(
@@ -20,9 +18,13 @@ _DOCUMENT_DEFAULT_RELATIONS = frozenset(
 )
 
 
+@dataclass(frozen=True, kw_only=True)
 class DocumentDefaultsPayload(AnnotationPayload):
-    @model_validator(mode="after")
-    def validate_default_document(self) -> Self:
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.validate_default_document()
+
+    def validate_default_document(self) -> None:
         documents = [
             entity for entity in self.entities if isinstance(entity, AnnotationDocument)
         ]
@@ -41,28 +43,25 @@ class DocumentDefaultsPayload(AnnotationPayload):
             if relation.kind not in _DOCUMENT_DEFAULT_RELATIONS:
                 raise ValueError("Unsupported document default relation")
             if not any(
-                isinstance(player, AnnotationReference)
-                and player.kind == "document"
+                player.kind == "document"
                 and player.source == "local"
                 and documents
                 and player.id == documents[0].id
-                for _, player in relation
+                for _, player in annotation_roles(relation)
             ):
                 raise ValueError("A default relation must use the placeholder document")
-        return self
 
     def assign_entity_ids(self) -> DocumentDefaultsPayload:
-        return self.model_copy(
-            update={
-                "entities": tuple(
-                    entity.model_copy(update={"default_entity_id": uuid4()})
-                    if isinstance(entity, (AnnotationPerson, AnnotationProject))
-                    and entity.source == "local"
-                    and entity.default_entity_id is None
-                    else entity
-                    for entity in self.entities
-                )
-            }
+        return replace(
+            self,
+            entities=tuple(
+                replace(entity, default_entity_id=uuid4())
+                if isinstance(entity, (AnnotationPerson, AnnotationProject))
+                and entity.source == "local"
+                and entity.default_entity_id is None
+                else entity
+                for entity in self.entities
+            ),
         )
 
     def with_relations(
@@ -72,8 +71,7 @@ class DocumentDefaultsPayload(AnnotationPayload):
         references = {
             (player.kind, player.source, player.id)
             for relation in selected
-            for _, player in relation
-            if isinstance(player, AnnotationReference)
+            for _, player in annotation_roles(relation)
         }
         return AnnotationPayload(
             entities=tuple(

@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 
 import pytest
 from cryptography.fernet import Fernet
@@ -7,7 +8,17 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from config import config
+from dependencies import mcp as mcp_dependencies
 from dependencies.studio_auth import STUDIO_TOKEN_LIFETIME
+from domain.ports.expertise.search import (
+    ExpertiseContactChannel,
+    ExpertiseEvidence,
+    ExpertiseMatch,
+    ExpertisePerson,
+    ExpertiseSearchRequest,
+    ExpertiseSearchResult,
+    ExpertiseTopic,
+)
 from src.mcp.server import mcp_app
 
 _ACCEPT = {"Accept": "application/json, text/event-stream"}
@@ -28,6 +39,38 @@ def test_mcp_lists_expertise_only_after_authentication(
         "X-HAN-Identity-Token": Fernet(key).encrypt(b"test-reader").decode(),
     }
 
+    call = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "find_experts", "arguments": {"topic": "Water safety"}},
+    }
+
+    async def find(
+        request: ExpertiseSearchRequest, user_id: str
+    ) -> ExpertiseSearchResult:
+        assert user_id == "test-reader"
+        person = ExpertisePerson(
+            name="Casey",
+            contact_channels=(ExpertiseContactChannel(emails=("casey@example.org",)),),
+        )
+        return ExpertiseSearchResult(
+            topic=request.topic,
+            matches=[
+                ExpertiseMatch(
+                    person=person,
+                    score=1,
+                    path=(
+                        ExpertiseEvidence(
+                            source=ExpertiseTopic(name=request.topic),
+                            relationship="competency",
+                            target=person,
+                        ),
+                    ),
+                )
+            ],
+        )
+
     with TestClient(app, base_url="http://han-backend:8001") as client:
         denied = client.post("/mcp/", json=request, headers=_ACCEPT)
         tools = client.post(
@@ -35,19 +78,13 @@ def test_mcp_lists_expertise_only_after_authentication(
             json=request,
             headers=headers,
         )
-        expertise = client.post(
-            "/mcp/",
-            json={
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {
-                    "name": "find_experts",
-                    "arguments": {"topic": "Water safety"},
-                },
-            },
-            headers=headers,
+        unavailable = client.post("/mcp/", json=call, headers=headers)
+        monkeypatch.setattr(
+            mcp_dependencies,
+            "get_application_state",
+            lambda: SimpleNamespace(expertise_search=SimpleNamespace(find=find)),
         )
+        expertise = client.post("/mcp/", json=call, headers=headers)
 
     assert denied.status_code == 401
     assert tools.status_code == 200
@@ -61,11 +98,29 @@ def test_mcp_lists_expertise_only_after_authentication(
         "max_hops",
         "limit",
     }
-    # This app mounts only the MCP endpoint. Its graph service is unavailable.
+    assert unavailable.status_code == 200
+    failure = unavailable.json()["result"]
+    assert failure["isError"]
+    assert "HAN expertise lookup is unavailable" in failure["content"][0]["text"]
+
     assert expertise.status_code == 200
     result = expertise.json()["result"]
-    assert result["isError"]
-    assert "HAN expertise lookup is unavailable" in result["content"][0]["text"]
+    assert not result["isError"]
+    structured = result["structuredContent"]
+    match = structured["matches"][0]
+    assert (
+        match["person"]
+        == match["path"][0]["target"]
+        == {
+            "kind": "person",
+            "name": "Casey",
+            "given_name": None,
+            "surname": None,
+            "contact_channels": [
+                {"emails": ["casey@example.org"], "phones": [], "websites": []}
+            ],
+        }
+    )
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from api.errors import PublicError, build_internal_error, log_api_failure
 from config import config
 from dependencies.api import (
+    get_async_operations,
     get_current_graph_user_id,
     get_ubwfris_ib_deleter,
     get_ubwfris_ib_parser,
@@ -167,6 +168,7 @@ async def _upload_ubwfris_workbook[T: UbwfrisRow](
     operation_id = uuid4()
     try:
         result: UbwfrisIngestResult = await ingest_ubwfris_workbook(
+            get_async_operations(),
             UbwfrisIngestRequest(workbook),
             parser,
             writer,

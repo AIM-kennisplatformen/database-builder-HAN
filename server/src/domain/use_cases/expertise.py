@@ -8,13 +8,12 @@ from domain.models.expertise import (
     DIRECT_WEIGHTS,
     TRANSITIVE_WEIGHTS,
     ExpertiseLink,
-    ExpertiseMatch,
     ExpertiseNode,
     ExpertiseNodeKind,
-    ExpertiseSearchRequest,
-    ExpertiseSearchResult,
+    RankedExpertiseMatch,
     TopicRelationship,
 )
+from domain.ports.expertise.search import ExpertiseSearchRequest
 
 type NodeKey = tuple[ExpertiseNodeKind, str]
 
@@ -47,7 +46,7 @@ def _relationship_weight(link: ExpertiseLink, request: ExpertiseSearchRequest) -
 
 def find_experts(
     request: ExpertiseSearchRequest, authorized_links: Iterable[ExpertiseLink]
-) -> ExpertiseSearchResult:
+) -> list[RankedExpertiseMatch]:
     """Return each person's strongest path from the exact topic key.
 
     The caller must authorize every node, relationship, and source fact before
@@ -83,12 +82,9 @@ def find_experts(
         people.items(),
         key=lambda entry: (-entry[1].score, len(entry[1].links), entry[0]),
     )
-    return ExpertiseSearchResult(
-        topic=request.topic,
-        matches=[
-            ExpertiseMatch(
-                person=path.links[-1].target, score=path.score, path=path.links
-            )
-            for _, path in ranked[: request.limit]
-        ],
-    )
+    return [
+        RankedExpertiseMatch(
+            person=path.links[-1].target, score=path.score, path=path.links
+        )
+        for _, path in ranked[: request.limit]
+    ]

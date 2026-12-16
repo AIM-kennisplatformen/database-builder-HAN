@@ -3,8 +3,6 @@
 from collections.abc import AsyncGenerator
 from uuid import UUID
 
-import anyio
-
 from domain.exceptions.document_ingest_errors import DocumentStageFailure
 from domain.models.documents.content_preparation import (
     DocumentIngestionCompleted,
@@ -20,6 +18,7 @@ from domain.models.documents.ingestion import (
     ProcessingOutcome,
 )
 from domain.models.documents.ingestion_operation import DocumentDiscoverySummary
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.content_processor import ContentProcessor
 from domain.ports.documents.content_source import DocumentContentSource
 from domain.ports.documents.source import DocumentSource
@@ -93,6 +92,7 @@ async def _record_unprocessed_file(
 
 
 async def _record_published_generation(
+    runtime: AsyncOperations,
     writer: DocumentWriter,
     operation_id: UUID,
     candidate: DocumentProcessingCandidate,
@@ -112,7 +112,7 @@ async def _record_published_generation(
     except BaseException as exc:
         is_recorded = False
         try:
-            with anyio.CancelScope(shield=True):
+            with runtime.shield():
                 is_recorded = await writer.is_generation_recorded(
                     operation_id,
                     candidate.drive_id,
@@ -124,13 +124,14 @@ async def _record_published_generation(
             raise exc from lookup_error
         if not is_recorded:
             await discard_failed_generation(
-                exc, candidate, generation.generation_id, vector_store
+                runtime, exc, candidate, generation.generation_id, vector_store
             )
         if not is_recorded or not isinstance(exc, Exception):
             raise
 
 
 async def _ingest_one_candidate(
+    runtime: AsyncOperations,
     user_id: str,
     request: DocumentIngestRequest,
     operation_id: UUID,
@@ -191,6 +192,7 @@ async def _ingest_one_candidate(
         ):
             await verify_content_version(candidate, content_source)
         generation = await process_document(
+            runtime,
             user_id,
             candidate,
             content_source,
@@ -233,7 +235,7 @@ async def _ingest_one_candidate(
             detail,
         ), False
     await _record_published_generation(
-        writer, operation_id, candidate, generation, vector_store
+        runtime, writer, operation_id, candidate, generation, vector_store
     )
     return _completed_event(
         request, candidate, index, total, generation.chunk_count
@@ -241,6 +243,7 @@ async def _ingest_one_candidate(
 
 
 async def ingest_documents(
+    runtime: AsyncOperations,
     user_id: str,
     request: DocumentIngestRequest,
     source: DocumentSource,
@@ -265,12 +268,12 @@ async def ingest_documents(
     summary: DocumentDiscoverySummary | None = None
     completed = False
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             operation_id = await writer.begin_ingestion(user_id, request.group_id)
         assert operation_id is not None
         yield IngestionStarted(request.group_id, str(operation_id))
         discovery = await discover_documents(
-            user_id, request, operation_id, source, writer.inventory
+            runtime, user_id, request, operation_id, source, writer.inventory
         )
         summary = discovery.summary
         selected = select_candidates(discovery.candidates, request)
@@ -291,6 +294,7 @@ async def ingest_documents(
                 total,
             )
             event, was_succeeded = await _ingest_one_candidate(
+                runtime,
                 user_id,
                 request,
                 operation_id,
@@ -308,7 +312,7 @@ async def ingest_documents(
             succeeded += int(was_succeeded)
             failed += int(not was_succeeded)
             yield event
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             await writer.finish_ingestion(operation_id, total, succeeded, failed)
             completed = True
         yield DocumentIngestionCompleted(
@@ -323,7 +327,7 @@ async def ingest_documents(
         if operation_id is not None and not completed:
             interrupted = not isinstance(exc, Exception)
             try:
-                with anyio.CancelScope(shield=True):
+                with runtime.shield():
                     await writer.abort_ingestion(
                         operation_id,
                         "request_interrupted"

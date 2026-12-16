@@ -8,6 +8,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from config import config
 from domain.models.ubwfris import IbRow, RhaRow
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.content_processor import ContentProcessor
 from domain.ports.documents.group_drive_source import GroupDriveSource
 from domain.ports.documents.source import DocumentSource
@@ -31,6 +32,7 @@ from infrastructure.annotations.workspace import StandaloneAnnotationStorePostgr
 from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
 from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.operation_run_store import OperationRunReaderPostgres
+from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 from infrastructure.ubwfris.parser.ib_parser import UbwfrisIbExcelParser
 from infrastructure.ubwfris.parser.rha_parser import UbwfrisRhaExcelParser
 from infrastructure.ubwfris.store.typedb import UbwfrisWriterTypeDb
@@ -208,3 +210,7 @@ def require_employee_delete_enabled() -> None:
 def require_ubwfris_delete_enabled() -> None:
     if not config.delete_endpoints.ubwfris:
         raise HTTPException(status_code=404)
+
+
+def get_async_operations() -> AsyncOperations:
+    return AsyncOperationsAnyIO()

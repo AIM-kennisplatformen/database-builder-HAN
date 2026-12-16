@@ -31,6 +31,7 @@ from domain.use_cases.employee_sync import (
     EmployeeSyncStarted,
     sync_employees,
 )
+from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 
 __all__ = ["source", "writer"]
 
@@ -42,7 +43,7 @@ async def stream_sync_results(
     principal_id: str,
 ) -> AsyncGenerator[EmployeeSyncStarted | EmployeeSyncProgress | EmployeeSyncResult]:
     async with aclosing(
-        sync_employees(request, source, writer, principal_id)
+        sync_employees(AsyncOperationsAnyIO(), request, source, writer, principal_id)
     ) as updates:
         async for update in updates:
             if not isinstance(update, EmployeeSyncActivity):

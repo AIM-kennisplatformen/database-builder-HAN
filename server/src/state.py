@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from domain.ports.documents.vectorizer import DocumentVectorizer
     from domain.ports.documents.writer import DocumentWriter
     from domain.ports.employees.source import EmployeeSource
-    from domain.ports.expertise import ExpertiseSearch
+    from domain.ports.expertise.search import ExpertiseSearch
     from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
     from infrastructure.annotations.publisher import AnnotationPublisherPostgres
     from infrastructure.employees.directory import EmployeeDirectoryTypeDb

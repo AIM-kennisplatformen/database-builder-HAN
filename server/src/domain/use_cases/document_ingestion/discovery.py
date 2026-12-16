@@ -3,8 +3,6 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-import anyio
-
 from domain.exceptions.document_ingest_errors import DocumentDiscoveryFailure
 from domain.exceptions.metadata_ingest_errors import (
     InvalidMetadataSelection,
@@ -26,6 +24,7 @@ from domain.models.documents.ingestion_operation import (
     SkippedDriveOutcome,
 )
 from domain.models.documents.metadata_selection import MetadataSelection
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.source import DocumentSource
 from domain.ports.documents.writer import (
@@ -58,16 +57,20 @@ def describe_discovery_failure(exc: Exception) -> tuple[str, str]:
 
 
 async def _discard_discovery_staging(
-    inventory: DocumentInventory, run_id: UUID, exc: BaseException
+    runtime: AsyncOperations,
+    inventory: DocumentInventory,
+    run_id: UUID,
+    exc: BaseException,
 ) -> None:
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             await inventory.discard_metadata_run(run_id)
     except Exception as cleanup_error:  # noqa: BLE001 - retain original failure
         exc.add_note(f"Failed to discard discovery staging: {cleanup_error}")
 
 
 async def _discover_drive(
+    runtime: AsyncOperations,
     user_id: str,
     location: GroupDriveLocation,
     selection: MetadataSelection,
@@ -80,7 +83,7 @@ async def _discover_drive(
     run_id: UUID | None = None
     published = False
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             try:
                 run = await inventory.begin_metadata_run(
                     user_id,
@@ -123,7 +126,7 @@ async def _discover_drive(
             publication = MetadataDriveRunPublication(
                 run_id, scan.delta_link, scan.baseline, run.same_selection
             )
-            with anyio.CancelScope(shield=True):
+            with runtime.shield():
                 await inventory.publish_metadata_drive(
                     operation_id,
                     location.drive_id,
@@ -136,7 +139,7 @@ async def _discover_drive(
         return run_id, len(scan.documents)
     except BaseException as exc:
         if run_id is not None and not published:
-            await _discard_discovery_staging(inventory, run_id, exc)
+            await _discard_discovery_staging(runtime, inventory, run_id, exc)
         raise
 
 
@@ -163,6 +166,7 @@ def _validate_drive_selection(
 
 
 async def _record_drive_failure(
+    runtime: AsyncOperations,
     inventory: DocumentInventory,
     operation_id: UUID,
     drive_id: str,
@@ -177,12 +181,13 @@ async def _record_drive_failure(
         outcome = SkippedDriveOutcome("metadata.drive_not_accessible", 0, detail)
     else:
         outcome = FailedDriveOutcome(code, 0, detail)
-    with anyio.CancelScope(shield=True):
+    with runtime.shield():
         await inventory.record_metadata_drive_outcome(operation_id, drive_id, outcome)
     return is_skipped
 
 
 async def discover_documents(
+    runtime: AsyncOperations,
     user_id: str,
     request: DocumentIngestRequest,
     operation_id: UUID,
@@ -206,6 +211,7 @@ async def discover_documents(
                 operation_id, drive_id, RefreshingDriveOutcome(0)
             )
             published_run_id, scanned_count = await _discover_drive(
+                runtime,
                 user_id,
                 location,
                 selections.get(drive_id, MetadataSelection((), ())),
@@ -215,13 +221,13 @@ async def discover_documents(
             )
         except Exception as exc:  # noqa: BLE001 - a drive failure permits other drives
             is_skipped = await _record_drive_failure(
-                inventory, operation_id, drive_id, exc, bool(included)
+                runtime, inventory, operation_id, drive_id, exc, bool(included)
             )
             failures = skipped if is_skipped else failed
             failures.append(drive_id)
         except BaseException as exc:
             try:
-                with anyio.CancelScope(shield=True):
+                with runtime.shield():
                     await inventory.record_metadata_drive_outcome(
                         operation_id,
                         drive_id,

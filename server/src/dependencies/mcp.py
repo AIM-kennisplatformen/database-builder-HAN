@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from dependencies.studio_auth import decrypt_studio_identity, get_studio_token_cipher
-from domain.ports.expertise import ExpertiseSearch
+from domain.ports.expertise.search import ExpertiseSearch
 from state import get_application_state
 
 _mcp_request = CurrentRequest()

@@ -14,7 +14,7 @@ from psycopg_pool.pool_async import AsyncConnectionPool
 
 from api.routing import router as api_router
 from config import config
-from domain.ports.expertise import ExpertiseSearch
+from domain.ports.expertise.search import ExpertiseSearch
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
@@ -36,7 +36,7 @@ from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
-from infrastructure.expertise import ExpertiseSearchTypeDb
+from infrastructure.expertise.typedb import ExpertiseSearchTypeDb
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.ubwfris.store.typedb import interrupt_ubwfris_imports
 from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb

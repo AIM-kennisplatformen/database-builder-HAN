@@ -22,7 +22,7 @@ from api.routes.annotations.access import (
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from dependencies.api import get_annotation_entity_search, get_project_annotation_store
-from domain.models.annotation_publication import AnnotationPublicationConflict
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.project import (
     ProjectAnnotationMode,
