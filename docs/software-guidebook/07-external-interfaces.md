@@ -150,6 +150,14 @@ Only `topic` is required. Omitted weights retain their defaults. Weights range f
 
 A direct path scores its relationship weight. A transitive path multiplies its relationship weights and applies `hop_decay` (default 0.6) once for each extra hop. With the example weights, topic → project → document → author scores `0.65 × 0.8 × 1 × 0.6² = 0.1872`. Defaults rank direct links above transitive links, and callers can change that ordering with weight overrides.
 
-The result contains the topic and up to `limit` people (default 10, range 1–50). Each match includes the person's graph ID and label, score, and strongest evidence path with typed, labeled endpoints and relationship names. Scores are ranking signals. The strongest path wins for each person, so duplicate facts and repeated paths cannot inflate a score. Ties prefer fewer hops, then order people by graph ID. A missing topic or a topic without eligible paths returns an empty list. Set `max_hops` to 1 for direct links only (default 3, range 1–8).
+The result contains the topic and up to `limit` people (default 10, range 1–50).
+Each match includes the person's available name and contact channels, a score, and the strongest evidence path.
+Path entities carry the topic or project name, the person's details, and the document title and filename where available.
+Contact channels may contain email addresses, phone numbers, and websites.
+The response omits internal identifiers, and annotation details follow the same source access checks as evidence.
+Scores are ranking signals.
+The strongest path wins for each person, so duplicate facts and repeated paths cannot inflate a score.
+Ties prefer fewer hops, then order people by graph ID.
+A missing topic or a topic without eligible paths returns an empty list. Set `max_hops` to 1 for direct links only (default 3, range 1–8).
 
 HAN checks access to the published annotation files by exact drive and item ID in Microsoft Graph. It uses PostgreSQL publication records to select facts from those files, standalone annotations, and UBW FRIS project hierarchy and management links. TypeDB supplies the current graph relationships, so a publication record alone cannot create a match. File authorization also applies to document-derived person or project topic assignments without a document node in the evidence path. Results report `document_coverage: partial` when Graph confirms only a subset of published annotation files. [Access-first search](sharepoint-documents/search-design.md#access-first-search)

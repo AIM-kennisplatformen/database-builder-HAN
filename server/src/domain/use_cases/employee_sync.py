@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from time import perf_counter
 from uuid import UUID
 
-import anyio
-
 from domain.exceptions.employee_sync_errors import (
     EmployeeSourceUnavailable,
     EmployeeStoreUnavailable,
@@ -13,6 +11,7 @@ from domain.exceptions.employee_sync_errors import (
     NoEmployeesFound,
 )
 from domain.models.employee import Employee, EmployeeSyncFailureSummary
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.employees.source import (
     EmployeeSource,
     EmployeeStreamItem,
@@ -77,7 +76,7 @@ class EmployeeSyncResult:
 
 
 async def _stream_employee_source(
-    source: EmployeeSource, limit: int | None
+    runtime: AsyncOperations, source: EmployeeSource, limit: int | None
 ) -> AsyncGenerator[EmployeeStreamItem | EmployeeSyncActivity]:
     updates = source.stream_employees(limit)
     is_staging = False
@@ -94,7 +93,7 @@ async def _stream_employee_source(
     finally:
         close = getattr(updates, "aclose", None)
         if close is not None:
-            with anyio.CancelScope(shield=True):
+            with runtime.shield():
                 await close()
 
 
@@ -107,9 +106,11 @@ async def _write_employee(
         raise EmployeeStoreUnavailable() from exc
 
 
-async def _begin_sync(store: EmployeeWriter, principal_id: str) -> UUID:
+async def _begin_sync(
+    runtime: AsyncOperations, store: EmployeeWriter, principal_id: str
+) -> UUID:
     run_id: UUID | None = None
-    with anyio.CancelScope(shield=True):
+    with runtime.shield():
         try:
             run_id = await store.begin_sync(principal_id)
         except Exception as exc:
@@ -146,6 +147,7 @@ async def _discard_sync(
 
 
 async def sync_employees(
+    runtime: AsyncOperations,
     req: EmployeeSyncRequest,
     source: EmployeeSource,
     store: EmployeeWriter,
@@ -178,7 +180,7 @@ async def sync_employees(
         raise InvalidLimit("Employee sync limit must be positive")
 
     sync_started_at = perf_counter()
-    run_id = await _begin_sync(store, principal_id)
+    run_id = await _begin_sync(runtime, store, principal_id)
     created = 0
     updated = 0
     unchanged = 0
@@ -191,7 +193,7 @@ async def sync_employees(
     failure_reason = "Employee sync failed"
     source_wait_seconds = 0.0
     staging_seconds = 0.0
-    updates = _stream_employee_source(source, req.limit_count)
+    updates = _stream_employee_source(runtime, source, req.limit_count)
 
     try:
         yield EmployeeSyncStarted(run_id)
@@ -252,7 +254,7 @@ async def sync_employees(
             run_id,
         )
     except BaseException as exc:
-        interrupted = isinstance(exc, (anyio.get_cancelled_exc_class(), GeneratorExit))
+        interrupted = isinstance(exc, GeneratorExit) or runtime.is_cancelled(exc)
         if interrupted:
             failure_code = "request_interrupted"
             failure_reason = "Employee sync was interrupted"
@@ -267,7 +269,7 @@ async def sync_employees(
             failure_reason = str(exc)
         raise
     finally:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             try:
                 await updates.aclose()
             finally:

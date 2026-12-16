@@ -12,14 +12,14 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from typedb.driver import Transaction, TransactionType
 
-from domain.models.annotation_publication import (
+from domain.models.annotations.payload import AnnotationPayload
+from domain.models.annotations.publication import (
     AnnotationGraphChange,
     AnnotationGraphEntity,
     AnnotationGraphFact,
     AnnotationPublicationConflict,
     AnnotationPublicationFile,
 )
-from domain.models.annotations import AnnotationModel, AnnotationPayload
 from domain.use_cases.annotation_projection import (
     build_annotation_projection,
     build_standalone_annotation_projection,
@@ -36,6 +36,12 @@ from infrastructure.shared.postgres.graph_provenance import (
     graph_publication_connection,
 )
 from infrastructure.shared.typedb.client import TypeDbClient
+from serialization.annotations import (
+    AnnotationModel,
+    AnnotationPayloadValue,
+    annotation_graph_fact_adapter,
+    annotation_payload_adapter,
+)
 
 _CLEAR_PUBLICATION_INTENT = "DELETE FROM annotation_publication_pending"
 
@@ -63,7 +69,7 @@ class AnnotationPublicationIntent(AnnotationModel):
     changes: tuple[AnnotationGraphChange, ...]
     facts: tuple[AnnotationPublicationFact, ...]
     removals: tuple[AnnotationGraphFact, ...]
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
     standalone_name: str | None = None
     delete: bool = False
 
@@ -89,7 +95,7 @@ class AnnotationPublicationIntent(AnnotationModel):
 
 
 def _get_fact_id(fact: AnnotationGraphFact) -> str:
-    return sha256(fact.model_dump_json().encode()).hexdigest()
+    return sha256(annotation_graph_fact_adapter.dump_json(fact)).hexdigest()
 
 
 async def _load_referenced_card_fields(
@@ -113,7 +119,7 @@ async def _load_referenced_card_fields(
     )
     return tuple(
         AnnotationGraphChange(
-            fact=AnnotationGraphFact.model_validate(row[0]), create=False
+            fact=annotation_graph_fact_adapter.validate_python(row[0]), create=False
         )
         for row in await cursor.fetchall()
     )
@@ -145,7 +151,8 @@ async def _load_retired_facts(
         ),
     )
     return tuple(
-        AnnotationGraphFact.model_validate(row[0]) for row in await cursor.fetchall()
+        annotation_graph_fact_adapter.validate_python(row[0])
+        for row in await cursor.fetchall()
     )
 
 
@@ -166,7 +173,11 @@ async def _record_publication(
                 (
                     intent.drive_id,
                     intent.item_id,
-                    Jsonb(intent.payload.model_dump(mode="json")),
+                    Jsonb(
+                        annotation_payload_adapter.dump_python(
+                            intent.payload, mode="json"
+                        )
+                    ),
                     intent.published_by,
                     intent.edited_at,
                 ),
@@ -184,7 +195,11 @@ async def _record_publication(
                 (
                     intent.standalone_id,
                     intent.standalone_name,
-                    Jsonb(intent.payload.model_dump(mode="json")),
+                    Jsonb(
+                        annotation_payload_adapter.dump_python(
+                            intent.payload, mode="json"
+                        )
+                    ),
                     intent.published_by,
                     intent.edited_at,
                 ),
@@ -365,7 +380,10 @@ class AnnotationPublisherPostgres:
                 (drive_id, item_id),
             )
             row = await cursor.fetchone()
-            if row is not None and AnnotationPayload.model_validate(row[0]) == payload:
+            if (
+                row is not None
+                and annotation_payload_adapter.validate_python(row[0]) == payload
+            ):
                 return SavedAnnotation(
                     payload, cast(str, row[2]), cast(datetime, row[1])
                 )
@@ -416,7 +434,7 @@ class AnnotationPublisherPostgres:
             if (
                 row is not None
                 and row[2] == name
-                and AnnotationPayload.model_validate(row[0]) == payload
+                and annotation_payload_adapter.validate_python(row[0]) == payload
             ):
                 return AnnotationPublication(
                     cast(datetime, row[1]), cast(datetime, row[3]), cast(str, row[4])

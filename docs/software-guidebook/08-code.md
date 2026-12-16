@@ -12,13 +12,17 @@ server/src/
 ├── domain/
 │   ├── models/       Domain values and data structures
 │   ├── exceptions/   Domain failures shared across workflows
-│   ├── ports/        Interfaces for capabilities that workflows need
+│   ├── ports/        Interfaces and their request and result types
 │   └── use_cases/    Workflow decisions and sequencing
 └── infrastructure/  Implementations of ports, grouped by capability
 ```
 
 Keep workflow rules in use cases so they can be understood independently of HTTP and storage.
 The API translates between HTTP and domain values, and adapters handle the external systems behind domain ports. [Server source](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src) · [Request-driven processing decision](adr/ADR-009-request-driven-ingestion.md)
+
+Domain code imports only the Python standard library and other domain modules.
+Keep port-specific request and result types beside their interface.
+HTTP and MCP handle transport validation, and adapters supply runtime services such as cancellation shielding through ports.
 
 FastAPI startup publishes the initialized services through `state.py`. API handlers and mounted MCP tools resolve services through the same module. Shutdown clears the process-local state before closing the services.
 

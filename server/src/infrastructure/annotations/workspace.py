@@ -3,8 +3,9 @@ from datetime import datetime
 from typing import cast
 from uuid import UUID
 
-from domain.models.annotations import AnnotationPayload
+from domain.models.annotations.payload import AnnotationPayload
 from infrastructure.shared.postgres.pool_store import PoolStorePostgres
+from serialization.annotations import annotation_payload_adapter
 
 
 class StandaloneAnnotationNotFound(ValueError):
@@ -46,7 +47,7 @@ def _read_annotation(row: tuple[object, ...]) -> StandaloneAnnotation:
         edited_at=summary.edited_at,
         published_at=summary.published_at,
         published_revision_at=summary.published_revision_at,
-        payload=AnnotationPayload.model_validate(row[6]),
+        payload=annotation_payload_adapter.validate_python(row[6]),
     )
 
 

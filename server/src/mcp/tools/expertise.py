@@ -7,16 +7,17 @@ from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from dependencies.mcp import get_expertise_search, get_reader_id
 from domain.exceptions.expertise_errors import ExpertiseReaderMismatch
-from domain.models.expertise import (
+from domain.models.expertise import ExpertiseWeights
+from domain.ports.expertise.search import (
+    ExpertiseSearch,
     ExpertiseSearchRequest,
     ExpertiseSearchResult,
-    ExpertiseWeights,
 )
-from domain.ports.expertise import ExpertiseSearch
+from src.mcp.tools.expertise_weights import ExpertiseWeightsInput
 
 _logger = logging.getLogger(__name__)
 mcp = FastMCP("HAN Expertise")
@@ -24,8 +25,12 @@ mcp = FastMCP("HAN Expertise")
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 async def find_experts(
-    topic: Annotated[str, Field(min_length=1, description="Exact HAN topic name.")],
-    weights: ExpertiseWeights | None = None,
+    topic: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1),
+        Field(description="Exact HAN topic name."),
+    ],
+    weights: ExpertiseWeightsInput | None = None,
     max_hops: Annotated[
         int,
         Field(ge=1, le=8, strict=True, description="Use 1 for direct matches only."),
@@ -35,10 +40,10 @@ async def find_experts(
     reader_id: Annotated[str, Depends(get_reader_id)],
     search: Annotated[ExpertiseSearch, Depends(get_expertise_search)],
 ) -> ExpertiseSearchResult:
-    """Find people connected to a HAN topic and return their strongest evidence paths."""
+    """Find people connected to a HAN topic, with names, available contact channels, and their strongest evidence paths."""
     request = ExpertiseSearchRequest(
         topic=topic,
-        weights=weights or ExpertiseWeights(),
+        weights=weights.to_domain() if weights is not None else ExpertiseWeights(),
         max_hops=max_hops,
         limit=limit,
     )

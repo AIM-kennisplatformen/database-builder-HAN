@@ -2,8 +2,6 @@
 
 from uuid import uuid4
 
-import anyio
-
 from domain.exceptions.document_ingest_errors import (
     DocumentStageFailure,
     EmbeddingRequestFailure,
@@ -17,6 +15,7 @@ from domain.models.documents.content_preparation import (
     PublishedDocumentGeneration,
 )
 from domain.models.documents.ingestion import DocumentProcessingCandidate
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.documents.content_processor import ContentProcessor
 from domain.ports.documents.content_source import DocumentContentSource
 from domain.ports.documents.vector_store import (
@@ -50,6 +49,7 @@ async def verify_content_version(
 
 
 async def process_document(
+    runtime: AsyncOperations,
     user_id: str,
     candidate: DocumentProcessingCandidate,
     source: DocumentContentSource,
@@ -102,7 +102,7 @@ async def process_document(
     )
     await verify_content_version(candidate, source)
     await _publish_document_generation(
-        candidate, document, generation_id, vector_store, ingested_store
+        runtime, candidate, document, generation_id, vector_store, ingested_store
     )
     return PublishedDocumentGeneration(
         generation_id,
@@ -113,6 +113,7 @@ async def process_document(
 
 
 async def _publish_document_generation(
+    runtime: AsyncOperations,
     candidate: DocumentProcessingCandidate,
     document: IngestedDocument,
     generation_id: str,
@@ -121,9 +122,11 @@ async def _publish_document_generation(
 ) -> None:
     try:
         await vector_store.publish(document)
-        await anyio.lowlevel.checkpoint()
+        await runtime.checkpoint()
     except BaseException as exc:
-        await discard_failed_generation(exc, candidate, generation_id, vector_store)
+        await discard_failed_generation(
+            runtime, exc, candidate, generation_id, vector_store
+        )
         if not isinstance(exc, Exception):
             raise
         diagnostics = exc.diagnostics if isinstance(exc, QdrantUploadFailure) else None
@@ -131,24 +134,27 @@ async def _publish_document_generation(
             "vector_store", exc, vector_store=diagnostics
         ) from exc
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             await ingested_store.mark_ingested(document)
-        await anyio.lowlevel.checkpoint()
+        await runtime.checkpoint()
     except BaseException as exc:
-        await discard_failed_generation(exc, candidate, generation_id, vector_store)
+        await discard_failed_generation(
+            runtime, exc, candidate, generation_id, vector_store
+        )
         if not isinstance(exc, Exception):
             raise
         raise DocumentStageFailure("typedb", exc) from exc
 
 
 async def discard_failed_generation(
+    runtime: AsyncOperations,
     exc: BaseException,
     candidate: DocumentProcessingCandidate,
     generation_id: str,
     vector_store: DocumentVectorStore,
 ) -> None:
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             await vector_store.discard(
                 candidate.drive_id, candidate.item_id, generation_id
             )

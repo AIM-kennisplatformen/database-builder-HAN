@@ -24,6 +24,7 @@ from api.stream import (
 )
 from config import config
 from dependencies.api import (
+    get_async_operations,
     get_current_graph_user_id,
     get_employee_data_deleter,
     get_employee_source,
@@ -336,6 +337,7 @@ async def sync_employees_endpoint(
 ) -> AsyncGenerator[ServerSentEvent]:
     state = EmployeeSyncStreamState()
     updates = sync_employees(
+        get_async_operations(),
         EmployeeSyncRequest(limit_count=request.limit_count),
         source,
         store,

@@ -1,10 +1,9 @@
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
+from functools import partial
 from typing import assert_never, cast
 from uuid import UUID
-
-import anyio
 
 from domain.exceptions.employee_resolution_errors import EmployeeLookupUnavailable
 from domain.exceptions.error import DomainError
@@ -25,6 +24,7 @@ from domain.models.ubwfris import (
     UbwfrisSuccessSummary,
     UbwfrisWorkbook,
 )
+from domain.ports.async_operations import AsyncOperations
 from domain.ports.ubwfris.parser import ParsedUbwfrisRow, UbwfrisParser
 from domain.ports.ubwfris.store import UbwfrisWriter
 
@@ -73,13 +73,14 @@ async def _begin_snapshot[T: UbwfrisRow](
 
 
 async def _begin_operation[T: UbwfrisRow](
+    runtime: AsyncOperations,
     writer: UbwfrisWriter[T],
     operation_id: UUID,
     principal_id: str,
     snapshot_id: str,
 ) -> None:
     try:
-        with anyio.CancelScope(shield=True):
+        with runtime.shield():
             await writer.begin_operation(operation_id, principal_id, snapshot_id)
     except Exception as exc:
         raise UbwfrisStoreUnavailable("Failed to create the upload operation") from exc
@@ -211,6 +212,7 @@ def _validate_rha_row(row: RhaRow) -> tuple[RhaRow, bool]:
 
 
 async def _handle_ingest_failure[T: UbwfrisRow](
+    runtime: AsyncOperations,
     exc: BaseException,
     writer: UbwfrisWriter[T],
     snapshot_id: str,
@@ -223,7 +225,7 @@ async def _handle_ingest_failure[T: UbwfrisRow](
     validated_rows: int,
     skipped_row_numbers: list[int],
 ) -> None:
-    interrupted = isinstance(exc, anyio.get_cancelled_exc_class())
+    interrupted = runtime.is_cancelled(exc)
     failure_code, reason = _ubwfris_failure(exc, interrupted)
     failure_summary = UbwfrisFailureSummary(
         total_rows=total_rows,
@@ -240,7 +242,7 @@ async def _handle_ingest_failure[T: UbwfrisRow](
     try:
         if snapshot_started:
             try:
-                with anyio.CancelScope(shield=True):
+                with runtime.shield():
                     await _discard_snapshot(writer, snapshot_id)
             except BaseException as cleanup_exc:
                 if isinstance(cleanup_exc, DomainError):
@@ -248,7 +250,7 @@ async def _handle_ingest_failure[T: UbwfrisRow](
                 raise
     finally:
         if operation_started:
-            with anyio.CancelScope(shield=True):
+            with runtime.shield():
                 await writer.fail_operation(
                     operation_id,
                     failure_code,
@@ -258,6 +260,7 @@ async def _handle_ingest_failure[T: UbwfrisRow](
 
 
 async def ingest_ubwfris_workbook[T: UbwfrisRow](
+    runtime: AsyncOperations,
     req: UbwfrisIngestRequest[T],
     parser: UbwfrisParser[T],
     writer: UbwfrisWriter[T],
@@ -298,15 +301,15 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
     operation_started = False
     snapshot_started = False
     try:
-        await _begin_operation(writer, operation_id, principal_id, snapshot_id)
+        await _begin_operation(runtime, writer, operation_id, principal_id, snapshot_id)
         operation_started = True
         if not req.workbook.file:
             raise InvalidWorkbook("The uploaded workbook is empty")
 
         await _begin_snapshot(writer, snapshot_id)
         snapshot_started = True
-        parsed_rows = await anyio.to_thread.run_sync(
-            _parse_ubwfris_parser, parser, req.workbook
+        parsed_rows = await runtime.run_sync(
+            partial(_parse_ubwfris_parser, parser, req.workbook)
         )
         total_rows = parsed_rows[-1].total_rows if parsed_rows else 0
         processed_rows = len(parsed_rows)
@@ -332,7 +335,7 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
             raise InvalidWorkbook("The uploaded workbook has no valid rows")
         staged_rows = await _stage_ubwfris_rows(writer, snapshot_id, valid_rows)
 
-        await anyio.lowlevel.checkpoint()
+        await runtime.checkpoint()
         summary = UbwfrisSuccessSummary(
             total_rows=total_rows,
             processed_rows=processed_rows,
@@ -354,6 +357,7 @@ async def ingest_ubwfris_workbook[T: UbwfrisRow](
         if completed:
             raise
         await _handle_ingest_failure(
+            runtime,
             exc,
             writer,
             snapshot_id,

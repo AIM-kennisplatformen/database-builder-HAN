@@ -24,8 +24,8 @@ from dependencies.api import (
     get_annotation_store,
     get_document_source,
 )
-from domain.models.annotation_publication import AnnotationPublicationConflict
-from domain.models.annotations import AnnotationPayload
+from domain.models.annotations.payload import AnnotationPayload
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from domain.ports.documents.group_drive_source import GroupDriveLocation
 from domain.ports.documents.source import DocumentSource
 from domain.use_cases.group_drive_discovery import get_user_group, list_group_drives
@@ -36,6 +36,7 @@ from infrastructure.annotations.entity_search import (
 )
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.annotations.store import AnnotationStorePostgres, SavedAnnotation
+from serialization.annotations import AnnotationPayloadValue
 
 router = APIRouter()
 
@@ -45,13 +46,13 @@ AnnotationStore = Annotated[AnnotationStorePostgres, Depends(get_annotation_stor
 
 
 class AnnotationResponse(BaseModel):
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
     edited_by: str
     edited_at: datetime
 
 
 class AnnotationSaveRequestBody(BaseModel):
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
     edited_at: datetime | None
 
 

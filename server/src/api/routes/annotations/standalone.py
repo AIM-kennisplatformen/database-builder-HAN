@@ -1,3 +1,5 @@
+from serialization.annotations import AnnotationPayloadValue
+
 """Read and save standalone annotation graph contributions."""
 
 from datetime import datetime
@@ -16,8 +18,7 @@ from dependencies.api import (
     get_current_graph_user_id,
     get_standalone_annotation_store,
 )
-from domain.models.annotation_publication import AnnotationPublicationConflict
-from domain.models.annotations import AnnotationPayload
+from domain.models.annotations.publication import AnnotationPublicationConflict
 from domain.use_cases.annotation_projection import validate_standalone_annotation
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.publisher import (
@@ -48,12 +49,12 @@ class StandaloneAnnotationSummaryResponse(BaseModel):
 
 
 class StandaloneAnnotationResponse(StandaloneAnnotationSummaryResponse):
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
 
 
 class StandaloneAnnotationSaveRequestBody(BaseModel):
     name: AnnotationName
-    payload: AnnotationPayload
+    payload: AnnotationPayloadValue
     edited_at: datetime | None
 
 

@@ -1,14 +1,17 @@
+import json
 from contextlib import closing
+from dataclasses import asdict
 
 from typedb.driver import TransactionType
 
-from domain.models.annotation_publication import (
+from domain.models.annotations.publication import (
     AnnotationGraphEntity,
+    AnnotationGraphFact,
     AnnotationGraphRelation,
     AnnotationGraphRole,
 )
-from domain.models.expertise import ExpertiseSearchRequest
-from infrastructure.expertise import _rank_expertise
+from domain.ports.expertise.search import ExpertiseSearchRequest
+from infrastructure.expertise.typedb import _rank_expertise
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import execute
 
@@ -35,6 +38,28 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
             ),
         ),
     ]
+    contact = AnnotationGraphEntity(kind="contact_card", id="contact-1")
+    relationship_facts = [
+        AnnotationGraphFact(target=relation) for relation in relations
+    ]
+    facts = [
+        *relationship_facts,
+        AnnotationGraphFact(
+            target=document, attribute="title", value="Flood assessment"
+        ),
+        AnnotationGraphFact(
+            target=AnnotationGraphRelation(
+                kind="contact_channel",
+                roles=(
+                    AnnotationGraphRole(name="contactable", player=person),
+                    AnnotationGraphRole(name="information", player=contact),
+                ),
+            )
+        ),
+        AnnotationGraphFact(
+            target=contact, attribute="mail", value="casey@example.org"
+        ),
+    ]
     request = ExpertiseSearchRequest(topic=topic.id)
     files = {("drive", "item"): "Hydrology report"}
     with closing(TypeDbClient()) as client:
@@ -44,7 +69,7 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
                 """given $document_id: string;
                 insert $topic isa topic, has topic_name "Water safety";
                 $document isa document, has document_id == $document_id, has drive_id "drive",
-                    has item_id "item", has file_name "Hydrology report";
+                    has item_id "item", has file_name "Hydrology report", has title "Flood assessment";
                 $person isa person, has person_id "person-1", has display_name "Casey";
                 $topic_relation isa competency, links (topic: $topic, subject: $document);
                 """,
@@ -53,7 +78,9 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
             transaction.commit()
         with client.sync_transaction(TransactionType.READ) as transaction:
             assert (
-                _rank_expertise(transaction, request, relations, {}, files).matches
+                _rank_expertise(
+                    transaction, request, facts, {}, files, {"channel-2"}
+                ).matches
                 == []
             )
         with client.sync_transaction(TransactionType.WRITE) as transaction:
@@ -62,19 +89,58 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
                 """given $document_id: string;
                 match $document isa document, has document_id == $document_id;
                 $person isa person, has person_id "person-1";
-                insert $authorship isa authoring, links (document: $document, person: $person);""",
+                insert $authorship isa authoring, links (document: $document, person: $person);
+                $card isa contact_card, has provenance_id "contact-1", has mail "casey@example.org",
+                    has phone "private phone";
+                $channel isa contact_channel, has provenance_id "channel-1",
+                    links (contactable: $person, information: $card);
+                $directory_card isa contact_card, has provenance_id "contact-2",
+                    has mail "casey@directory.example.org";
+                $directory_channel isa contact_channel, has provenance_id "channel-2",
+                    links (contactable: $person, information: $directory_card);""",
                 [{"document_id": document.id}],
             )
             transaction.commit()
         with client.sync_transaction(TransactionType.READ) as transaction:
             assert (
-                _rank_expertise(transaction, request, relations, {}, {}).matches == []
+                _rank_expertise(
+                    transaction, request, facts, {}, {}, {"channel-2"}
+                ).matches
+                == []
             )
             matches = _rank_expertise(
-                transaction, request, relations, {}, files
+                transaction, request, facts, {}, files, {"channel-2"}
             ).matches
 
-    assert [match.person.label for match in matches] == ["Casey"]
+            restricted = _rank_expertise(
+                transaction, request, relationship_facts, {}, files, {"channel-2"}
+            ).matches[0]
+
+    assert asdict(restricted.path[0].target)["title"] is None
+    assert [channel.emails for channel in restricted.person.contact_channels] == [
+        ("casey@directory.example.org",),
+    ]
+    assert [match.person.name for match in matches] == ["Casey"]
+    assert [channel.emails for channel in matches[0].person.contact_channels] == [
+        ("casey@example.org",),
+        ("casey@directory.example.org",),
+    ]
+    assert asdict(matches[0].path[0].target) == {
+        "kind": "document",
+        "file_name": "Hydrology report",
+        "title": "Flood assessment",
+    }
+    result = json.dumps(asdict(matches[0]))
+    for internal in (
+        '"id"',
+        "person-1",
+        "contact-1",
+        "contact-2",
+        "channel-1",
+        "channel-2",
+    ):
+        assert internal not in result
+    assert "private phone" not in result
     assert [step.relationship for step in matches[0].path] == [
         "competency",
         "authoring",

@@ -14,6 +14,7 @@ from api.routes.documents.error_mapping import MetadataErrorMapper
 from api.stream import StreamEvent, StreamEventKind, StreamLifecycle
 from config import config
 from dependencies.api import (
+    get_async_operations,
     get_current_graph_user_id,
     get_document_content_processor,
     get_document_ingestion_store,
@@ -208,6 +209,7 @@ async def ingest_group_documents_endpoint(
         ProgressEventLimiter(config.stream_progress_interval_seconds), missing_outcome
     )
     events = ingest_documents(
+        get_async_operations(),
         user_id,
         selection,
         source,

@@ -1,11 +1,13 @@
+from copy import copy
 from datetime import UTC, datetime
 
 import pytest
 from psycopg_pool import AsyncConnectionPool
 from pydantic import ValidationError
 
-from domain.models.annotations import AnnotationPayload
+from domain.models.annotations.payload import AnnotationPayload
 from infrastructure.annotations.store import AnnotationStorePostgres
+from serialization.annotations import annotation_payload_adapter
 
 
 @pytest.mark.anyio
@@ -13,7 +15,7 @@ async def test_team_defaults_round_trip_with_editor_and_time(
     postgres_pool: AsyncConnectionPool,
 ) -> None:
     store = AnnotationStorePostgres(postgres_pool)
-    payload = AnnotationPayload.model_validate(
+    payload = annotation_payload_adapter.validate_python(
         {
             "entities": [
                 {
@@ -82,7 +84,7 @@ async def test_folder_and_file_annotations_are_independent_of_team_and_ingestion
     postgres_pool: AsyncConnectionPool,
 ) -> None:
     store = AnnotationStorePostgres(postgres_pool)
-    folder = AnnotationPayload.model_validate(
+    folder = annotation_payload_adapter.validate_python(
         {
             "entities": [
                 {
@@ -94,7 +96,7 @@ async def test_folder_and_file_annotations_are_independent_of_team_and_ingestion
             ]
         }
     )
-    file = AnnotationPayload.model_validate(
+    file = annotation_payload_adapter.validate_python(
         {
             "entities": [
                 {
@@ -128,7 +130,7 @@ async def test_invalid_replacement_does_not_change_annotation(
     postgres_pool: AsyncConnectionPool,
 ) -> None:
     store = AnnotationStorePostgres(postgres_pool)
-    payload = AnnotationPayload.model_validate(
+    payload = annotation_payload_adapter.validate_python(
         {
             "entities": [
                 {"kind": "person", "source": "local", "id": "1", "given_name": "Ada"}
@@ -147,7 +149,8 @@ async def test_invalid_replacement_does_not_change_annotation(
     )
     before = await store.get_drive_item_annotation("drive", "item")
 
-    missing_local_target = payload.model_copy(update={"entities": ()})
+    missing_local_target = copy(payload)
+    object.__setattr__(missing_local_target, "entities", ())  # noqa: PLC2801 - simulate a payload bypassing the constructor
     with pytest.raises(
         ValidationError, match=r"employment\.employee must reference a local person"
     ):

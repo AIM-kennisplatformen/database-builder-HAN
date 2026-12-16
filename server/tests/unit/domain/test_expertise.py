@@ -1,18 +1,19 @@
 import pytest
-from pydantic import ValidationError
 
 from domain.models.expertise import (
+    ExpertiseHop,
     ExpertiseLink,
     ExpertiseNode,
     ExpertiseNodeKind,
-    ExpertiseSearchRequest,
     ExpertiseWeights,
+    TopicRelationship,
 )
+from domain.ports.expertise.search import ExpertiseSearchRequest
 from domain.use_cases.expertise import find_experts
 
 
 def _node(kind: ExpertiseNodeKind, name: str) -> ExpertiseNode:
-    return ExpertiseNode(kind=kind, id=name, label=name)
+    return ExpertiseNode(kind=kind, id=name)
 
 
 def _link(
@@ -40,7 +41,7 @@ def test_finds_people_at_each_depth_and_prefers_direct_then_document_evidence() 
         _link(material, "authoring", transitive),
     ]
 
-    matches = find_experts(ExpertiseSearchRequest(topic=topic.id), links).matches
+    matches = find_experts(ExpertiseSearchRequest(topic=topic.id), links)
 
     assert [match.person for match in matches] == [direct, author, manager, transitive]
     assert [match.score for match in matches] == pytest.approx(
@@ -66,7 +67,7 @@ def test_topic_relationship_priority_at_each_entry_point(
             relation = "authoring" if via == "document" else "project_management"
             links.append(_link(intermediate, relation, person))
 
-    matches = find_experts(ExpertiseSearchRequest(topic=topic.id), links).matches
+    matches = find_experts(ExpertiseSearchRequest(topic=topic.id), links)
 
     assert [match.person for match in matches] == people
     assert matches[0].score > matches[1].score == matches[2].score > matches[3].score
@@ -86,22 +87,20 @@ def test_weights_can_disable_a_direct_type_and_favor_project_evidence() -> None:
         _link(document, "authoring", author),
         _link(project, "project_management", manager),
     ]
-    request = ExpertiseSearchRequest.model_validate(
-        {
-            "topic": topic.id,
-            "weights": {
-                "direct": {"interest": 0},
-                "transitive": {
-                    "topic_document": {"topic_assignment": 0.2},
-                    "topic_project": {"topic_assignment": 1},
-                    "project_person": {"project_management": 0.9},
-                },
-                "hop_decay": 0.5,
+    request = ExpertiseSearchRequest(
+        topic=topic.id,
+        weights=ExpertiseWeights(
+            direct={TopicRelationship.INTEREST: 0},
+            transitive={
+                ExpertiseHop.TOPIC_DOCUMENT: {"topic_assignment": 0.2},
+                ExpertiseHop.TOPIC_PROJECT: {"topic_assignment": 1},
+                ExpertiseHop.PROJECT_PERSON: {"project_management": 0.9},
             },
-        }
+            hop_decay=0.5,
+        ),
     )
 
-    matches = find_experts(request, links).matches
+    matches = find_experts(request, links)
 
     assert [match.person for match in matches] == [manager, author]
     assert [match.score for match in matches] == pytest.approx([0.45, 0.1])
@@ -125,12 +124,9 @@ def test_depth_limit_and_cycles_keep_one_deterministic_best_path_per_person() ->
     result = find_experts(request, links)
 
     assert result == find_experts(request, reversed(links))
-    assert len(result.matches) == 1
-    assert result.matches[0].path == (links[0], links[1], links[4])
-    assert (
-        find_experts(ExpertiseSearchRequest(topic=topic.id, max_hops=2), links).matches
-        == []
-    )
+    assert len(result) == 1
+    assert result[0].path == (links[0], links[1], links[4])
+    assert find_experts(ExpertiseSearchRequest(topic=topic.id, max_hops=2), links) == []
 
 
 def test_omitting_an_unavailable_link_removes_its_evidence_from_ranking() -> None:
@@ -140,23 +136,15 @@ def test_omitting_an_unavailable_link_removes_its_evidence_from_ranking() -> Non
     request = ExpertiseSearchRequest(topic=topic.id)
     link = _link(document, "authoring", person)
 
-    assert find_experts(request, [link]).matches == []
+    assert find_experts(request, [link]) == []
 
 
-@pytest.mark.parametrize(
-    ("weights", "invalid_field"),
-    [
-        ({"direct": {"competency": 1.1}}, "competency"),
-        ({"transitive": {"topic_project": {"authoring": 1}}}, "authoring"),
-        (
-            {"transitive": {"topic_document": {"topic_assignment": float("nan")}}},
-            "topic_assignment",
-        ),
-        ({"hop_decay": -0.5}, "hop_decay"),
-    ],
-)
-def test_rejects_invalid_relationship_weights(
-    weights: dict[str, object], invalid_field: str
-) -> None:
-    with pytest.raises(ValidationError, match=invalid_field):
-        _ = ExpertiseWeights.model_validate(weights)
+@pytest.mark.parametrize("weight", [1.1, float("nan"), -0.5, True])
+def test_rejects_out_of_range_weights(weight: float) -> None:
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        _ = ExpertiseWeights(hop_decay=weight)
+
+
+def test_rejects_relationship_weights_for_the_wrong_hop() -> None:
+    with pytest.raises(ValueError, match="Unsupported relationships"):
+        _ = ExpertiseWeights(transitive={ExpertiseHop.TOPIC_PROJECT: {"authoring": 1}})

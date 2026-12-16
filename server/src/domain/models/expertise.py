@@ -1,12 +1,10 @@
 """Call configuration and graph evidence for expertise discovery."""
 
+from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Annotated, Literal
-
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Literal
 
 type ExpertiseNodeKind = Literal["topic", "document", "project", "person"]
-type ExpertiseWeight = Annotated[float, Field(ge=0, le=1, strict=True)]
 
 
 class TopicRelationship(StrEnum):
@@ -53,32 +51,13 @@ TRANSITIVE_WEIGHTS: dict[ExpertiseHop, dict[str, float]] = {
 }
 
 
-class ExpertiseWeights(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+@dataclass(frozen=True, kw_only=True)
+class ExpertiseWeights:
+    direct: dict[TopicRelationship, float] = field(default_factory=dict)
+    transitive: dict[ExpertiseHop, dict[str, float]] = field(default_factory=dict)
+    hop_decay: float = 0.6
 
-    direct: dict[TopicRelationship, ExpertiseWeight] = Field(
-        default_factory=dict,
-        description="Overrides for one-hop topic-to-person relationships. Zero disables a relationship.",
-    )
-    transitive: dict[ExpertiseHop, dict[str, ExpertiseWeight]] = Field(
-        default_factory=dict,
-        description=(
-            "Overrides by hop and exact relationship, for example "
-            '{"topic_document": {"topic_assignment": 0.95}, '
-            '"topic_project": {"topic_assignment": 0.65}}. '
-            "Zero disables a relationship for that hop. Supported relationships:\n"
-            + "\n".join(
-                f"{hop}: {', '.join(relationships)}"
-                for hop, relationships in TRANSITIVE_WEIGHTS.items()
-            )
-        ),
-    )
-    hop_decay: ExpertiseWeight = Field(
-        default=0.6, description="Multiplier for every hop after the first."
-    )
-
-    @model_validator(mode="after")
-    def validate_transitive_relationships(self) -> ExpertiseWeights:
+    def __post_init__(self) -> None:
         for hop, overrides in self.transitive.items():
             invalid = overrides.keys() - TRANSITIVE_WEIGHTS[hop].keys()
             if invalid:
@@ -87,29 +66,27 @@ class ExpertiseWeights(BaseModel):
                     f"Unsupported relationships for {hop}: {', '.join(sorted(invalid))}. "
                     f"Supported relationships: {supported}."
                 )
-        return self
+        weights = (
+            self.hop_decay,
+            *self.direct.values(),
+            *(
+                weight
+                for overrides in self.transitive.values()
+                for weight in overrides.values()
+            ),
+        )
+        if any(isinstance(weight, bool) or not 0 <= weight <= 1 for weight in weights):
+            raise ValueError("Expertise weights must be between 0 and 1")
 
 
-class ExpertiseSearchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    topic: str = Field(min_length=1, description="Exact HAN topic name.")
-    weights: ExpertiseWeights = Field(default_factory=ExpertiseWeights)
-    max_hops: int = Field(
-        default=3, ge=1, le=8, strict=True, description="Use 1 for direct matches only."
-    )
-    limit: int = Field(
-        default=10, ge=1, le=50, strict=True, description="Maximum number of people."
-    )
-
-
-class ExpertiseNode(BaseModel):
+@dataclass(frozen=True, kw_only=True)
+class ExpertiseNode:
     kind: ExpertiseNodeKind
     id: str
-    label: str
 
 
-class ExpertiseLink(BaseModel):
+@dataclass(frozen=True, kw_only=True)
+class ExpertiseLink:
     """A directed step from the searched topic toward potential experts."""
 
     source: ExpertiseNode
@@ -122,8 +99,7 @@ class ExpertiseLink(BaseModel):
             return None
         return ExpertiseHop(f"{self.source.kind}_{self.target.kind}")
 
-    @model_validator(mode="after")
-    def validate_relationship(self) -> ExpertiseLink:
+    def __post_init__(self) -> None:
         hop = self.hop
         supported = DIRECT_WEIGHTS if hop is None else TRANSITIVE_WEIGHTS[hop]
         if self.relationship not in supported:
@@ -131,16 +107,10 @@ class ExpertiseLink(BaseModel):
                 f"Relationship {self.relationship!r} cannot connect "
                 f"{self.source.kind} to {self.target.kind}."
             )
-        return self
 
 
-class ExpertiseMatch(BaseModel):
+@dataclass(frozen=True, kw_only=True)
+class RankedExpertiseMatch:
     person: ExpertiseNode
     score: float
     path: tuple[ExpertiseLink, ...]
-
-
-class ExpertiseSearchResult(BaseModel):
-    topic: str
-    matches: list[ExpertiseMatch]
-    document_coverage: Literal["complete", "partial"] | None = None

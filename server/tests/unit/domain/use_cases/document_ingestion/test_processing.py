@@ -14,6 +14,7 @@ from domain.models.documents.content_preparation import (
 )
 from domain.models.documents.ingestion import DocumentProcessingCandidate
 from domain.use_cases.document_ingestion.processing import process_document
+from infrastructure.shared.async_operations import AsyncOperationsAnyIO
 
 
 def _async_method(method: object) -> AsyncMock:
@@ -56,6 +57,7 @@ async def test_vectorization_batches_respect_chunk_and_token_limits_in_order(
     _async_method(vectorizer.vectorize).side_effect = vectorize
     _async_method(vector_store.publish).side_effect = publish
     generation = await process_document(
+        AsyncOperationsAnyIO(),
         "user-1",
         candidate,
         source,
@@ -105,6 +107,7 @@ async def test_single_oversized_chunk_is_sent_alone_and_succeeds(
     )
     _async_method(vectorizer.vectorize).return_value = ((0.25, 0.75),)
     generation = await process_document(
+        AsyncOperationsAnyIO(),
         "user-1",
         candidate,
         source,
@@ -145,6 +148,7 @@ async def test_graph_write_failure_discards_unactivated_generation(
     ingested_store.mark_ingested.side_effect = RuntimeError("TypeDB response lost")
     with pytest.raises(DocumentStageFailure) as failure:
         await process_document(
+            AsyncOperationsAnyIO(),
             "user-1",
             candidate,
             source,
@@ -196,6 +200,7 @@ async def test_cancellation_before_activation_cleans_only_uploaded_generation(
     vector_store.publish.side_effect = publish
     with anyio.CancelScope() as cancellation:
         await process_document(
+            AsyncOperationsAnyIO(),
             "user-1",
             candidate,
             source,
