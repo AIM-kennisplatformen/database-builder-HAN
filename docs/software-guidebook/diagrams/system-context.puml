@@ -3,11 +3,11 @@
 
 title HAN knowledge platform system context
 
-Person(staff, "HAN staff", "Looks for colleagues, projects, and passages")
+Person(staff, "HAN staff", "Looks for colleagues by topic")
 Person(operator, "Ingestion operator", "Runs imports and checks their outcomes")
-Person(editor, "Project editor", "Describes projects and links files")
+Person(editor, "Editor", "Adds context about people, projects, and files")
 
-System(han, "HAN knowledge platform", "Ingestion API, annotation browser, and planned discovery and annotation editing")
+System(han, "HAN knowledge platform", "Source imports, annotation interface, and expertise lookup")
 System_Ext(studio, "Studio", "Chat application used by HAN staff")
 System_Ext(msgraph, "Microsoft Graph", "Employee data and Teams and SharePoint files")
 System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
@@ -17,7 +17,7 @@ Rel(operator, han, "Runs ingestion and uploads workbooks")
 Rel(ubwfris, operator, "Supplies demo exports")
 Rel(han, msgraph, "Reads employee data, drive inventory, and file content")
 Rel(han, embeddings, "Sends extracted passages for embedding")
-Rel(staff, studio, "Asks about colleagues, projects, and passages")
-Rel(editor, han, "Browses group files. Annotation editing is planned.")
-Rel(studio, han, "Signs in via the local API and will request discovery context via MCP")
+Rel(staff, studio, "Asks about colleagues by topic")
+Rel(editor, han, "Edits file and standalone annotations")
+Rel(studio, han, "Signs in and requests expertise matches")
 @enduml
