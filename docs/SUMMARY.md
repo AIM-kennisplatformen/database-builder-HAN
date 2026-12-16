@@ -2,6 +2,7 @@
 
 - [Software Guidebook](software-guidebook/00-index.md)
   - [Context](software-guidebook/01-context.md)
+    - [Problem space](software-guidebook/01-context.problem-space.md)
   - [Functional overview](software-guidebook/02-functional-overview.md)
   - [Quality attributes](software-guidebook/03-quality-attributes.md)
   - [Constraints](software-guidebook/04-constraints.md)
