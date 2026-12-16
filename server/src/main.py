@@ -14,6 +14,7 @@ from psycopg_pool.pool_async import AsyncConnectionPool
 
 from api.routing import router as api_router
 from config import config
+from domain.ports.expertise import ExpertiseSearch
 from infrastructure.annotations.entity_search import AnnotationEntitySearchTypeDb
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.documents.content_processor.docling import DoclingContentProcessor
@@ -35,9 +36,12 @@ from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
 )
 from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
+from infrastructure.expertise import ExpertiseSearchTypeDb
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.ubwfris.store.typedb import interrupt_ubwfris_imports
 from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
+from src.mcp.server import mcp_app
+from state import ApplicationState, use_application_state
 
 
 @asynccontextmanager
@@ -58,7 +62,7 @@ async def graph_client() -> AsyncGenerator[GraphServiceClient]:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     conninfo = make_conninfo(
         dbname=config.postgres.db,
         user=config.postgres.user,
@@ -75,7 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
         async with AsyncExitStack() as cleanup:
             employee_group = config.graph.employee_group
-            app.state.employee_source = EmployeeSourceMsGraph(
+            employee_source = EmployeeSourceMsGraph(
                 client,
                 employee_group.id,
                 profile_batch_size=employee_group.profile_batch_size,
@@ -84,8 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             )
             document_source = DocumentSourceMsGraph(client)
             _ = cleanup.push_async_callback(document_source.aclose)
-            app.state.document_source = document_source
-            app.state.docling_content_processor = DoclingContentProcessor()
+            docling_content_processor = DoclingContentProcessor()
             openai_client = AsyncOpenAI(
                 api_key=config.openai.api_key or "missing-openai-api-key",
                 base_url=config.openai.host,
@@ -99,21 +102,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 dimension=config.openai.embedding_dimension,
             )
             _ = cleanup.push_async_callback(document_vectorizer.aclose)
-            app.state.document_vectorizer = document_vectorizer
             qdrant_base = QdrantBase()
             _ = cleanup.push_async_callback(qdrant_base.aclose)
-            app.state.document_vector_store = QdrantDocumentVectorStore(qdrant_base)
             typedb_client = TypeDbClient()
             _ = cleanup.callback(typedb_client.close)
-            app.state.annotation_entity_search = AnnotationEntitySearchTypeDb(
-                typedb_client
-            )
-            app.state.annotation_publisher = AnnotationPublisherPostgres(
-                pool, typedb_client
-            )
-            app.state.ingested_document_store = TypeDbIngestedDocumentStore(
-                typedb_client
-            )
             employee_directory = EmployeeDirectoryTypeDb(typedb_client, pool)
             employee_profiles = EmployeeProfilePublicationTypeDb(
                 typedb_client, pool, employee_directory
@@ -122,18 +114,48 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 typedb_client, employee_directory, employee_profiles
             )
             employee_writer = EmployeeWriterTypeDb(pool, employee_profiles)
-            app.state.employee_directory = employee_directory
-            app.state.employee_profiles = employee_profiles
-            app.state.workbook_graph = workbook_graph
-            app.state.graph_client = client
             document_writer = DocumentWriterPostgres(pool)
-            app.state.document_ingestion_store = document_writer
-            app.state.postgres_pool = await cleanup.enter_async_context(pool)
+            _ = await cleanup.enter_async_context(pool)
+            expertise_search: ExpertiseSearch | None = None
+            if (
+                config.studio_auth.service_key is not None
+                and config.studio_auth.encryption_key is not None
+            ):
+                reader = await cleanup.enter_async_context(graph_client())
+                expertise_search = ExpertiseSearchTypeDb(typedb_client, pool, reader)
             await document_writer.interrupt_ingestions()
             await employee_writer.interrupt_employee_sync_runs()
             await interrupt_ubwfris_imports(
                 pool, workbook_graph, employee_writer.recover_publications
             )
+            cleanup.enter_context(
+                use_application_state(
+                    ApplicationState(
+                        employee_source=employee_source,
+                        graph_client=client,
+                        postgres_pool=pool,
+                        document_source=document_source,
+                        docling_content_processor=docling_content_processor,
+                        document_vectorizer=document_vectorizer,
+                        document_vector_store=QdrantDocumentVectorStore(qdrant_base),
+                        ingested_document_store=TypeDbIngestedDocumentStore(
+                            typedb_client
+                        ),
+                        document_ingestion_store=document_writer,
+                        employee_directory=employee_directory,
+                        employee_profiles=employee_profiles,
+                        workbook_graph=workbook_graph,
+                        annotation_entity_search=AnnotationEntitySearchTypeDb(
+                            typedb_client
+                        ),
+                        annotation_publisher=AnnotationPublisherPostgres(
+                            pool, typedb_client
+                        ),
+                        expertise_search=expertise_search,
+                    )
+                )
+            )
+            _ = await cleanup.enter_async_context(mcp_app.lifespan(mcp_app))
             yield
 
 
@@ -145,3 +167,4 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api_router)
+app.mount("/mcp", mcp_app)

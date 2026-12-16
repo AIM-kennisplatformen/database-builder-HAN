@@ -6,7 +6,7 @@ from starlette.responses import JSONResponse
 
 from api.errors import PublicError, log_api_failure
 from api.routes.documents.error_mapping import MetadataErrorMapper
-from dependencies import (
+from dependencies.api import (
     get_current_graph_user_id,
     get_document_source,
     get_group_drive_source,

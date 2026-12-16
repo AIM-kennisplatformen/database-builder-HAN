@@ -13,7 +13,7 @@ from api.progress import ProgressEventLimiter
 from api.routes.documents.error_mapping import MetadataErrorMapper
 from api.stream import StreamEvent, StreamEventKind, StreamLifecycle
 from config import config
-from dependencies import (
+from dependencies.api import (
     get_current_graph_user_id,
     get_document_content_processor,
     get_document_ingestion_store,

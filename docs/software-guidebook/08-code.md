@@ -6,7 +6,8 @@
 server/src/
 ├── main.py           Application setup and dependency wiring
 ├── config.py         Application settings
-├── dependencies.py   Dependencies supplied to HTTP handlers
+├── state.py          Services shared for the application lifespan
+├── dependencies/    Dependencies supplied to API handlers and MCP tools
 ├── api/              HTTP requests, responses, and transport handling
 ├── domain/
 │   ├── models/       Domain values and data structures
@@ -18,6 +19,8 @@ server/src/
 
 Keep workflow rules in use cases so they can be understood independently of HTTP and storage.
 The API translates between HTTP and domain values, and adapters handle the external systems behind domain ports. [Server source](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src) · [Request-driven processing decision](adr/ADR-009-request-driven-ingestion.md)
+
+FastAPI startup publishes the initialized services through `state.py`. API handlers and mounted MCP tools resolve services through the same module. Shutdown clears the process-local state before closing the services.
 
 ## How to split files
 

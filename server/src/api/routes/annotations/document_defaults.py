@@ -16,7 +16,7 @@ from api.routes.annotations.access import (
     build_annotation_access_error_response,
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
-from dependencies import get_document_source, get_postgres_pool
+from dependencies.api import get_document_source, get_postgres_pool
 from domain.models.annotation_publication import AnnotationPublicationConflict
 from domain.models.annotations import AnnotationPayload
 from domain.models.document_defaults import DocumentDefaultsPayload

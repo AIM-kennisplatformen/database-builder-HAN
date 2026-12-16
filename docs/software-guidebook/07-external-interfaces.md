@@ -102,6 +102,54 @@ Its backend sends the token in the body of `POST /api/v1/studio/auth/resolve` to
 Both endpoints require the Studio service key as a bearer credential.
 HAN rejects expired or modified tokens and returns `409` when another Studio sign-in is in progress. [Route implementation](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/studio_auth.py) · [Identity boundaries](sharepoint-documents/search-design.md#local-identity-and-token-handling)
 
-## Planned Studio discovery interface
+## Studio discovery interface
 
-The MCP service will provide user-scoped discovery context to Studio. Use the architecture issue for the open graph tool contract and the SharePoint design for reader identity checks, file-key matching, and passage trace handling. [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [SharePoint search design](sharepoint-documents/search-design.md)
+The MCP service provides user-scoped discovery context to Studio. [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [SharePoint search design](sharepoint-documents/search-design.md)
+
+### Find expertise
+
+`find_experts` takes the exact HAN topic name. HAN mounts FastMCP on its existing FastAPI server and shares the application's lifespan. Use Streamable HTTP at `http://localhost:8001/mcp/` locally or `http://han-backend:8001/mcp/` on the shared Docker network. [FastMCP integration](https://gofastmcp.com/docs/integrations/fastapi#lifespan-management)
+
+`server/src/mcp/server.py` mounts the expertise tool module from `server/src/mcp/tools/`. The tool calls the `ExpertiseSearch` domain port, and FastAPI startup supplies its TypeDB implementation.
+
+Studio builds a Streamable HTTP client for each chat turn using the signed-in session.
+The client sends the Studio service key as an `Authorization: Bearer` credential and the encrypted identity token in `X-HAN-Identity-Token`.
+HAN validates both headers before handling any MCP request and supplies the verified identity to the tool.
+The identity token expires one hour after sign-in and requires a fresh sign-in at expiry.
+The lookup uses a separate interactive Microsoft Graph reader credential and verifies its current identity against the token on each call.
+
+```json
+{
+  "topic": "Water safety",
+  "max_hops": 3,
+  "limit": 10,
+  "weights": {
+    "direct": { "competency": 1, "interest": 0.6 },
+    "transitive": {
+      "topic_document": { "topic_assignment": 0.95 },
+      "topic_project": { "topic_assignment": 0.65 },
+      "document_person": { "authoring": 1 },
+      "project_document": { "project_material": 0.8 }
+    },
+    "hop_decay": 0.6
+  }
+}
+```
+
+Only `topic` is required. Omitted weights retain their defaults. Weights range from 0 to 1, and zero disables the specified relationship. The hop names read in traversal order from the topic toward the person. For example, a project tagged with a topic can lead to someone who authored one of the project's documents.
+
+| Weight group                           | Supported relationships and default weights                                         |
+| -------------------------------------- | ----------------------------------------------------------------------------------- |
+| `direct`                               | `competency` (1), `responsibility` and `topic_assignment` (0.8), `interest` (0.6)   |
+| `topic_document`                       | Same topic relationships as `direct`, scaled by 0.95                                |
+| `topic_project`                        | Same topic relationships as `direct`, scaled by 0.75                                |
+| `document_person`                      | `authoring` (1), `document_contribution` (0.8)                                      |
+| `project_person`                       | `project_management` (1), `project_participation` (0.8)                             |
+| `document_project`, `project_document` | `project_material` (0.8 in each direction)                                          |
+| `project_project`                      | `project_parent` and `project_child` (0.7 in each direction of `project_structure`) |
+
+A direct path scores its relationship weight. A transitive path multiplies its relationship weights and applies `hop_decay` (default 0.6) once for each extra hop. With the example weights, topic → project → document → author scores `0.65 × 0.8 × 1 × 0.6² = 0.1872`. Defaults rank direct links above transitive links, and callers can change that ordering with weight overrides.
+
+The result contains the topic and up to `limit` people (default 10, range 1–50). Each match includes the person's graph ID and label, score, and strongest evidence path with typed, labeled endpoints and relationship names. Scores are ranking signals. The strongest path wins for each person, so duplicate facts and repeated paths cannot inflate a score. Ties prefer fewer hops, then order people by graph ID. A missing topic or a topic without eligible paths returns an empty list. Set `max_hops` to 1 for direct links only (default 3, range 1–8).
+
+HAN checks access to the published annotation files by exact drive and item ID in Microsoft Graph. It uses PostgreSQL publication records to select facts from those files, standalone annotations, and UBW FRIS project hierarchy and management links. TypeDB supplies the current graph relationships, so a publication record alone cannot create a match. File authorization also applies to document-derived person or project topic assignments without a document node in the evidence path. Results report `document_coverage: partial` when Graph confirms only a subset of published annotation files. [Access-first search](sharepoint-documents/search-design.md#access-first-search)

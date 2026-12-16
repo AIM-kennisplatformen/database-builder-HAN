@@ -23,7 +23,7 @@ from api.stream import (
     stream_events_with_idle_notification,
 )
 from config import config
-from dependencies import (
+from dependencies.api import (
     get_current_graph_user_id,
     get_employee_data_deleter,
     get_employee_source,

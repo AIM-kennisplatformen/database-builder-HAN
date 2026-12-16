@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from api.errors import PublicError, build_internal_error, log_api_failure
 from config import config
-from dependencies import (
+from dependencies.api import (
     get_current_graph_user_id,
     get_ubwfris_ib_deleter,
     get_ubwfris_ib_parser,

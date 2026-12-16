@@ -12,7 +12,6 @@ from qdrant_client import models
 from typedb.driver import Transaction, TransactionType
 from vcr.cassette import Cassette
 
-import main
 from domain.models.documents.content_preparation import PublishedDocumentGeneration
 from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
@@ -23,6 +22,7 @@ from infrastructure.documents.vector_store.qdrant_base import QdrantBase
 from infrastructure.documents.writer.postgres import DocumentWriterPostgres
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import rows
+from state import get_application_state
 
 pytestmark = pytest.mark.usefixtures("_document_ingestion_http")
 
@@ -202,7 +202,9 @@ async def test_discovery_reads_exclude_pending_and_other_principal_records(
            VALUES (%s, 'pending-item', TRUE, '', 'pending.docx', 'pending-version', '{}'::jsonb)""",
         (pending_child,),
     )
-    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    writer = cast(
+        DocumentWriterPostgres, get_application_state().document_ingestion_store
+    )
     candidates = await writer.inventory.query_visible_document_candidates(
         "operator", "drive-1", published_id
     )
@@ -748,7 +750,9 @@ async def test_deferred_file_run_preserves_active_generation(
     assert parse_sse(response.text)[-1][1]["succeeded_count"] == 1
     published = await _read_active_generation(postgres, "drive-1", "item-1")
     assert published is not None
-    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    writer = cast(
+        DocumentWriterPostgres, get_application_state().document_ingestion_store
+    )
     selection = DocumentFileIngestSelection(
         "drive-1",
         "item-1",
@@ -975,7 +979,9 @@ async def test_new_content_preserves_document_identity_and_generation_provenance
         (current.generation_id, "c-tag-2"),
     ]
 
-    writer = cast(DocumentWriterPostgres, main.app.state.document_ingestion_store)
+    writer = cast(
+        DocumentWriterPostgres, get_application_state().document_ingestion_store
+    )
     first_operation_id = UUID(str(parse_sse(first.text)[0][1]["operation_id"]))
     assert await writer.is_generation_recorded(
         first_operation_id, "drive-1", "item-1", previous.generation_id

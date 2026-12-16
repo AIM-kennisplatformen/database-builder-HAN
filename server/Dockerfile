@@ -9,7 +9,7 @@ RUN apt-get update \
 
 WORKDIR /app/server
 ENV PATH="/app/server/.venv/bin:${PATH}" \
-    PYTHONPATH=/app/server/src \
+    PYTHONPATH=/app/server/src:/app/server \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy
 
@@ -19,7 +19,7 @@ RUN uv sync --locked --no-dev
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
-COPY docker-entrypoint.sh ./docker-entrypoint.sh
 
 EXPOSE 8001 18001
-CMD ["sh", "docker-entrypoint.sh"]
+# Keep the Graph callback forwarder running while Uvicorn reloads its worker.
+CMD ["sh", "-ec", "socat TCP4-LISTEN:18001,reuseaddr,fork TCP4:127.0.0.1:\"${HAN_GRAPH_CALLBACK_PORT:-8101}\" & exec uvicorn main:app --host 0.0.0.0 --port 8001 --reload --reload-dir src"]

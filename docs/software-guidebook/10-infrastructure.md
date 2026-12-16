@@ -1,6 +1,7 @@
 # Infrastructure
 
 The local Compose stack runs the FastAPI backend and the Vite annotation frontend in separate containers alongside PostgreSQL, TypeDB, and Qdrant.
+Compose mounts local source files in both application containers so Uvicorn and Vite pick up edits during development.
 HAN's backend also joins `han-studio`, which lets Studio reach `http://han-backend:8001` without joining HAN's database network.
 The API reads settings from the repository root `.env` and the process environment. [Container setup](https://github.com/AIM-kennisplatformen/database-builder-HAN#annotation-interface) · [API settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py)
 

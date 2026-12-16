@@ -16,6 +16,9 @@ services:
     ports:
       - "127.0.0.1:${HAN_API_PORT:-8001}:8001"
       - "127.0.0.1:${HAN_GRAPH_CALLBACK_PORT:-8101}:18001"
+    volumes:
+      - ./server/src:/app/server/src:ro
+      - ./server/migrations:/app/server/migrations:ro
     networks:
       - default
       - han-studio
@@ -35,6 +38,9 @@ services:
       VITE_API_PROXY_TARGET: http://han-backend:8001
     ports:
       - "127.0.0.1:${HAN_CLIENT_PORT:-5173}:5173"
+    volumes:
+      - ./client:/app
+      - /app/node_modules
     depends_on:
       - han-backend
     restart: unless-stopped

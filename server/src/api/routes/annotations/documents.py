@@ -18,7 +18,7 @@ from api.routes.annotations.access import (
     build_annotation_access_error_response,
 )
 from api.routes.documents.error_mapping import MetadataErrorMapper
-from dependencies import (
+from dependencies.api import (
     get_annotation_entity_search,
     get_annotation_publisher,
     get_annotation_store,

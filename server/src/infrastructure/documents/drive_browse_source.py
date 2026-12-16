@@ -58,6 +58,15 @@ class DocumentDriveBrowseSourceMsGraph(DocumentDriveBrowseSource):
     async def can_access_item(self, location: GroupDriveLocation, item_id: str) -> bool:
         return await self._get_accessible_item(location, item_id) is not None
 
+    async def get_accessible_file_name(self, drive_id: str, item_id: str) -> str | None:
+        """Check a known file identity directly with the delegated reader."""
+        if drive_id in {"", ".", ".."} or item_id in {"", ".", ".."}:
+            return None
+        item = await self._get_access_item(drive_id, item_id)
+        if item is None or item.file is None or item.folder is not None:
+            return None
+        return item.name
+
     @override
     async def get_accessible_item(
         self, location: GroupDriveLocation, item_id: str
