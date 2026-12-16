@@ -67,7 +67,7 @@ def _build_given(parameters: dict[str, object]) -> str:
     return "given " + ", ".join(f"${name}: string" for name in parameters) + ";"
 
 
-def _build_target_pattern(
+def build_annotation_target_pattern(
     target: AnnotationGraphEntity | AnnotationGraphRelation,
 ) -> tuple[str, str, dict[str, object]]:
     """Return player matches, target declaration, and parameterized identities."""
@@ -96,7 +96,7 @@ def _build_target_pattern(
 
 
 def _build_fact_pattern(fact: AnnotationGraphFact) -> tuple[str, dict[str, object]]:
-    players, declaration, parameters = _build_target_pattern(fact.target)
+    players, declaration, parameters = build_annotation_target_pattern(fact.target)
     pattern = players + declaration
     if fact.attribute is not None:
         if fact.attribute not in _ATTRIBUTES or fact.value is None:
@@ -140,7 +140,7 @@ def read_annotation_provenance(
     for target in {change.fact.target for change in changes}:
         if target.kind not in _PROVENANCE_TYPES:
             continue
-        players, declaration, parameters = _build_target_pattern(target)
+        players, declaration, parameters = build_annotation_target_pattern(target)
         for row in rows(
             transaction,
             f"""{_build_given(parameters)} match {players}{declaration}
@@ -254,7 +254,7 @@ def _ensure_relation(
             raise AnnotationPublicationConflict(
                 "Annotation role player no longer exists"
             )
-    players, declaration, parameters = _build_target_pattern(target)
+    players, declaration, parameters = build_annotation_target_pattern(target)
     declaration = declaration.replace("isa!", "isa")
     if target.kind in _PROVENANCE_RELATIONS:
         parameters["owned_id"] = _build_relation_provenance(target)
@@ -272,7 +272,7 @@ def _ensure_attribute(transaction: Transaction, change: AnnotationGraphChange) -
     fact = change.fact
     if fact.attribute not in _ATTRIBUTES or fact.value is None:
         raise AnnotationPublicationConflict("Annotation attribute is invalid")
-    players, declaration, parameters = _build_target_pattern(fact.target)
+    players, declaration, parameters = build_annotation_target_pattern(fact.target)
     pattern = players + declaration
     if not _fact_exists(transaction, AnnotationGraphFact(target=fact.target)):
         raise AnnotationPublicationConflict(
@@ -319,7 +319,7 @@ def _ensure_metadata(
         raise AnnotationPublicationConflict(
             "Annotation metadata target no longer exists"
         )
-    players, declaration, parameters = _build_target_pattern(fact.target)
+    players, declaration, parameters = build_annotation_target_pattern(fact.target)
     parameters.update(
         metadata_key=fact.metadata_key, value=fact.value, editor_id=editor_id
     )

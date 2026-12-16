@@ -10,7 +10,7 @@ from starlette.responses import JSONResponse, Response
 
 from api.errors import PublicError, log_api_failure
 from api.routes.documents.error_mapping import MetadataErrorMapper
-from dependencies import (
+from dependencies.api import (
     get_annotation_entity_search,
     get_annotation_publisher,
     get_current_graph_user_id,

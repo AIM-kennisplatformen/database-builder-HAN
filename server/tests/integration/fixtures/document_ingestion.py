@@ -11,7 +11,6 @@ from huggingface_hub import constants as huggingface_constants
 from psycopg_pool import AsyncConnectionPool
 from vcr.cassette import Cassette
 
-import main
 from config import config
 from domain.models.documents.ingestion import (
     DocumentFileIngestSelection,
@@ -23,6 +22,7 @@ from infrastructure.documents.vector_store.typedb import (
     TypeDbIngestedDocumentStore,
 )
 from infrastructure.documents.writer.postgres import DocumentWriterPostgres
+from state import get_application_state
 
 
 @pytest.fixture(scope="session")
@@ -98,7 +98,7 @@ def ingested_document_store(
 ) -> TypeDbIngestedDocumentStore:
     _ = api_client
 
-    store = main.app.state.ingested_document_store
+    store = get_application_state().ingested_document_store
     assert isinstance(store, TypeDbIngestedDocumentStore)
     return store
 

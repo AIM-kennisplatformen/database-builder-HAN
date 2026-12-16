@@ -9,13 +9,11 @@ import anyio
 import httpx
 import pytest
 from psycopg import AsyncConnection
-from psycopg_pool import AsyncConnectionPool
 from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
 import infrastructure.employees.store.typedb as employee_writer_module
-import main
 from domain.models.employee import (
     Employee,
     EmployeeSelfReportedDetails,
@@ -28,6 +26,7 @@ from infrastructure.employees.store.profile_publication import (
 from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.shared.postgres.graph_provenance import finalize_publication
 from infrastructure.shared.typedb.client import TypeDbClient
+from state import get_application_state
 
 
 @pytest.mark.anyio
@@ -475,7 +474,7 @@ async def test_employee_sync_preserves_graph_after_interrupted_completion(
     )
     assert await cursor.fetchone() == (0,)
 
-    pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
+    pool = get_application_state().postgres_pool
     with closing(TypeDbClient()) as typedb_client:
         directory = EmployeeDirectoryTypeDb(typedb_client, pool)
         profiles = EmployeeProfilePublicationTypeDb(typedb_client, pool, directory)
@@ -564,7 +563,7 @@ def parse_sse(body: str) -> list[tuple[str, dict[str, object]]]:
 async def published_employees() -> list[Employee]:
     with closing(TypeDbClient()) as typedb_client:
         directory = EmployeeDirectoryTypeDb(
-            typedb_client, cast(AsyncConnectionPool, main.app.state.postgres_pool)
+            typedb_client, get_application_state().postgres_pool
         )
         with typedb_client.sync_transaction(TransactionType.READ) as transaction:
             answer = transaction.query(

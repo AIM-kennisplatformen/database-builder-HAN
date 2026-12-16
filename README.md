@@ -16,6 +16,10 @@ docker compose up -d --build han-backend han-frontend
 ```
 
 Open the frontend at `http://localhost:5173` or the API at `http://localhost:8001`.
+Compose mounts the backend source and frontend project from the local checkout.
+Uvicorn reloads on Python source changes, and Vite updates the frontend as you edit.
+Rebuild the backend image after changing its Python dependencies.
+After changing frontend dependencies, run `docker compose up -d --build --renew-anon-volumes han-frontend` to refresh its `node_modules` volume.
 Stop a host-native HAN API before switching the same databases to the container.
 Set `HAN_API_PORT` if another application uses port `8001`.
 Studio joins the `han-studio` Docker network and reaches HAN at `http://han-backend:8001` regardless of the published API port.

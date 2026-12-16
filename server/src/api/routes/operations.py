@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from dependencies import get_current_graph_user_id, get_operation_run_reader
+from dependencies.api import get_current_graph_user_id, get_operation_run_reader
 from domain.ports.operation_run_store import OperationRunReader
 
 router = APIRouter(prefix="/api/v1/operations", tags=["Operations"])

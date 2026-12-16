@@ -1,7 +1,8 @@
-from typing import Annotated, Literal, Protocol, overload
+"""Dependencies for the FastAPI routes."""
+
+from typing import Annotated, Literal, overload
 
 from fastapi import Depends, HTTPException
-from fastapi.requests import Request
 from msgraph.graph_service_client import GraphServiceClient
 from psycopg_pool import AsyncConnectionPool
 
@@ -27,46 +28,21 @@ from infrastructure.annotations.project import ProjectAnnotationStorePostgres
 from infrastructure.annotations.publisher import AnnotationPublisherPostgres
 from infrastructure.annotations.store import AnnotationStorePostgres
 from infrastructure.annotations.workspace import StandaloneAnnotationStorePostgres
-from infrastructure.employees.directory import EmployeeDirectoryTypeDb
 from infrastructure.employees.name_source import EmployeeNameSourceMsGraph
-from infrastructure.employees.store.profile_publication import (
-    EmployeeProfilePublicationTypeDb,
-)
 from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.operation_run_store import OperationRunReaderPostgres
 from infrastructure.ubwfris.parser.ib_parser import UbwfrisIbExcelParser
 from infrastructure.ubwfris.parser.rha_parser import UbwfrisRhaExcelParser
 from infrastructure.ubwfris.store.typedb import UbwfrisWriterTypeDb
-from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
+from state import get_application_state
 
 
-class ApplicationState(Protocol):
-    employee_source: EmployeeSource
-    graph_client: GraphServiceClient
-    postgres_pool: AsyncConnectionPool
-    document_source: DocumentSource
-    docling_content_processor: ContentProcessor
-    document_vectorizer: DocumentVectorizer
-    document_vector_store: DocumentVectorStore
-    ingested_document_store: IngestedDocumentStore
-    document_ingestion_store: DocumentWriter
-    employee_directory: EmployeeDirectoryTypeDb
-    employee_profiles: EmployeeProfilePublicationTypeDb
-    workbook_graph: WorkbookGraphTypeDb
-    annotation_entity_search: AnnotationEntitySearchTypeDb
-    annotation_publisher: AnnotationPublisherPostgres
+def get_employee_source() -> EmployeeSource:
+    return get_application_state().employee_source
 
 
-def _state(request: Request) -> ApplicationState:
-    return request.app.state
-
-
-def get_employee_source(request: Request) -> EmployeeSource:
-    return _state(request).employee_source
-
-
-def get_postgres_pool(request: Request) -> AsyncConnectionPool:
-    return _state(request).postgres_pool
+def get_postgres_pool() -> AsyncConnectionPool:
+    return get_application_state().postgres_pool
 
 
 def get_annotation_store(
@@ -81,12 +57,12 @@ def get_standalone_annotation_store(
     return StandaloneAnnotationStorePostgres(pool)
 
 
-def get_annotation_entity_search(request: Request) -> AnnotationEntitySearchTypeDb:
-    return _state(request).annotation_entity_search
+def get_annotation_entity_search() -> AnnotationEntitySearchTypeDb:
+    return get_application_state().annotation_entity_search
 
 
-def get_annotation_publisher(request: Request) -> AnnotationPublisherPostgres:
-    return _state(request).annotation_publisher
+def get_annotation_publisher() -> AnnotationPublisherPostgres:
+    return get_application_state().annotation_publisher
 
 
 def get_project_annotation_store(
@@ -103,16 +79,14 @@ def get_operation_run_reader(
 
 def get_employee_store(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> EmployeeWriter:
-    return EmployeeWriterTypeDb(pool, _state(request).employee_profiles)
+    return EmployeeWriterTypeDb(pool, get_application_state().employee_profiles)
 
 
 def get_employee_data_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> EmployeeDataDeleter:
-    return EmployeeWriterTypeDb(pool, _state(request).employee_profiles)
+    return EmployeeWriterTypeDb(pool, get_application_state().employee_profiles)
 
 
 def get_ubwfris_ib_parser() -> UbwfrisParser[IbRow]:
@@ -126,7 +100,6 @@ def get_ubwfris_rha_parser() -> UbwfrisParser[RhaRow]:
 @overload
 def _create_ubwfris_writer(
     pool: AsyncConnectionPool,
-    request: Request,
     row_type: Literal["ib"],
 ) -> UbwfrisWriterTypeDb[IbRow]: ...
 
@@ -134,17 +107,15 @@ def _create_ubwfris_writer(
 @overload
 def _create_ubwfris_writer(
     pool: AsyncConnectionPool,
-    request: Request,
     row_type: Literal["rha"],
 ) -> UbwfrisWriterTypeDb[RhaRow]: ...
 
 
 def _create_ubwfris_writer(
     pool: AsyncConnectionPool,
-    request: Request,
     row_type: Literal["ib", "rha"],
 ) -> UbwfrisWriterTypeDb[IbRow] | UbwfrisWriterTypeDb[RhaRow]:
-    state = _state(request)
+    state = get_application_state()
     writer_type = (
         UbwfrisWriterTypeDb[IbRow] if row_type == "ib" else UbwfrisWriterTypeDb[RhaRow]
     )
@@ -161,62 +132,58 @@ def _create_ubwfris_writer(
 
 def get_ubwfris_ib_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> UbwfrisWriter[IbRow]:
-    return _create_ubwfris_writer(pool, request, "ib")
+    return _create_ubwfris_writer(pool, "ib")
 
 
 def get_ubwfris_rha_writer(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> UbwfrisWriter[RhaRow]:
-    return _create_ubwfris_writer(pool, request, "rha")
+    return _create_ubwfris_writer(pool, "rha")
 
 
 def get_ubwfris_ib_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    return _create_ubwfris_writer(pool, request, "ib")
+    return _create_ubwfris_writer(pool, "ib")
 
 
 def get_ubwfris_rha_deleter(
     pool: Annotated[AsyncConnectionPool, Depends(get_postgres_pool)],
-    request: Request,
 ) -> UbwfrisSnapshotDeleter:
-    return _create_ubwfris_writer(pool, request, "rha")
+    return _create_ubwfris_writer(pool, "rha")
 
 
-def get_document_source(request: Request) -> DocumentSource:
-    return _state(request).document_source
+def get_document_source() -> DocumentSource:
+    return get_application_state().document_source
 
 
-def get_document_ingestion_store(request: Request) -> DocumentWriter:
-    return _state(request).document_ingestion_store
+def get_document_ingestion_store() -> DocumentWriter:
+    return get_application_state().document_ingestion_store
 
 
-def get_document_content_processor(request: Request) -> ContentProcessor:
-    return _state(request).docling_content_processor
+def get_document_content_processor() -> ContentProcessor:
+    return get_application_state().docling_content_processor
 
 
-def get_document_vectorizer(request: Request) -> DocumentVectorizer:
-    return _state(request).document_vectorizer
+def get_document_vectorizer() -> DocumentVectorizer:
+    return get_application_state().document_vectorizer
 
 
-def get_document_vector_store(request: Request) -> DocumentVectorStore:
-    return _state(request).document_vector_store
+def get_document_vector_store() -> DocumentVectorStore:
+    return get_application_state().document_vector_store
 
 
-def get_ingested_document_store(request: Request) -> IngestedDocumentStore:
-    return _state(request).ingested_document_store
+def get_ingested_document_store() -> IngestedDocumentStore:
+    return get_application_state().ingested_document_store
 
 
-def get_group_drive_source(request: Request) -> GroupDriveSource:
-    return _state(request).document_source
+def get_group_drive_source() -> GroupDriveSource:
+    return get_application_state().document_source
 
 
-def get_graph_client(request: Request) -> GraphServiceClient:
-    return _state(request).graph_client
+def get_graph_client() -> GraphServiceClient:
+    return get_application_state().graph_client
 
 
 async def get_current_graph_user_id(

@@ -42,7 +42,7 @@ Studio authenticates backchannel requests with a service key.
 The encryption key stays in HAN and is independent of the service key.
 Studio sends the encrypted token back for identity resolution, and Microsoft Graph credentials stay within the application that acquired them.
 
-For the planned MCP flow, the reader identity must match `GET /me` under the credential used for downstream Graph reads.
+For MCP expertise search, the reader identity must match `GET /me` under the credential used for downstream Graph reads.
 An invalid identity, a mismatch, or a failed access check prevents the tool from returning protected data.
 The Studio sign-in flow establishes identity for this check, and downstream retrieval still needs its own delegated authorization. [Access-first search](#access-first-search)
 

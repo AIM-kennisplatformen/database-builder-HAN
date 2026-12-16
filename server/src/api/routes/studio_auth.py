@@ -1,22 +1,21 @@
 from asyncio import run, to_thread
-from hmac import compare_digest
 from threading import Lock
 from time import time
-from typing import Annotated
 
 from azure.identity import InteractiveBrowserCredential
-from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, HTTPException, Response
 from msgraph import GraphServiceClient
 from pydantic import BaseModel, Field
 
 from config import config
+from dependencies.studio_auth import (
+    STUDIO_TOKEN_LIFETIME,
+    StudioTokenCipher,
+    decrypt_studio_identity,
+)
 
 router = APIRouter(prefix="/api/v1/studio/auth", tags=["Studio authentication"])
 _sign_in_lock = Lock()
-_token_lifetime = 3600
-_studio_bearer = HTTPBearer(scheme_name="StudioServiceKey", auto_error=False)
 
 
 class StudioIdentityResponse(BaseModel):
@@ -30,30 +29,6 @@ class StudioSignInResponse(StudioIdentityResponse):
 
 class StudioIdentityResolveRequestBody(BaseModel):
     identity_token: str = Field(min_length=1, max_length=2048)
-
-
-async def get_studio_token_cipher(
-    authorization: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(_studio_bearer)
-    ],
-) -> Fernet:
-    settings = config.studio_auth
-    if settings.service_key is None or settings.encryption_key is None:
-        raise HTTPException(status_code=404)
-    if authorization is None or not compare_digest(
-        authorization.credentials.encode(),
-        settings.service_key.get_secret_value().encode(),
-    ):
-        raise HTTPException(status_code=401, detail="Invalid Studio service credential")
-    try:
-        return Fernet(settings.encryption_key.get_secret_value().encode())
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=503, detail="Invalid HAN encryption configuration"
-        ) from exc
-
-
-StudioTokenCipher = Annotated[Fernet, Depends(get_studio_token_cipher)]
 
 
 async def identify_studio_user() -> str:
@@ -96,7 +71,7 @@ async def issue_studio_token(
     return StudioSignInResponse(
         user_id=user_id,
         identity_token=cipher.encrypt_at_time(user_id.encode(), issued_at).decode(),
-        expires_at=issued_at + _token_lifetime,
+        expires_at=issued_at + STUDIO_TOKEN_LIFETIME,
     )
 
 
@@ -106,11 +81,6 @@ async def resolve_studio_identity(
     cipher: StudioTokenCipher,
     response: Response,
 ) -> StudioIdentityResponse:
-    try:
-        user_id = cipher.decrypt(body.identity_token, ttl=_token_lifetime).decode()
-    except (InvalidToken, ValueError) as exc:
-        raise HTTPException(
-            status_code=401, detail="Invalid or expired Studio identity token"
-        ) from exc
+    user_id = decrypt_studio_identity(body.identity_token, cipher)
     response.headers["Cache-Control"] = "no-store"
     return StudioIdentityResponse(user_id=user_id)

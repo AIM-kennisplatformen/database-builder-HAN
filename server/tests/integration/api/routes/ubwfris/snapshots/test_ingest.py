@@ -9,13 +9,11 @@ import httpx
 import pytest
 from openpyxl import Workbook, load_workbook
 from psycopg import AsyncConnection, sql
-from psycopg_pool import AsyncConnectionPool
 from typedb.api.answer.concept_row import ConceptRow
 from typedb.driver import TransactionType
 from vcr.cassette import Cassette
 
 import infrastructure.ubwfris.store.typedb as workbook_writer_module
-import main
 from infrastructure.employees.directory import EmployeeDirectoryTypeDb
 from infrastructure.employees.store.profile_publication import (
     EmployeeProfilePublicationTypeDb,
@@ -24,6 +22,7 @@ from infrastructure.employees.store.typedb import EmployeeWriterTypeDb
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.graph_ids import stable_graph_id
 from infrastructure.ubwfris.store.workbook_graph import WorkbookGraphTypeDb
+from state import get_application_state
 
 
 @pytest.mark.anyio
@@ -742,7 +741,7 @@ async def test_workbook_startup_recovers_graph_commit_before_postgres_completion
         stored_plan[0][1]["facts"]
     )
 
-    pool = cast(AsyncConnectionPool, main.app.state.postgres_pool)
+    pool = get_application_state().postgres_pool
     with closing(TypeDbClient()) as typedb_client:
         directory = EmployeeDirectoryTypeDb(typedb_client, pool)
         profiles = EmployeeProfilePublicationTypeDb(typedb_client, pool, directory)
