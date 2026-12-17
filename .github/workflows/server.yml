@@ -60,6 +60,8 @@ jobs:
         id: databases
         working-directory: .
         run: |
+          # Compose cleanup also reads the backend service's env_file.
+          cp .env.test .env
           docker compose --env-file .env.test up \
           --detach \
           --wait \
