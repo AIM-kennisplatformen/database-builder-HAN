@@ -41,6 +41,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studio/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue Studio Token */
+        post: operations["issue_studio_token_api_v1_studio_auth_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studio/auth/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Studio Identity */
+        post: operations["resolve_studio_identity_api_v1_studio_auth_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Standalone Annotations */
+        get: operations["list_standalone_annotations_api_v1_annotations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Standalone Annotation Entities */
+        get: operations["search_standalone_annotation_entities_api_v1_annotations_entities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/entities/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve Standalone Annotation Entity */
+        get: operations["resolve_standalone_annotation_entity_api_v1_annotations_entities_resolve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/{annotation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Standalone Annotation */
+        get: operations["get_standalone_annotation_api_v1_annotations__annotation_id__get"];
+        /** Save Standalone Annotation */
+        put: operations["save_standalone_annotation_api_v1_annotations__annotation_id__put"];
+        post?: never;
+        /** Delete Standalone Annotation */
+        delete: operations["delete_standalone_annotation_api_v1_annotations__annotation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ubwfris/snapshots/ib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import an IB workbook snapshot
+         * @description Import an IB workbook and return its completed snapshot and operation IDs.
+         */
+        post: operations["upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ubwfris/snapshots/rha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import an RHA workbook snapshot
+         * @description Import an RHA workbook and return its completed snapshot and operation IDs.
+         */
+        post: operations["upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/groups/drives": {
         parameters: {
             query?: never;
@@ -69,6 +213,23 @@ export interface paths {
         get: operations["list_drive_children_endpoint_api_v1_documents_groups__group_id__drives__drive_id__children_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/groups/{group_id}/ingestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest selected documents from a member group's drives */
+        post: operations["ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -202,23 +363,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/documents/groups/{group_id}/ingestion": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ingest selected documents from a member group's drives */
-        post: operations["ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/documents/groups/{group_id}/project-annotation": {
         parameters: {
             query?: never;
@@ -255,116 +399,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Standalone Annotations */
-        get: operations["list_standalone_annotations_api_v1_annotations_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotations/entities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search Standalone Annotation Entities */
-        get: operations["search_standalone_annotation_entities_api_v1_annotations_entities_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotations/entities/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Resolve Standalone Annotation Entity */
-        get: operations["resolve_standalone_annotation_entity_api_v1_annotations_entities_resolve_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotations/{annotation_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Standalone Annotation */
-        get: operations["get_standalone_annotation_api_v1_annotations__annotation_id__get"];
-        /** Save Standalone Annotation */
-        put: operations["save_standalone_annotation_api_v1_annotations__annotation_id__put"];
-        post?: never;
-        /** Delete Standalone Annotation */
-        delete: operations["delete_standalone_annotation_api_v1_annotations__annotation_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ubwfris/snapshots/ib": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import an IB workbook snapshot
-         * @description Import an IB workbook and return its completed snapshot and operation IDs.
-         */
-        post: operations["upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ubwfris/snapshots/rha": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import an RHA workbook snapshot
-         * @description Import an RHA workbook and return its completed snapshot and operation IDs.
-         */
-        post: operations["upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -374,7 +408,7 @@ export interface components {
             error: components["schemas"]["PublicError"];
         };
         /** AnnotationContactCard */
-        AnnotationContactCard: {
+        "AnnotationContactCard-Output": {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -390,17 +424,17 @@ export interface components {
             website?: string | null;
         };
         /** AnnotationContactChannel */
-        AnnotationContactChannel: {
+        "AnnotationContactChannel-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "contact_channel";
-            information: components["schemas"]["AnnotationReference_Literal__contact_card___"];
-            contactable: components["schemas"]["AnnotationReference_Literal__person____project____organization___"];
+            information: components["schemas"]["AnnotationReference_Literal__contact_card___-Output"];
+            contactable: components["schemas"]["AnnotationReference_Literal__person____project____organization___-Output"];
         };
         /** AnnotationDocument */
-        AnnotationDocument: {
+        "AnnotationDocument-Output": {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -414,36 +448,36 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationDocumentContribution */
-        AnnotationDocumentContribution: {
+        "AnnotationDocumentContribution-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "authoring" | "document_contribution";
-            document: components["schemas"]["AnnotationReference_Literal__document___"];
-            person: components["schemas"]["AnnotationReference_Literal__person___"];
+            document: components["schemas"]["AnnotationReference_Literal__document___-Output"];
+            person: components["schemas"]["AnnotationReference_Literal__person___-Output"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationEmployment */
-        AnnotationEmployment: {
+        "AnnotationEmployment-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "employment";
-            employee: components["schemas"]["AnnotationReference_Literal__person___"];
-            employer: components["schemas"]["AnnotationReference_Literal__organization___"];
+            employee: components["schemas"]["AnnotationReference_Literal__person___-Output"];
+            employer: components["schemas"]["AnnotationReference_Literal__organization___-Output"];
             /** Job Title */
             job_title?: string | null;
         };
-        AnnotationEntity: components["schemas"]["AnnotationPerson"] | components["schemas"]["AnnotationContactCard"] | components["schemas"]["AnnotationProject"] | components["schemas"]["AnnotationDocument"] | components["schemas"]["AnnotationTopic"];
+        "AnnotationEntity-Output": components["schemas"]["AnnotationPerson-Output"] | components["schemas"]["AnnotationContactCard-Output"] | components["schemas"]["AnnotationProject-Output"] | components["schemas"]["AnnotationDocument-Output"] | components["schemas"]["AnnotationTopic-Output"];
         /** AnnotationEntityMatchResponse */
         AnnotationEntityMatchResponse: {
             kind: components["schemas"]["AnnotationEntitySearchKind"];
@@ -461,7 +495,7 @@ export interface components {
         AnnotationEntitySearchKind: components["schemas"]["AnnotationNamedEntityKind"] | "document";
         AnnotationId: string;
         /** AnnotationMetadata */
-        AnnotationMetadata: {
+        "AnnotationMetadata-Output": {
             /** Key */
             key: string;
             /** Value */
@@ -470,20 +504,22 @@ export interface components {
         /** @enum {string} */
         AnnotationNamedEntityKind: "person" | "project" | "topic" | "organization" | "contact_card";
         /** AnnotationPayload */
-        AnnotationPayload: {
+        "AnnotationPayload-Output": {
             /**
              * Entities
              * @default []
              */
-            entities: components["schemas"]["AnnotationEntity"][];
+            entities: components["schemas"]["AnnotationEntity-Output"][];
             /**
              * Relations
              * @default []
              */
-            relations: components["schemas"]["AnnotationRelation"][];
+            relations: components["schemas"]["AnnotationRelation-Output"][];
         };
+        "AnnotationPayloadValue-Input": components["schemas"]["serialization__annotations__AnnotationPayload-Input"];
+        "AnnotationPayloadValue-Output": components["schemas"]["AnnotationPayload-Output"];
         /** AnnotationPerson */
-        AnnotationPerson: {
+        "AnnotationPerson-Output": {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -501,10 +537,10 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationProject */
-        AnnotationProject: {
+        "AnnotationProject-Output": {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -522,52 +558,52 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationProjectMaterial */
-        AnnotationProjectMaterial: {
+        "AnnotationProjectMaterial-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_material";
-            project: components["schemas"]["AnnotationReference_Literal__project___"];
-            document: components["schemas"]["AnnotationReference_Literal__document___"];
+            project: components["schemas"]["AnnotationReference_Literal__project___-Output"];
+            document: components["schemas"]["AnnotationReference_Literal__document___-Output"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationProjectParticipation */
-        AnnotationProjectParticipation: {
+        "AnnotationProjectParticipation-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_management" | "project_participation";
-            project: components["schemas"]["AnnotationReference_Literal__project___"];
-            person: components["schemas"]["AnnotationReference_Literal__person___"];
+            project: components["schemas"]["AnnotationReference_Literal__project___-Output"];
+            person: components["schemas"]["AnnotationReference_Literal__person___-Output"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationProjectStructure */
-        AnnotationProjectStructure: {
+        "AnnotationProjectStructure-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_structure";
-            parent: components["schemas"]["AnnotationReference_Literal__project___"];
-            child: components["schemas"]["AnnotationReference_Literal__project___"];
+            parent: components["schemas"]["AnnotationReference_Literal__project___-Output"];
+            child: components["schemas"]["AnnotationReference_Literal__project___-Output"];
         };
         /** @enum {string} */
         AnnotationReferenceSource: "local" | "graph";
         /** AnnotationReference[Literal['contact_card']] */
-        AnnotationReference_Literal__contact_card___: {
+        "AnnotationReference_Literal__contact_card___-Output": {
             /**
              * Kind
              * @constant
@@ -577,7 +613,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['document']] */
-        AnnotationReference_Literal__document___: {
+        "AnnotationReference_Literal__document___-Output": {
             /**
              * Kind
              * @constant
@@ -587,7 +623,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['organization']] */
-        AnnotationReference_Literal__organization___: {
+        "AnnotationReference_Literal__organization___-Output": {
             /**
              * Kind
              * @constant
@@ -597,7 +633,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person']] */
-        AnnotationReference_Literal__person___: {
+        "AnnotationReference_Literal__person___-Output": {
             /**
              * Kind
              * @constant
@@ -607,7 +643,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person', 'project', 'document']] */
-        AnnotationReference_Literal__person____project____document___: {
+        "AnnotationReference_Literal__person____project____document___-Output": {
             /**
              * Kind
              * @enum {string}
@@ -617,7 +653,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person', 'project', 'organization']] */
-        AnnotationReference_Literal__person____project____organization___: {
+        "AnnotationReference_Literal__person____project____organization___-Output": {
             /**
              * Kind
              * @enum {string}
@@ -627,7 +663,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['project']] */
-        AnnotationReference_Literal__project___: {
+        "AnnotationReference_Literal__project___-Output": {
             /**
              * Kind
              * @constant
@@ -637,7 +673,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['topic']] */
-        AnnotationReference_Literal__topic___: {
+        "AnnotationReference_Literal__topic___-Output": {
             /**
              * Kind
              * @constant
@@ -646,10 +682,10 @@ export interface components {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
         };
-        AnnotationRelation: components["schemas"]["AnnotationContactChannel"] | components["schemas"]["AnnotationEmployment"] | components["schemas"]["AnnotationProjectStructure"] | components["schemas"]["AnnotationProjectMaterial"] | components["schemas"]["AnnotationDocumentContribution"] | components["schemas"]["AnnotationProjectParticipation"] | components["schemas"]["AnnotationTopicAssignment"];
+        "AnnotationRelation-Output": components["schemas"]["AnnotationContactChannel-Output"] | components["schemas"]["AnnotationEmployment-Output"] | components["schemas"]["AnnotationProjectStructure-Output"] | components["schemas"]["AnnotationProjectMaterial-Output"] | components["schemas"]["AnnotationDocumentContribution-Output"] | components["schemas"]["AnnotationProjectParticipation-Output"] | components["schemas"]["AnnotationTopicAssignment-Output"];
         /** AnnotationResponse */
         AnnotationResponse: {
-            payload: components["schemas"]["AnnotationPayload"];
+            payload: components["schemas"]["AnnotationPayloadValue-Output"];
             /** Edited By */
             edited_by: string;
             /**
@@ -660,12 +696,12 @@ export interface components {
         };
         /** AnnotationSaveRequestBody */
         AnnotationSaveRequestBody: {
-            payload: components["schemas"]["AnnotationPayload"];
+            payload: components["schemas"]["AnnotationPayloadValue-Input"];
             /** Edited At */
             edited_at: string | null;
         };
         /** AnnotationTopic */
-        AnnotationTopic: {
+        "AnnotationTopic-Output": {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -679,17 +715,17 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata"][];
+            metadata: components["schemas"]["AnnotationMetadata-Output"][];
         };
         /** AnnotationTopicAssignment */
-        AnnotationTopicAssignment: {
+        "AnnotationTopicAssignment-Output": {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "competency" | "interest" | "responsibility" | "topic_assignment";
-            topic: components["schemas"]["AnnotationReference_Literal__topic___"];
-            subject: components["schemas"]["AnnotationReference_Literal__person____project____document___"];
+            topic: components["schemas"]["AnnotationReference_Literal__topic___-Output"];
+            subject: components["schemas"]["AnnotationReference_Literal__person____project____document___-Output"];
         };
         /** Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post */
         Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post: {
@@ -707,22 +743,11 @@ export interface components {
              */
             file: string;
         };
-        /** DocumentDefaultsPayload */
-        DocumentDefaultsPayload: {
-            /**
-             * Entities
-             * @default []
-             */
-            entities: components["schemas"]["AnnotationEntity"][];
-            /**
-             * Relations
-             * @default []
-             */
-            relations: components["schemas"]["AnnotationRelation"][];
-        };
+        "DocumentDefaultsPayloadValue-Input": components["schemas"]["serialization__annotations__AnnotationPayload-Input"];
+        "DocumentDefaultsPayloadValue-Output": components["schemas"]["AnnotationPayload-Output"];
         /** DocumentDefaultsResponse */
         DocumentDefaultsResponse: {
-            payload: components["schemas"]["DocumentDefaultsPayload"];
+            payload: components["schemas"]["DocumentDefaultsPayloadValue-Output"];
             /** Edited By */
             edited_by: string;
             /**
@@ -733,7 +758,7 @@ export interface components {
         };
         /** DocumentDefaultsSaveRequestBody */
         DocumentDefaultsSaveRequestBody: {
-            payload: components["schemas"]["DocumentDefaultsPayload"];
+            payload: components["schemas"]["DocumentDefaultsPayloadValue-Input"];
             /** Edited At */
             edited_at: string | null;
         };
@@ -808,7 +833,7 @@ export interface components {
             folder_id: string;
             /** Folder Name */
             folder_name: string;
-            payload: components["schemas"]["AnnotationPayload"];
+            payload: components["schemas"]["AnnotationPayloadValue-Output"];
         };
         /** OperationRunResponse */
         OperationRunResponse: {
@@ -914,13 +939,13 @@ export interface components {
             published_at: string | null;
             /** Published Revision At */
             published_revision_at: string | null;
-            payload: components["schemas"]["AnnotationPayload"];
+            payload: components["schemas"]["AnnotationPayloadValue-Output"];
         };
         /** StandaloneAnnotationSaveRequestBody */
         StandaloneAnnotationSaveRequestBody: {
             /** Name */
             name: string;
-            payload: components["schemas"]["AnnotationPayload"];
+            payload: components["schemas"]["AnnotationPayloadValue-Input"];
             /** Edited At */
             edited_at: string | null;
         };
@@ -946,6 +971,25 @@ export interface components {
             published_at: string | null;
             /** Published Revision At */
             published_revision_at: string | null;
+        };
+        /** StudioIdentityResolveRequestBody */
+        StudioIdentityResolveRequestBody: {
+            /** Identity Token */
+            identity_token: string;
+        };
+        /** StudioIdentityResponse */
+        StudioIdentityResponse: {
+            /** User Id */
+            user_id: string;
+        };
+        /** StudioSignInResponse */
+        StudioSignInResponse: {
+            /** User Id */
+            user_id: string;
+            /** Identity Token */
+            identity_token: string;
+            /** Expires At */
+            expires_at: number;
         };
         /** UbwfrisIngestResponse */
         UbwfrisIngestResponse: {
@@ -984,6 +1028,581 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** AnnotationContactCard */
+        domain__models__annotations__payload__AnnotationContactCard: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "contact_card";
+            /** Mail */
+            mail?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Website */
+            website?: string | null;
+        };
+        /** AnnotationContactChannel */
+        domain__models__annotations__payload__AnnotationContactChannel: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "contact_channel";
+            information: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__contact_card___"];
+            contactable: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___"];
+        };
+        /** AnnotationDocument */
+        domain__models__annotations__payload__AnnotationDocument: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "document";
+            /** Title */
+            title?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationDocumentContribution */
+        domain__models__annotations__payload__AnnotationDocumentContribution: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "document_contribution" | "authoring";
+            document: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__document___"];
+            person: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationEmployment */
+        domain__models__annotations__payload__AnnotationEmployment: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "employment";
+            employee: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
+            employer: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__organization___"];
+            /** Job Title */
+            job_title?: string | null;
+        };
+        domain__models__annotations__payload__AnnotationEntity: components["schemas"]["domain__models__annotations__payload__AnnotationPerson"] | components["schemas"]["domain__models__annotations__payload__AnnotationContactCard"] | components["schemas"]["domain__models__annotations__payload__AnnotationProject"] | components["schemas"]["domain__models__annotations__payload__AnnotationDocument"] | components["schemas"]["domain__models__annotations__payload__AnnotationTopic"];
+        /** AnnotationMetadata */
+        domain__models__annotations__payload__AnnotationMetadata: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
+        /** AnnotationPayload */
+        domain__models__annotations__payload__AnnotationPayload: {
+            /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["domain__models__annotations__payload__AnnotationEntity"][];
+            /**
+             * Relations
+             * @default []
+             */
+            relations: components["schemas"]["domain__models__annotations__payload__AnnotationRelation"][];
+        };
+        /** AnnotationPerson */
+        domain__models__annotations__payload__AnnotationPerson: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "person";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
+            /** Given Name */
+            given_name?: string | null;
+            /** Surname */
+            surname?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationProject */
+        domain__models__annotations__payload__AnnotationProject: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "project";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Id Manual */
+            project_id_manual?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectMaterial */
+        domain__models__annotations__payload__AnnotationProjectMaterial: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "project_material";
+            project: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
+            document: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__document___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectParticipation */
+        domain__models__annotations__payload__AnnotationProjectParticipation: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "project_participation" | "project_management";
+            project: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
+            person: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectStructure */
+        domain__models__annotations__payload__AnnotationProjectStructure: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "project_structure";
+            parent: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
+            child: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__contact_card___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "contact_card";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__document___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "document";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__organization___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "organization";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__person___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "person";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "project" | "document";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "project" | "organization";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__project___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "project";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        /** AnnotationReference */
+        domain__models__annotations__payload__AnnotationReference_Literal__topic___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "topic";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+        };
+        domain__models__annotations__payload__AnnotationRelation: components["schemas"]["domain__models__annotations__payload__AnnotationContactChannel"] | components["schemas"]["domain__models__annotations__payload__AnnotationEmployment"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectStructure"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectMaterial"] | components["schemas"]["domain__models__annotations__payload__AnnotationDocumentContribution"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectParticipation"] | components["schemas"]["domain__models__annotations__payload__AnnotationTopicAssignment"];
+        /** AnnotationTopic */
+        domain__models__annotations__payload__AnnotationTopic: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "topic";
+            /** Topic Name */
+            topic_name?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
+        };
+        /** AnnotationTopicAssignment */
+        domain__models__annotations__payload__AnnotationTopicAssignment: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "topic_assignment" | "competency" | "interest" | "responsibility";
+            topic: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__topic___"];
+            subject: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___"];
+        };
+        /** AnnotationContactCard */
+        serialization__annotations__AnnotationContactCard: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "contact_card";
+            /** Mail */
+            mail?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Website */
+            website?: string | null;
+        };
+        /** AnnotationContactChannel */
+        serialization__annotations__AnnotationContactChannel: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "contact_channel";
+            information: components["schemas"]["serialization__annotations__AnnotationReference_Literal__contact_card___"];
+            contactable: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person____project____organization___"];
+        };
+        /** AnnotationDocument */
+        serialization__annotations__AnnotationDocument: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "document";
+            /** Title */
+            title?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationDocumentContribution */
+        serialization__annotations__AnnotationDocumentContribution: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "authoring" | "document_contribution";
+            document: components["schemas"]["serialization__annotations__AnnotationReference_Literal__document___"];
+            person: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationEmployment */
+        serialization__annotations__AnnotationEmployment: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "employment";
+            employee: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
+            employer: components["schemas"]["serialization__annotations__AnnotationReference_Literal__organization___"];
+            /** Job Title */
+            job_title?: string | null;
+        };
+        serialization__annotations__AnnotationEntity: components["schemas"]["serialization__annotations__AnnotationPerson"] | components["schemas"]["serialization__annotations__AnnotationContactCard"] | components["schemas"]["serialization__annotations__AnnotationProject"] | components["schemas"]["serialization__annotations__AnnotationDocument"] | components["schemas"]["serialization__annotations__AnnotationTopic"];
+        /** AnnotationMetadata */
+        serialization__annotations__AnnotationMetadata: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
+        /** AnnotationPayload */
+        "serialization__annotations__AnnotationPayload-Input": {
+            /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["serialization__annotations__AnnotationEntity"][];
+            /**
+             * Relations
+             * @default []
+             */
+            relations: components["schemas"]["serialization__annotations__AnnotationRelation"][];
+        };
+        /** AnnotationPerson */
+        serialization__annotations__AnnotationPerson: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "person";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
+            /** Given Name */
+            given_name?: string | null;
+            /** Surname */
+            surname?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationProject */
+        serialization__annotations__AnnotationProject: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project";
+            /** Default Entity Id */
+            default_entity_id?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Id Manual */
+            project_id_manual?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectMaterial */
+        serialization__annotations__AnnotationProjectMaterial: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project_material";
+            project: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
+            document: components["schemas"]["serialization__annotations__AnnotationReference_Literal__document___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectParticipation */
+        serialization__annotations__AnnotationProjectParticipation: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project_management" | "project_participation";
+            project: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
+            person: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationProjectStructure */
+        serialization__annotations__AnnotationProjectStructure: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project_structure";
+            parent: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
+            child: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
+        };
+        /** AnnotationReference[Literal['contact_card']] */
+        serialization__annotations__AnnotationReference_Literal__contact_card___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "contact_card";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['document']] */
+        serialization__annotations__AnnotationReference_Literal__document___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "document";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['organization']] */
+        serialization__annotations__AnnotationReference_Literal__organization___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "organization";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['person']] */
+        serialization__annotations__AnnotationReference_Literal__person___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "person";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['person', 'project', 'document']] */
+        serialization__annotations__AnnotationReference_Literal__person____project____document___: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "project" | "document";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['person', 'project', 'organization']] */
+        serialization__annotations__AnnotationReference_Literal__person____project____organization___: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "project" | "organization";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['project']] */
+        serialization__annotations__AnnotationReference_Literal__project___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "project";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        /** AnnotationReference[Literal['topic']] */
+        serialization__annotations__AnnotationReference_Literal__topic___: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "topic";
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+        };
+        serialization__annotations__AnnotationRelation: components["schemas"]["serialization__annotations__AnnotationContactChannel"] | components["schemas"]["serialization__annotations__AnnotationEmployment"] | components["schemas"]["serialization__annotations__AnnotationProjectStructure"] | components["schemas"]["serialization__annotations__AnnotationProjectMaterial"] | components["schemas"]["serialization__annotations__AnnotationDocumentContribution"] | components["schemas"]["serialization__annotations__AnnotationProjectParticipation"] | components["schemas"]["serialization__annotations__AnnotationTopicAssignment"];
+        /** AnnotationTopic */
+        serialization__annotations__AnnotationTopic: {
+            source: components["schemas"]["AnnotationReferenceSource"];
+            id: components["schemas"]["AnnotationId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "topic";
+            /** Topic Name */
+            topic_name?: string | null;
+            /**
+             * Metadata
+             * @default []
+             */
+            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
+        };
+        /** AnnotationTopicAssignment */
+        serialization__annotations__AnnotationTopicAssignment: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "competency" | "interest" | "responsibility" | "topic_assignment";
+            topic: components["schemas"]["serialization__annotations__AnnotationReference_Literal__topic___"];
+            subject: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person____project____document___"];
         };
     };
     responses: never;
@@ -1065,6 +1684,469 @@ export interface operations {
             };
         };
     };
+    issue_studio_token_api_v1_studio_auth_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSignInResponse"];
+                };
+            };
+        };
+    };
+    resolve_studio_identity_api_v1_studio_auth_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioIdentityResolveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioIdentityResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_standalone_annotations_api_v1_annotations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationSummaryResponse"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    search_standalone_annotation_entities_api_v1_annotations_entities_get: {
+        parameters: {
+            query: {
+                kind: "person" | "project" | "topic" | "organization";
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationEntityResponse"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    resolve_standalone_annotation_entity_api_v1_annotations_entities_resolve_get: {
+        parameters: {
+            query: {
+                kind: "person" | "project" | "topic" | "organization";
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationEntityResponse"] | null;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_standalone_annotation_api_v1_annotations__annotation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    save_standalone_annotation_api_v1_annotations__annotation_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneAnnotationSaveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_standalone_annotation_api_v1_annotations__annotation_id__delete: {
+        parameters: {
+            query: {
+                edited_at: string;
+            };
+            header?: never;
+            path: {
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UbwfrisIngestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UbwfrisIngestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_group_drives_endpoint_api_v1_documents_groups_drives_get: {
         parameters: {
             query?: never;
@@ -1107,6 +2189,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDriveItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentIngestRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */
@@ -1171,7 +2288,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnnotationPayload"];
+                "application/json": components["schemas"]["domain__models__annotations__payload__AnnotationPayload"];
             };
         };
         responses: {
@@ -1815,41 +2932,6 @@ export interface operations {
             };
         };
     };
-    ingest_group_documents_endpoint_api_v1_documents_groups__group_id__ingestion_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocumentIngestRequestBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_group_project_annotation_api_v1_documents_groups__group_id__project_annotation_get: {
         parameters: {
             query?: never;
@@ -2029,416 +3111,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnnotationAccessErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_standalone_annotations_api_v1_annotations_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationSummaryResponse"][];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    search_standalone_annotation_entities_api_v1_annotations_entities_get: {
-        parameters: {
-            query: {
-                kind: "person" | "project" | "topic" | "organization";
-                q: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationEntityResponse"][];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    resolve_standalone_annotation_entity_api_v1_annotations_entities_resolve_get: {
-        parameters: {
-            query: {
-                kind: "person" | "project" | "topic" | "organization";
-                id: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationEntityResponse"] | null;
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    get_standalone_annotation_api_v1_annotations__annotation_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                annotation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    save_standalone_annotation_api_v1_annotations__annotation_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                annotation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StandaloneAnnotationSaveRequestBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    delete_standalone_annotation_api_v1_annotations__annotation_id__delete: {
-        parameters: {
-            query: {
-                edited_at: string;
-            };
-            header?: never;
-            path: {
-                annotation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandaloneAnnotationErrorResponse"];
-                };
-            };
-        };
-    };
-    upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UbwfrisIngestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UbwfrisIngestResponse"];
                 };
             };
             /** @description Validation Error */
