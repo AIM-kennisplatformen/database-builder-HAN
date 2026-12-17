@@ -78,7 +78,7 @@ async def test_mcp_finds_experts_using_synced_employee_topics(
         ("Sustainability", "interest", 0.6),
         ("Project coordination", "responsibility", 0.8),
     ):
-        matches = await find_matches(topic)
+        matches = await find_matches(topic.swapcase())
         assert {match["person"]["name"] for match in matches} == {
             "Noor de Vries",
             "Sam de Vries",
@@ -94,7 +94,7 @@ async def test_mcp_finds_experts_using_synced_employee_topics(
                 }
             ]
 
-    assert await find_matches("python") == []
+    assert await find_matches("pyth") == []
 
     # Leave the TypeDB relation in place to exercise missing publication backing.
     cursor = await postgres.execute(
@@ -107,7 +107,7 @@ async def test_mcp_finds_experts_using_synced_employee_topics(
         "Sam de Vries"
     ]
 
-    topic = {"kind": "topic", "source": "graph", "id": "Python"}
+    topic = {"kind": "topic", "source": "local", "id": "training-topic"}
     project = {"kind": "project", "source": "local", "id": "training"}
     person = {"kind": "person", "source": "local", "id": "instructor"}
     saved = await api_client.put(
@@ -117,6 +117,7 @@ async def test_mcp_finds_experts_using_synced_employee_topics(
             "edited_at": None,
             "payload": {
                 "entities": [
+                    {**topic, "topic_name": "PYTHON"},
                     {**project, "project_name": "Python training"},
                     {**person, "given_name": "Casey", "surname": "Instructor"},
                 ],
@@ -133,9 +134,11 @@ async def test_mcp_finds_experts_using_synced_employee_topics(
     )
     assert saved.status_code == 200, saved.text
 
-    direct, indirect = await find_matches("Python", max_hops=2)
+    direct, indirect = await find_matches("pYtHoN", max_hops=2)
     assert direct["person"]["name"] == "Sam de Vries"
     assert indirect["person"]["name"] == "Casey Instructor"
+    assert direct["path"][0]["source"] == {"kind": "topic", "name": "Python"}
+    assert indirect["path"][0]["source"] == {"kind": "topic", "name": "PYTHON"}
     assert [step["relationship"] for step in indirect["path"]] == [
         "topic_assignment",
         "project_management",

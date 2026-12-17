@@ -140,11 +140,31 @@ def _read_edges(
     return candidates
 
 
+def _read_matching_topic_names(transaction: Transaction, topic: str) -> set[str]:
+    query = """given $topic: string;
+        match $source isa topic, has topic_name $name;
+        $name contains $topic;
+        select $name;"""
+    folded_topic = topic.casefold()
+    matches: set[str] = set()
+    for row in rows(transaction, query, [{"topic": topic}]):
+        value = row.get("name")
+        if value is None:
+            continue
+        name = value.as_attribute().get_string()
+        if name.casefold() == folded_topic:
+            matches.add(name)
+    return matches
+
+
 def read_expertise_candidates(
     transaction: Transaction, request: ExpertiseSearchRequest
 ) -> set[ExpertiseCandidate]:
-    frontier: dict[ExpertiseNodeKind, set[str]] = {"topic": {request.topic}}
-    visited = {ExpertiseNode(kind="topic", id=request.topic)}
+    topic_names = _read_matching_topic_names(transaction, request.topic)
+    if not topic_names:
+        return set()
+    frontier: dict[ExpertiseNodeKind, set[str]] = {"topic": topic_names}
+    visited = {ExpertiseNode(kind="topic", id=name) for name in topic_names}
     candidates: set[ExpertiseCandidate] = set()
     for depth in range(request.max_hops):
         next_frontier: dict[ExpertiseNodeKind, set[str]] = defaultdict(set)
