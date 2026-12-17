@@ -1,4 +1,5 @@
 from datetime import datetime
+from hashlib import sha256
 from json import dumps
 from uuid import UUID
 
@@ -7,7 +8,15 @@ from domain.models.annotations.publication import (
     AnnotationGraphFact,
     AnnotationPublicationFile,
 )
-from serialization.annotations import AnnotationModel, AnnotationPayloadValue
+from serialization.annotations import (
+    AnnotationModel,
+    AnnotationPayloadValue,
+    annotation_graph_fact_adapter,
+)
+
+
+def build_annotation_fact_id(fact: AnnotationGraphFact) -> str:
+    return sha256(annotation_graph_fact_adapter.dump_json(fact)).hexdigest()
 
 
 class AnnotationPublicationFact(AnnotationModel):

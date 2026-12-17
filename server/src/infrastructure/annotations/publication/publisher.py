@@ -1,6 +1,5 @@
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from hashlib import sha256
 from typing import cast
 from uuid import UUID
 
@@ -30,6 +29,7 @@ from infrastructure.annotations.graph import (
 from infrastructure.annotations.publication.intent import (
     AnnotationPublicationFact,
     AnnotationPublicationIntent,
+    build_annotation_fact_id,
 )
 from infrastructure.annotations.publication.postgres import (
     clear_pending_intent,
@@ -48,14 +48,7 @@ from infrastructure.annotations.publication.postgres import (
 from infrastructure.annotations.store import SavedAnnotation
 from infrastructure.shared.postgres.graph_provenance import graph_publication_connection
 from infrastructure.shared.typedb.client import TypeDbClient
-from serialization.annotations import (
-    annotation_graph_fact_adapter,
-    annotation_payload_adapter,
-)
-
-
-def _get_fact_id(fact: AnnotationGraphFact) -> str:
-    return sha256(annotation_graph_fact_adapter.dump_json(fact)).hexdigest()
+from serialization.annotations import annotation_payload_adapter
 
 
 def _is_document_identity(fact: AnnotationGraphFact) -> bool:
@@ -254,7 +247,7 @@ class AnnotationPublisherPostgres:
         )
         facts = tuple(
             AnnotationPublicationFact(
-                fact_id=_get_fact_id(change.fact),
+                fact_id=build_annotation_fact_id(change.fact),
                 fact=change.fact,
                 created_by_annotation=change.create
                 and change.fact not in existing
