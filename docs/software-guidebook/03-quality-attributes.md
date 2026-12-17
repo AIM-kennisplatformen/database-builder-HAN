@@ -1,84 +1,72 @@
-# Quality Attributes
+# Quality attributes
 
-The discovery features define what staff can do in Studio. The quality attributes define what makes those features dependable in use, including whether results are usable, grounded in evidence, resilient to refresh failures, and visible to the right person. [Architecture quality goals #15](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/15) · [Functional Overview](02-functional-overview.md)
+Staff need to understand why a colleague matched a topic, and operators need to see what happened when an import fails.
+This chapter uses the ISO/IEC 25010:2023 product quality model to describe how to check those behaviors in HAN.
+Manual checks describe expected outcomes in a running setup. Automated checks describe behavior covered by repository tests. [Functional overview](02-functional-overview.md) · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html)
 
-## Priority quality attributes
+## Functional suitability — Functional correctness
 
-### Interoperability
+The evidence behind an expertise match helps staff decide whom to contact.
+A person's role in a project or document can explain a match, and the result should show that relationship.
 
-Staff work in Studio, so discovery depends on Studio and the HAN service exchanging information that Studio can use to answer a question and present sources.
+| Check                                                                                                                                                             | Expected outcome                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Manual.** In a configured Studio instance, ask for colleagues connected to a HAN topic with known evidence. Compare the answer with the recorded relationships. | The answer identifies relevant colleagues and describes the relationships that support the matches. |
+| **Automated.** Rank a topic with a document link before and after the document acquires a recorded author.                                                        | The author appears once the path is complete. The evidence shows the topic link and authorship.     |
+| **Automated.** Reprocess a file with an inherited project link, an override, or an exclusion.                                                                     | The effective project decision stays the same after reprocessing.                                   |
 
-| Demo check                                                          | Expected outcome                                                        |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Ask for known project context and a passage through Studio and MCP. | Studio presents authorized project context and a cited passage.         |
-| Ask a known expert-discovery question through Studio and MCP.       | Studio presents contactable colleagues with source-backed explanations. |
+[Expertise ranking test](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/infrastructure/test_expertise.py) · [Project annotation tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/annotations/test_project_annotations.py)
 
-The end-to-end Studio checks remain part of the planned integration. [SharePoint search #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) · [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17)
+## Performance efficiency — Time behaviour
 
-### Functional correctness
+An employee sync can spend time waiting for Microsoft Graph.
+The event stream lets an operator see that work is still in progress.
 
-Staff use a match to decide whom to contact or which project to investigate. A misleading match can send them to the wrong person or make project involvement look like a verified skill.
-Withholding unsupported or disputed claims protects the accuracy of results at the cost of fewer matches.
+| Check                                                                                                         | Expected outcome                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Manual.** Start an employee sync and record the time to the first event and to the final outcome.           | The stream identifies the operation early and reports whether the sync completed or failed. The two measurements capture the initial wait and total duration. |
+| **Automated.** Run an employee sync against recorded Graph responses that make profile lookup retry and fail. | The stream emits waiting events about ten seconds apart during the retry, with the current phase and operation ID, then reports the failure.                  |
 
-| Demo check                                        | Expected outcome                                                                                                                       |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Compare expert matches with known source records. | Each match explains its connection and cites its source. A match supported only by project participation describes that participation. |
-| Reprocess a file with an override or exclusion.   | The override or exclusion still takes precedence over the group default.                                                               |
+[Employee sync tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/employees/test_sync.py) · [Diagnose a slow sync](12-operation-support.md#diagnose-a-slow-employee-sync)
 
-[Original correctness scenarios](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/03-quality-attributes.md#functional-suitability--functional-correctness) · [Expert Discovery Journey](02-functional-overview.md#expert-discovery-journey) · [Annotation #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
+## Reliability — Recoverability
 
-### Fault tolerance
+An interrupted or failed import leaves an outcome the operator can inspect.
+When a document rebuild fails, HAN keeps the previous complete passage generation active.
 
-A failed refresh or rebuild can interrupt ingestion after staff already have useful results.
-Keeping the last complete publication available protects those results, while recording the failure lets operators distinguish retained data from a successful refresh. The trade-off is that readers can see older information and need provenance and age to interpret it.
+| Check                                                                            | Expected outcome                                                                                               |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Automated.** Rebuild a previously indexed file and make vectorization fail.    | The earlier generation stays active and HAN records the failed attempt.                                        |
+| **Automated.** Start the server with an unfinished document ingestion operation. | Startup marks the operation interrupted and records failures for the selected files still awaiting processing. |
 
-| API integration test coverage                               | Expected outcome                                                            |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| A document rebuild fails or a source changes during ingest. | The prior complete generation stays active and the failure is recorded.     |
-| An ingestion run is interrupted.                            | The interrupted work has a durable outcome the operator can inspect.        |
-| PostgreSQL fails to commit the successful file outcome.     | The prior complete generation stays active and a later attempt can rebuild. |
+[Document ingestion tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py) · [Interrupted ingestion](12-operation-support.md#interrupted-ingestion)
 
-[Ingestion integration tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py) · [Interrupted ingestion](12-operation-support.md#interrupted-ingestion)
+## Security — Authenticity and confidentiality
 
-### Confidentiality
+HAN verifies the Studio caller's identity before dispatching an MCP request.
+Expertise lookup uses the reader's current SharePoint access to determine which file annotations may support a result. [Studio authentication and expertise API](07-external-interfaces.md#studio-authentication-api)
 
-An indexed file can contain material the current reader cannot access, and a trace can expose raw passages outside the search response.
-The search design accepts the latency of a delegated Microsoft Graph lookup on each request so access changes are reflected in the next result.
+| Check                                                                                            | Expected outcome                                                                                            |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **Automated.** Resolve a valid Studio identity token, then try an invalid or expired token.      | A valid token resolves to the identity verified by Microsoft Graph. Invalid or expired tokens are rejected. |
+| **Automated.** Send an expertise request with a missing or expired identity token.               | MCP returns HTTP 401 before calling the tool.                                                               |
+| **Automated.** Rank expertise with the supporting file absent from the reader's confirmed files. | Matches that depend on the file's annotation are omitted.                                                   |
 
-| Demo check                                                                         | Expected outcome                                                                                            |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Compare two readers with different permissions and revoke access between requests. | Each response uses only the files verified for that reader on that request.                                 |
-| Trigger a Microsoft Graph access-check failure.                                    | The request returns an error with no document data.                                                         |
-| Request expert discovery without a trustworthy identity.                           | The request returns zero colleague results.                                                                 |
-| Inspect an exported Studio trace with a known passage.                             | Raw tool output and repeated passage inputs are masked. Usage data and the model response remain available. |
+[Studio authentication tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/test_studio_auth.py) · [MCP request tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/test_expertise_mcp.py) · [Expertise access test](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/infrastructure/test_expertise.py)
 
-Measure lookup coverage and latency in the HAN tenant. [Access-first decision](adr/ADR-007-access-first-document-search.md) · [SharePoint search #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) · [Trace design](sharepoint-documents/search-design.md#studio-data-destinations)
+## Maintainability — Analysability
 
-### Authenticity
+Operators can use an operation ID to look up an import outcome after the progress stream has ended. [Operation lookup](12-operation-support.md#find-an-operation)
 
-Access decisions depend on whose identity they use. A fabricated identity or a mismatch between the Studio user and the delegated Graph credential could apply someone else's permissions.
+| Check                                                                                                                                                              | Expected outcome                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **Manual.** Save the operation ID from a document ingestion run with a failed file. Look up the outcome after the stream ends, using the identity that started it. | The saved outcome identifies the affected file and the failed processing stage.                             |
+| **Automated.** Ingest two files with a recorded embedding failure for one of them, then retrieve the operation outcome.                                            | The outcome reports one success and one failure and identifies the failed file and its vectorization stage. |
 
-| Demo check                                                                                                     | Expected outcome                                               |
-| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Send an MCP request with a valid identity.                                                                     | The request binds to the expected user.                        |
-| Send an MCP request with absent, altered, or unverifiable claims, or a mismatch with the delegated credential. | The request fails authentication and returns no document data. |
-
-The identity handoff and validation remain part of the MCP integration. [Original security scenarios](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/03-quality-attributes.md#security--authenticity) · [Proposed local identity flow](sharepoint-documents/search-design.md#local-identity-and-token-handling) · [MCP design #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17)
-
-## Modularity
-
-Independent sources let discovery continue using available evidence when an optional source is disconnected. Retaining previously published facts preserves usable results, with the trade-off that those facts can age without a refresh.
-
-| Outstanding design check                                 | Expected outcome                                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Disconnect one optional source and refresh another.      | The connected source can still refresh and contribute results.                                |
-| Compare stored facts before and after the disconnection. | Facts from the disconnected source remain available for a separate operator removal decision. |
-
-[Original modularity scenario](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/03-quality-attributes.md#other-qualities)
+[Document ingestion tests](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/documents/test_ingestion.py)
 
 ## Validation limits
 
-The original correctness and refresh scenarios call for each fact's insertion time to be traceable and preserved after a failed refresh or source disconnection.
-This remains an unmet target. Current provenance identifies supporting source records, while per-fact insertion time remains unavailable in the graph provenance table and workbook support view. [Data and provenance lookup](09-data.md#where-to-look) · [Architecture quality goals #15](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/15)
-
-The local demo uses repeatable scenarios. Production response-time, throughput, availability, recovery-time, and data-age targets still need representative usage and data. [Original quality goals](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/03-quality-attributes.md#trade-offs)
+The automated checks cover selected HAN behavior, including the expertise access rules with controlled test data.
+The manual checks require a configured HAN installation and Microsoft Graph access. The Studio check also requires the HAN integration to be configured.
+Production response times, throughput, availability, and data freshness require measurements with representative data and usage.

@@ -1,0 +1,28 @@
+@startuml
+!include <C4/C4_Component>
+
+title MCP service components
+
+System_Ext(studio, "Studio", "Staff-facing chat application")
+System_Ext(graph, "Microsoft Graph", "Reader identity and live SharePoint access")
+ContainerDb(postgres, "Ingestion store", "PostgreSQL")
+ContainerDb(typedb, "Knowledge graph", "TypeDB")
+
+Container_Boundary(api, "HAN backend") {
+  Component(auth, "MCP authentication", "HTTP middleware", "Validates the Studio service key and HAN identity token")
+  Component(mcp, "Mounted MCP service", "FastMCP", "Dispatches authenticated requests")
+  Component(expertise, "Expertise lookup", "MCP handler", "Passes the topic and verified reader identity to the search adapter")
+  Component(search, "Expertise search", "Python adapter", "Checks reader access and ranks people by their strongest evidence path")
+}
+
+Rel_R(studio, auth, "Sends signed-in requests", "MCP over Streamable HTTP")
+Rel_D(auth, mcp, "Passes verified requests")
+Rel_D(mcp, expertise, "Dispatches lookup")
+Rel_D(expertise, search, "Requests matches")
+Rel_D(search, graph, "Verifies reader identity and file access", "HTTPS / delegated")
+Rel_D(search, postgres, "Reads publication records and fact provenance", "SQL")
+Rel_D(search, typedb, "Reads graph relationships and contact details", "TypeQL")
+
+Lay_R(graph, postgres)
+Lay_R(postgres, typedb)
+@enduml

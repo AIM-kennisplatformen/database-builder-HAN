@@ -1,6 +1,6 @@
 # SharePoint document search design
 
-Group-drive discovery, metadata inventory, and document ingestion are implemented. The design below describes query-time reader access, identity binding, and the proposed Studio integration. See [Document ingestion](ingestion.md) for the current API and publication flow.
+Group-drive discovery, metadata inventory, and document ingestion are implemented. The design below describes query-time reader access, identity binding, and the proposed Studio integration. See [SharePoint document data](processing-and-storage.md) for current storage and publication.
 
 The [vector storage decision](../adr/ADR-006-document-vector-storage.md) records the original store responsibilities. PostgreSQL holds the active generation for each file. [Document processing state](../adr/ADR-010-document-processing-state.md) The [access-first search decision](../adr/ADR-007-access-first-document-search.md) applies to the planned reader workflow.
 
@@ -8,7 +8,7 @@ The [vector storage decision](../adr/ADR-006-document-vector-storage.md) records
 
 Before every document retrieval request and before every MCP invocation in the Studio flow, call Microsoft Graph as the requesting person. Match the files Graph confirms to the catalogue by `(drive_id, item_id)`. Use that request's confirmed set to constrain local retrieval. An access or identity failure returns an explicit error and releases no document data. If Graph verifies only a subset, return results only for those files and report the incomplete coverage.
 
-This decision accepts additional retrieval latency to check the person's current access on every request. Any broader access requires HAN Legal to determine which people may view which documents. [ADR-007](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/docs/software-guidebook/adr/ADR-007-access-first-document-search.md) records the decision and [issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) holds feature requirements and acceptance criteria.
+This decision accepts additional retrieval latency to check the person's current access on every request. Any broader access requires HAN Legal to determine which people may view which documents. [ADR-007](../adr/ADR-007-access-first-document-search.md) records the decision.
 
 Microsoft Search `driveItem` results are one candidate for building the accessible set. That approach still requires a successful tenant test and an exact join to stored file identities. The earlier tenant probe returned HTTP 403. If enumeration is incomplete, the design can use a smaller candidate set and verify those file identities directly with delegated Microsoft Graph access before local retrieval.
 

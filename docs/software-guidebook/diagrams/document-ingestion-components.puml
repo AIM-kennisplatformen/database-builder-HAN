@@ -1,0 +1,33 @@
+@startuml
+!include <C4/C4_Component>
+
+title SharePoint document ingestion components
+
+System_Ext(graph, "Microsoft Graph", "Teams and SharePoint files")
+System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
+ContainerDb(postgres, "Ingestion store", "PostgreSQL")
+ContainerDb(typedb, "Knowledge graph", "TypeDB")
+ContainerDb(qdrant, "Passage index", "Qdrant")
+
+Container_Boundary(api, "HAN backend") {
+  Component(http, "Document ingestion API", "FastAPI", "Accepts file selectors and streams progress")
+  Component(ingestion, "Document ingestion", "Python use cases", "Refreshes drive inventories, selects files, and coordinates processing")
+  Component(source, "Document source", "Microsoft Graph SDK", "Reads inventory, file content, and source versions")
+  Component(state, "Ingestion state", "PostgreSQL adapter", "Tracks checkpoints, file outcomes, and active generations")
+  Component(processing, "Document processing", "Python use case and adapters", "Extracts passages, embeds them, and publishes a complete generation")
+}
+
+Rel_D(http, ingestion, "Starts ingestion")
+Rel_D(ingestion, source, "Refreshes drive inventories")
+Rel_D(ingestion, processing, "Processes each selected file")
+Rel_D(ingestion, state, "Records outcomes and activates complete generations")
+Rel_D(processing, source, "Downloads files and verifies source versions")
+Rel_D(source, graph, "Reads inventory and files", "HTTPS / delegated")
+Rel_D(state, postgres, "Stores checkpoints and processing state", "SQL")
+Rel_D(processing, embeddings, "Embeds passages", "HTTPS")
+Rel_D(processing, qdrant, "Writes passage generations", "HTTP API")
+Rel_D(processing, typedb, "Records the canonical document", "TypeQL")
+
+Lay_R(state, source)
+Lay_R(source, processing)
+@enduml

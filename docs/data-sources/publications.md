@@ -80,4 +80,4 @@ SURFsharekit provides APIs for external systems to retrieve records. We could no
 
 ## Project decision
 
-We chose to prioritize the project metadata annotation interface within the internship. This lets users add project context to SharePoint documents through group defaults and file-level overrides. Publication import was deferred. [Project metadata annotation issue](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
+We chose to prioritize the project metadata annotation interface within the internship. This lets users add project context to SharePoint documents through group defaults and file-level overrides. Publication import was deferred.

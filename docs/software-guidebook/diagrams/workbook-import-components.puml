@@ -1,0 +1,31 @@
+@startuml
+!include <C4/C4_Component>
+
+title UBW FRIS workbook import components
+
+System_Ext(graph, "Microsoft Graph", "Employee lookup")
+ContainerDb(postgres, "Ingestion store", "PostgreSQL")
+ContainerDb(typedb, "Knowledge graph", "TypeDB")
+
+Container_Boundary(api, "HAN backend") {
+  Component(http, "Workbook import API", "FastAPI", "Accepts IB and RHA uploads and returns the outcome")
+  Component(importer, "Workbook import", "Python use case", "Validates rows and coordinates snapshot publication")
+  Component(parser, "Workbook parser", "Python adapter", "Reads rows from Excel")
+  Component(writer, "Workbook writer", "Python adapter", "Retains source rows and coordinates publication and recovery")
+  Component(resolver, "Employee resolution", "Python adapters", "Looks up names in the stored directory first")
+  Component(publication, "Workbook publication", "Python adapter", "Publishes project and hours facts")
+}
+
+Rel_D(http, importer, "Starts import")
+Rel_D(importer, parser, "Parses the workbook")
+Rel_D(importer, writer, "Stages rows and publishes the snapshot")
+Rel_D(writer, postgres, "Stores snapshots, provenance, and outcomes", "SQL")
+Rel_D(writer, resolver, "Resolves employee and manager names")
+Rel_D(writer, publication, "Publishes resolved workbook rows")
+Rel_D(resolver, graph, "Looks up names absent from the directory", "HTTPS / delegated")
+Rel_D(resolver, typedb, "Reads the stored directory", "TypeQL")
+Rel_D(publication, typedb, "Writes workbook facts", "TypeQL")
+
+Lay_R(parser, writer)
+Lay_R(resolver, publication)
+@enduml
