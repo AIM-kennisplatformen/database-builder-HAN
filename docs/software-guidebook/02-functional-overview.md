@@ -4,11 +4,11 @@ HAN imports source data, lets editors add context, and makes topic-based experti
 
 ## Sign in to HAN
 
-With the [local Compose stack](https://github.com/AIM-kennisplatformen/database-builder-HAN#annotation-interface) running, you need access to the `han-backend` container logs to complete Microsoft sign-in.
+Microsoft sign-in opens in a browser on the Docker host. [Local Compose setup](https://github.com/AIM-kennisplatformen/database-builder-HAN#annotation-interface)
 
-1. From the repository root, run `docker compose logs -f han-backend` to follow the backend logs.
+1. From `server/`, run `uv run poe watch-microsoft-login` on the Docker host.
 2. Open the HAN annotation interface at `http://localhost:5173` by default. Loading the **Teams** page starts sign-in when the backend needs a Microsoft session.
-3. Open the Microsoft sign-in URL printed in the logs in a browser on the Docker host. Sign in with your HAN account.
+3. Sign in with your HAN account in the browser tab the watcher opens.
 4. Return to the annotation interface once sign-in completes. The **Teams** page lists the teams whose drives you can access.
 
 ## Import source data

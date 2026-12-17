@@ -26,7 +26,15 @@ Studio joins the `han-studio` Docker network and reaches HAN at `http://han-back
 
 For Microsoft sign-in, keep `GRAPH__REDIRECT_URI` set to the existing registered `http://localhost:<port>` callback and set `HAN_GRAPH_CALLBACK_PORT` to the same port if it differs from `8101`.
 Use the same loopback callback for Studio and ingestion in the container setup.
-When a sign-in request is pending, open the Microsoft URL printed in `docker compose logs -f han-backend` in a browser on the Docker host.
+Before starting sign-in, run the watcher in a separate terminal from `server/` on the Docker host.
+It opens new Microsoft sign-in URLs in your default browser.
+
+```sh
+uv run poe watch-microsoft-login
+```
+
+Press Ctrl+C to stop watching.
+To sign in manually, open the current Microsoft URL from `docker compose logs -f han-backend` in a browser on the Docker host.
 The host loopback port forwards the callback to the Microsoft SDK listener in the HAN backend container.
 
 For host-native development, start the databases as above and run `uv run poe server` from `server/`.
