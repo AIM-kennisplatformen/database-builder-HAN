@@ -19,6 +19,9 @@ Studio uses its service key to start Microsoft sign-in. The browser completes si
 
 Studio sends its service key and HAN identity token with each MCP request. The read-only `find_experts` tool returns ranked colleagues, available contact details, and the strongest evidence for each match. Each lookup uses current data and access, so Studio can repeat the request after a disconnect. Coordinate tool contract changes with Studio. [Tool definition](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/mcp/tools/expertise.py) · [MCP configuration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/mcp/server.py)
 
+The tool matches the full topic name without regard to capitalization.
+It searches across stored capitalization variants and shows the stored name in each evidence path.
+
 **Failures.** Invalid authentication returns HTTP `401` before dispatch. Reader identity mismatches and lookup failures return MCP tool errors. If Graph confirms access to only some annotation files, the lookup excludes evidence from the other files and reports partial coverage. [MCP authentication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/dependencies/mcp.py) · [Expertise access checks](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/expertise/typedb.py)
 
 ## Interfaces HAN consumes

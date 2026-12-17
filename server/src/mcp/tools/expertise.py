@@ -28,7 +28,7 @@ async def find_experts(
     topic: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1),
-        Field(description="Exact HAN topic name."),
+        Field(description="Full HAN topic name, matched case-insensitively."),
     ],
     weights: ExpertiseWeightsInput | None = None,
     max_hops: Annotated[

@@ -23,16 +23,19 @@ class _ScoredPath:
     score: float
     links: tuple[ExpertiseLink, ...] = ()
 
-    def sort_key(self) -> tuple[float, int, tuple[tuple[str, NodeKey], ...]]:
+    def sort_key(self) -> tuple[float, int, tuple[tuple[str, NodeKey, str], ...]]:
         return (
             -self.score,
             len(self.links),
-            tuple((link.relationship, _node_key(link.target)) for link in self.links),
+            tuple(
+                (link.relationship, _node_key(link.target), link.source.id)
+                for link in self.links
+            ),
         )
 
 
 def _node_key(node: ExpertiseNode) -> NodeKey:
-    return node.kind, node.id
+    return node.kind, node.id.casefold() if node.kind == "topic" else node.id
 
 
 def _relationship_weight(link: ExpertiseLink, request: ExpertiseSearchRequest) -> float:
@@ -47,7 +50,7 @@ def _relationship_weight(link: ExpertiseLink, request: ExpertiseSearchRequest) -
 def find_experts(
     request: ExpertiseSearchRequest, authorized_links: Iterable[ExpertiseLink]
 ) -> list[RankedExpertiseMatch]:
-    """Return each person's strongest path from the exact topic key.
+    """Return each person's strongest path from the case-insensitive topic name.
 
     The caller must authorize every node, relationship, and source fact before
     supplying it here. People terminate paths. A topic can reach a person
@@ -60,7 +63,9 @@ def find_experts(
             outgoing[_node_key(link.source)].append((link, weight))
 
     people: dict[NodeKey, _ScoredPath] = {}
-    frontier: dict[NodeKey, _ScoredPath] = {("topic", request.topic): _ScoredPath(1)}
+    frontier: dict[NodeKey, _ScoredPath] = {
+        ("topic", request.topic.casefold()): _ScoredPath(1)
+    }
     for depth in range(request.max_hops):
         next_frontier: dict[NodeKey, _ScoredPath] = {}
         decay = request.weights.hop_decay if depth else 1

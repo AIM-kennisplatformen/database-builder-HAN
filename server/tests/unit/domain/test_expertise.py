@@ -139,6 +139,25 @@ def test_omitting_an_unavailable_link_removes_its_evidence_from_ranking() -> Non
     assert find_experts(request, [link]) == []
 
 
+def test_combines_topic_case_variants_and_keeps_stored_evidence_names() -> None:
+    topic = _node("topic", "Water safety")
+    variant = _node("topic", "WATER SAFETY")
+    expert = _node("person", "Expert")
+    colleague = _node("person", "Colleague")
+    links = [
+        _link(topic, "competency", expert),
+        _link(variant, "competency", expert),
+        _link(topic, "interest", colleague),
+    ]
+    request = ExpertiseSearchRequest(topic="water safety")
+
+    matches = find_experts(request, links)
+
+    assert matches == find_experts(request, reversed(links))
+    assert [match.person for match in matches] == [expert, colleague]
+    assert [match.path[0].source for match in matches] == [variant, topic]
+
+
 @pytest.mark.parametrize("weight", [1.1, float("nan"), -0.5, True])
 def test_rejects_out_of_range_weights(weight: float) -> None:
     with pytest.raises(ValueError, match="between 0 and 1"):
