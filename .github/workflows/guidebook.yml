@@ -32,10 +32,16 @@ jobs:
             https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz \
             --output "$RUNNER_TEMP/mdbook.tar.gz"
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$RUNNER_TEMP" mdbook
-      - name: Install PlantUML
+      - name: Install PlantUML 1.2026.8 and Graphviz
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y plantuml graphviz
+          sudo apt-get install --no-install-recommends -y graphviz
+          curl --fail --location --silent --show-error \
+            https://github.com/plantuml/plantuml/releases/download/v1.2026.8/plantuml-1.2026.8.jar \
+            --output "$RUNNER_TEMP/plantuml.jar"
+          printf '%s\n' '#!/bin/sh' 'exec java -Djava.awt.headless=true -jar "$RUNNER_TEMP/plantuml.jar" "$@"' > "$RUNNER_TEMP/plantuml"
+          chmod +x "$RUNNER_TEMP/plantuml"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install mdbook-plantuml 2.0.0
         run: |
           cargo install mdbook-plantuml --version 2.0.0 --locked --root "$RUNNER_TEMP/mdbook-plantuml"
