@@ -32,20 +32,20 @@ Studio sends its service key and HAN identity token with each MCP request. The r
 
 HAN uses interactive delegated credentials for three kinds of work.
 
-- **Identity and directory.** HAN resolves the signed-in user and syncs profiles from the configured employee group. Workbook import can look up names in Graph when they are absent from the stored directory. [Employee data and permissions](../data-sources/msgraph/employees.md)
-- **Teams and SharePoint.** HAN discovers accessible group libraries and channel folders, refreshes file inventories, and downloads selected files for ingestion. Browsing and annotation editing use live group and file access checks. [Document data and permissions](../data-sources/msgraph/documents.md)
-- **Expertise evidence.** HAN matches the token identity to a separate delegated reader credential. It checks each published annotation file by drive and item ID before using its evidence in the result. [Delegated permissions](../data-sources/msgraph/index.md#delegated-permissions) · [Expertise access checks](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/expertise/typedb.py)
+- **Identity and directory.** HAN resolves the signed-in user and syncs profiles from the configured employee group. Workbook import can look up names in Graph when they are absent from the stored directory. [Employee data and permissions](09-data.sources.msgraph-employees.md)
+- **Teams and SharePoint.** HAN discovers accessible group libraries and channel folders, refreshes file inventories, and downloads selected files for ingestion. Browsing and annotation editing use live group and file access checks. [Document data and permissions](09-data.sources.msgraph-documents.md)
+- **Expertise evidence.** HAN matches the token identity to a separate delegated reader credential. It checks each published annotation file by drive and item ID before using its evidence in the result. [Delegated permissions](09-data.sources.msgraph.md#delegated-permissions) · [Expertise access checks](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/expertise/typedb.py)
 
 **Failures.** Employee sync retries transient profile failures. If the sync fails before publication, the previous facts remain available. A failed drive refresh retains the previous checkpoint and skips file processing for that drive in the current run. [Sync retries](12-operation-support.md#measure-employee-sync-performance) · [Ingestion recovery](12-operation-support.md#interrupted-ingestion)
 
 ### Embedding service
 
-Document ingestion sends batches of extracted passage text to the configured endpoint, which defaults to Nebius. HAN expects one vector per passage with the dimensions configured for its Qdrant collection. [Embedding configuration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py) · [Passage storage](sharepoint-documents/processing-and-storage.md#storage-responsibilities)
+Document ingestion sends batches of extracted passage text to the configured endpoint, which defaults to Nebius. HAN expects one vector per passage with the dimensions configured for its Qdrant collection. [Embedding configuration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py) · [Passage storage](09-data.sharepoint-documents.md#storage-responsibilities)
 
-**Failures.** HAN retries rate-limited requests and checks the returned vectors against the batch. If vectorization fails, HAN records a file-level failure and keeps the previous complete generation active when one exists. [Embedding adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/documents/vectorizer.py) · [Publication and outcomes](sharepoint-documents/processing-and-storage.md#file-publication-and-outcomes)
+**Failures.** HAN retries rate-limited requests and checks the returned vectors against the batch. If vectorization fails, HAN records a file-level failure and keeps the previous complete generation active when one exists. [Embedding adapter](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/documents/vectorizer.py) · [Publication and outcomes](09-data.sharepoint-documents.md#file-publication-and-outcomes)
 
 ### UBW FRIS workbook exports
 
-Operators supply IB and RHA Excel exports containing project, employee, and hours data. [Workbook formats](../data-sources/ubwfris.md)
+Operators supply IB and RHA Excel exports containing project, employee, and hours data. [Workbook formats](09-data.sources.ubwfris.md)
 
 **Failures.** The importer reports malformed rows as skipped and rejects workbooks with no valid rows. [Import workflow](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/ubwfris_ingest.py)

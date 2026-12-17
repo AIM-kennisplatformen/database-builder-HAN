@@ -79,8 +79,8 @@ Progress and final outcomes are available to the operator. [Code map](08-code.md
 ### Publication and recovery
 
 - **Employee sync.** HAN stages profile changes before publishing them to TypeDB. A source failure before publication leaves the previous facts available, and PostgreSQL retains the operation outcome. [Employee sync recovery](12-operation-support.md#interrupted-ingestion)
-- **Workbook import.** An ambiguous or unmatched employee name retains its source evidence without creating a resolved employee link. The snapshot and worksheet row identify the source. Recovery reconciles an import if TypeDB committed before PostgreSQL recorded completion. [Workbook data](../data-sources/ubwfris.md#how-han-uses-the-data) · [Workbook recovery](12-operation-support.md#interrupted-ingestion)
-- **SharePoint ingestion.** A failed drive refresh retains the previous checkpoint and skips file processing for that drive in the current run. HAN writes the complete Qdrant generation and the TypeDB document before activating the generation in PostgreSQL. A failed rebuild leaves the previous complete generation active. [Processing and storage](sharepoint-documents/processing-and-storage.md#freshness-and-interruption-boundaries)
+- **Workbook import.** An ambiguous or unmatched employee name retains its source evidence without creating a resolved employee link. The snapshot and worksheet row identify the source. Recovery reconciles an import if TypeDB committed before PostgreSQL recorded completion. [Workbook data](09-data.sources.ubwfris.md#how-han-uses-the-data) · [Workbook recovery](12-operation-support.md#interrupted-ingestion)
+- **SharePoint ingestion.** A failed drive refresh retains the previous checkpoint and skips file processing for that drive in the current run. HAN writes the complete Qdrant generation and the TypeDB document before activating the generation in PostgreSQL. A failed rebuild leaves the previous complete generation active. [Processing and storage](09-data.sharepoint-documents.md#freshness-and-interruption-boundaries)
 
 ## Annotation interface components
 

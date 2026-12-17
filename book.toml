@@ -8,6 +8,10 @@ language = "en"
 build-dir = "book"
 create-missing = false
 
+[output.html.fold]
+enable = true
+level = 0
+
 [preprocessor.plantuml]
 plantuml-cmd = "plantuml"
 fail-on-error = true

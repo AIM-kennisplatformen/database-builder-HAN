@@ -20,7 +20,7 @@ Accepted for the inventory and vector storage split.
 [ADR-004](ADR-004-data-storage.md) assigns PostgreSQL retained source records and ingestion state and TypeDB the knowledge graph.
 The document-discovery capability adds vectorized SharePoint content and access-controlled passage retrieval.
 PostgreSQL and Qdrant cannot share one transaction, so partial rebuilds and stale vectors need an explicit publication rule.
-The design details are in the [SharePoint document integration design](../sharepoint-documents/search-design.md).
+See [SharePoint document data](../09-data.sharepoint-documents.md) for the current storage and publication model.
 
 ## Options Considered
 

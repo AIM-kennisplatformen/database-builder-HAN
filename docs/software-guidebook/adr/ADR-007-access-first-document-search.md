@@ -20,7 +20,7 @@ Accepted. The delegated Graph lookup and identity mapping still require tenant v
 The API will return file metadata, and the MCP tool will return relevant passages with metadata and provenance.
 Both must use a shared access-control use case while keeping separate result implementations.
 Microsoft Search with delegated access [permission-trims file results](https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview?view=graph-rest-1.0), but it is an indexed search rather than a complete inventory of accessible files.
-The [integration design](../sharepoint-documents/search-design.md) records the local identity flow and request sequence.
+See [External interfaces](../07-external-interfaces.md#find-expertise) for the current Studio identity flow and file access checks.
 
 ## Options Considered
 

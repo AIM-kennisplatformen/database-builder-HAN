@@ -48,7 +48,11 @@ Cancel closes the request, and the page warns before navigation during a run. Pu
 
 ## Refresh metadata
 
-The operation validates drive selection before refreshing metadata. Each drive publishes its new observations and checkpoint independently, with the checkpoint scoped to the delegated operator and drive scan. Selection uses the published snapshot from this operation. If a drive refresh fails, the operation retains its previous snapshot and can continue with other drives.
+The operation validates drive selection before refreshing metadata.
+Each drive publishes its observations and checkpoint independently, with the checkpoint scoped to the delegated operator and drive scan.
+Selection uses the snapshot published by the current run.
+If a drive refresh fails, HAN keeps that drive's previous snapshot and skips file processing for that drive in the current run.
+Other drives can continue.
 
 Channel roots and path-scoped requests use baseline scans to capture paths. An unscoped drive-root scan can reuse the previous checkpoint if Microsoft Graph reports no changes. A changed or expired delta triggers a new baseline so the scanner can rebuild folder ancestry.
 
@@ -63,4 +67,4 @@ Channel roots and path-scoped requests use baseline scans to capture paths. An u
 | `complete`   | Reports selected, succeeded, and failed file counts and any skipped drive IDs.                    |
 | `error`      | Reports an operation-level failure.                                                               |
 
-Use `GET /api/v1/operations/{operation_id}` as the same Microsoft Graph principal to inspect the persisted status and summary. The operation runs within the SSE request. A disconnect can interrupt remaining work. Published drive checkpoints and file generations remain available, as described in [Processing and storage](processing-and-storage.md).
+Use `GET /api/v1/operations/{operation_id}` as the same Microsoft Graph principal to inspect the persisted status and summary. The operation runs within the SSE request. A disconnect can interrupt remaining work. Published drive checkpoints and file generations remain available, as described in [Processing and storage](09-data.sharepoint-documents.md).

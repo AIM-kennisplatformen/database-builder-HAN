@@ -16,9 +16,15 @@ Graph profiles can have missing name, contact, employment, or topic fields. Topi
 
 The [employee sync requests](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/examples/api/v1/employees/sync) show how the profile data is imported.
 
-## Name matching for UBW FRIS
+## Identity matching for UBW FRIS
 
-When an employee or project manager name from a workbook has no match in HAN's employee directory, the importer can look it up through Graph's `GET /users`. This lookup reads `id`, `givenName`, `surname`, and `accountEnabled` for users of type `Member`. A unique match on the combined given name and surname supplies the Microsoft identity and profile. Unmatched or ambiguous names stay unresolved. [UBW FRIS workbook fields](../ubwfris.md)
+For an RHA employee, HAN first looks for a person already linked to the UBW FRIS employee number.
+If there is no link, HAN resolves the employee by name.
+IB employees and RHA project managers are matched by name. [UBW FRIS workbook fields](09-data.sources.ubwfris.md)
+
+When HAN's employee directory has no match, the importer can look up the name through Graph's `GET /users`.
+This lookup reads `id`, `givenName`, `surname`, and `accountEnabled` for users of type `Member`.
+Only a unique match on the combined given name and surname supplies a Microsoft identity and profile.
 
 ## Delegated scopes
 

@@ -12,7 +12,7 @@ Publish the complete passage generation to Qdrant before setting the active gene
 
 ## Consequences
 
-If recording the outcome fails after activation, TypeDB still identifies the generation a reader should use. A later ingestion run can reconcile PostgreSQL after checking the source version and processing policy. Cleanup must consult TypeDB before removing an unreferenced generation. [Publication and interruption paths](../sharepoint-documents/processing-and-storage.md#freshness-and-interruption-boundaries)
+If recording the outcome fails after activation, TypeDB still identifies the generation a reader should use. A later ingestion run can reconcile PostgreSQL after checking the source version and processing policy. Cleanup must consult TypeDB before removing an unreferenced generation. [Publication and interruption paths](../09-data.sharepoint-documents.md#freshness-and-interruption-boundaries)
 
 ## Evidence
 

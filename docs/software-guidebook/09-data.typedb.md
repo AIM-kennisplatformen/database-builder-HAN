@@ -127,7 +127,7 @@ Management links can come from workbook rows or editor annotations.
 RHA records when hours were entered, which can be later than when the work took place.
 Its required booking unit may differ from the employee's employing unit.
 The child project and main department are included when their source codes differ from the row's project and booking unit.
-IB remaining hours come from the workbook. Choose which snapshots to use before summing figures across overlapping exports. [Workbook fields and semantics](../data-sources/ubwfris.md#how-han-uses-the-data)
+IB remaining hours come from the workbook. Choose which snapshots to use before summing figures across overlapping exports. [Workbook fields and semantics](09-data.sources.ubwfris.md#how-han-uses-the-data)
 
 ```plantuml
 {{#include diagrams/data/typedb/hours-reporting.puml}}
