@@ -19,8 +19,8 @@ from api.routes.annotations.responses import (
     build_annotation_response,
 )
 from dependencies.api import get_annotation_store
-from domain.models.annotations.payload import AnnotationPayload
 from infrastructure.annotations.store import AnnotationStorePostgres
+from serialization.annotations import AnnotationPayloadValue
 
 router = APIRouter()
 
@@ -50,7 +50,7 @@ async def get_team_annotation_defaults(
 )
 async def save_team_annotation_defaults(
     group_id: GroupId,
-    payload: AnnotationPayload,
+    payload: AnnotationPayloadValue,
     user_id: CurrentGraphUser,
     access_error: TeamAnnotationAccess,
     store: AnnotationStore,

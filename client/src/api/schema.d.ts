@@ -408,7 +408,7 @@ export interface components {
             error: components["schemas"]["PublicError"];
         };
         /** AnnotationContactCard */
-        "AnnotationContactCard-Output": {
+        AnnotationContactCard: {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -424,17 +424,17 @@ export interface components {
             website?: string | null;
         };
         /** AnnotationContactChannel */
-        "AnnotationContactChannel-Output": {
+        AnnotationContactChannel: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "contact_channel";
-            information: components["schemas"]["AnnotationReference_Literal__contact_card___-Output"];
-            contactable: components["schemas"]["AnnotationReference_Literal__person____project____organization___-Output"];
+            information: components["schemas"]["AnnotationReference_Literal__contact_card___"];
+            contactable: components["schemas"]["AnnotationReference_Literal__person____project____organization___"];
         };
         /** AnnotationDocument */
-        "AnnotationDocument-Output": {
+        AnnotationDocument: {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -448,36 +448,36 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationDocumentContribution */
-        "AnnotationDocumentContribution-Output": {
+        AnnotationDocumentContribution: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "authoring" | "document_contribution";
-            document: components["schemas"]["AnnotationReference_Literal__document___-Output"];
-            person: components["schemas"]["AnnotationReference_Literal__person___-Output"];
+            document: components["schemas"]["AnnotationReference_Literal__document___"];
+            person: components["schemas"]["AnnotationReference_Literal__person___"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationEmployment */
-        "AnnotationEmployment-Output": {
+        AnnotationEmployment: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "employment";
-            employee: components["schemas"]["AnnotationReference_Literal__person___-Output"];
-            employer: components["schemas"]["AnnotationReference_Literal__organization___-Output"];
+            employee: components["schemas"]["AnnotationReference_Literal__person___"];
+            employer: components["schemas"]["AnnotationReference_Literal__organization___"];
             /** Job Title */
             job_title?: string | null;
         };
-        "AnnotationEntity-Output": components["schemas"]["AnnotationPerson-Output"] | components["schemas"]["AnnotationContactCard-Output"] | components["schemas"]["AnnotationProject-Output"] | components["schemas"]["AnnotationDocument-Output"] | components["schemas"]["AnnotationTopic-Output"];
+        AnnotationEntity: components["schemas"]["AnnotationPerson"] | components["schemas"]["AnnotationContactCard"] | components["schemas"]["AnnotationProject"] | components["schemas"]["AnnotationDocument"] | components["schemas"]["AnnotationTopic"];
         /** AnnotationEntityMatchResponse */
         AnnotationEntityMatchResponse: {
             kind: components["schemas"]["AnnotationEntitySearchKind"];
@@ -495,7 +495,7 @@ export interface components {
         AnnotationEntitySearchKind: components["schemas"]["AnnotationNamedEntityKind"] | "document";
         AnnotationId: string;
         /** AnnotationMetadata */
-        "AnnotationMetadata-Output": {
+        AnnotationMetadata: {
             /** Key */
             key: string;
             /** Value */
@@ -504,22 +504,21 @@ export interface components {
         /** @enum {string} */
         AnnotationNamedEntityKind: "person" | "project" | "topic" | "organization" | "contact_card";
         /** AnnotationPayload */
-        "AnnotationPayload-Output": {
+        AnnotationPayload: {
             /**
              * Entities
              * @default []
              */
-            entities: components["schemas"]["AnnotationEntity-Output"][];
+            entities: components["schemas"]["AnnotationEntity"][];
             /**
              * Relations
              * @default []
              */
-            relations: components["schemas"]["AnnotationRelation-Output"][];
+            relations: components["schemas"]["AnnotationRelation"][];
         };
-        "AnnotationPayloadValue-Input": components["schemas"]["serialization__annotations__AnnotationPayload-Input"];
-        "AnnotationPayloadValue-Output": components["schemas"]["AnnotationPayload-Output"];
+        AnnotationPayloadValue: components["schemas"]["AnnotationPayload"];
         /** AnnotationPerson */
-        "AnnotationPerson-Output": {
+        AnnotationPerson: {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -537,10 +536,10 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationProject */
-        "AnnotationProject-Output": {
+        AnnotationProject: {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -558,52 +557,52 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationProjectMaterial */
-        "AnnotationProjectMaterial-Output": {
+        AnnotationProjectMaterial: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_material";
-            project: components["schemas"]["AnnotationReference_Literal__project___-Output"];
-            document: components["schemas"]["AnnotationReference_Literal__document___-Output"];
+            project: components["schemas"]["AnnotationReference_Literal__project___"];
+            document: components["schemas"]["AnnotationReference_Literal__document___"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationProjectParticipation */
-        "AnnotationProjectParticipation-Output": {
+        AnnotationProjectParticipation: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_management" | "project_participation";
-            project: components["schemas"]["AnnotationReference_Literal__project___-Output"];
-            person: components["schemas"]["AnnotationReference_Literal__person___-Output"];
+            project: components["schemas"]["AnnotationReference_Literal__project___"];
+            person: components["schemas"]["AnnotationReference_Literal__person___"];
             /**
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationProjectStructure */
-        "AnnotationProjectStructure-Output": {
+        AnnotationProjectStructure: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "project_structure";
-            parent: components["schemas"]["AnnotationReference_Literal__project___-Output"];
-            child: components["schemas"]["AnnotationReference_Literal__project___-Output"];
+            parent: components["schemas"]["AnnotationReference_Literal__project___"];
+            child: components["schemas"]["AnnotationReference_Literal__project___"];
         };
         /** @enum {string} */
         AnnotationReferenceSource: "local" | "graph";
         /** AnnotationReference[Literal['contact_card']] */
-        "AnnotationReference_Literal__contact_card___-Output": {
+        AnnotationReference_Literal__contact_card___: {
             /**
              * Kind
              * @constant
@@ -613,7 +612,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['document']] */
-        "AnnotationReference_Literal__document___-Output": {
+        AnnotationReference_Literal__document___: {
             /**
              * Kind
              * @constant
@@ -623,7 +622,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['organization']] */
-        "AnnotationReference_Literal__organization___-Output": {
+        AnnotationReference_Literal__organization___: {
             /**
              * Kind
              * @constant
@@ -633,7 +632,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person']] */
-        "AnnotationReference_Literal__person___-Output": {
+        AnnotationReference_Literal__person___: {
             /**
              * Kind
              * @constant
@@ -643,7 +642,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person', 'project', 'document']] */
-        "AnnotationReference_Literal__person____project____document___-Output": {
+        AnnotationReference_Literal__person____project____document___: {
             /**
              * Kind
              * @enum {string}
@@ -653,7 +652,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['person', 'project', 'organization']] */
-        "AnnotationReference_Literal__person____project____organization___-Output": {
+        AnnotationReference_Literal__person____project____organization___: {
             /**
              * Kind
              * @enum {string}
@@ -663,7 +662,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['project']] */
-        "AnnotationReference_Literal__project___-Output": {
+        AnnotationReference_Literal__project___: {
             /**
              * Kind
              * @constant
@@ -673,7 +672,7 @@ export interface components {
             id: components["schemas"]["AnnotationId"];
         };
         /** AnnotationReference[Literal['topic']] */
-        "AnnotationReference_Literal__topic___-Output": {
+        AnnotationReference_Literal__topic___: {
             /**
              * Kind
              * @constant
@@ -682,10 +681,10 @@ export interface components {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
         };
-        "AnnotationRelation-Output": components["schemas"]["AnnotationContactChannel-Output"] | components["schemas"]["AnnotationEmployment-Output"] | components["schemas"]["AnnotationProjectStructure-Output"] | components["schemas"]["AnnotationProjectMaterial-Output"] | components["schemas"]["AnnotationDocumentContribution-Output"] | components["schemas"]["AnnotationProjectParticipation-Output"] | components["schemas"]["AnnotationTopicAssignment-Output"];
+        AnnotationRelation: components["schemas"]["AnnotationContactChannel"] | components["schemas"]["AnnotationEmployment"] | components["schemas"]["AnnotationProjectStructure"] | components["schemas"]["AnnotationProjectMaterial"] | components["schemas"]["AnnotationDocumentContribution"] | components["schemas"]["AnnotationProjectParticipation"] | components["schemas"]["AnnotationTopicAssignment"];
         /** AnnotationResponse */
         AnnotationResponse: {
-            payload: components["schemas"]["AnnotationPayloadValue-Output"];
+            payload: components["schemas"]["AnnotationPayloadValue"];
             /** Edited By */
             edited_by: string;
             /**
@@ -696,12 +695,12 @@ export interface components {
         };
         /** AnnotationSaveRequestBody */
         AnnotationSaveRequestBody: {
-            payload: components["schemas"]["AnnotationPayloadValue-Input"];
+            payload: components["schemas"]["AnnotationPayloadValue"];
             /** Edited At */
             edited_at: string | null;
         };
         /** AnnotationTopic */
-        "AnnotationTopic-Output": {
+        AnnotationTopic: {
             source: components["schemas"]["AnnotationReferenceSource"];
             id: components["schemas"]["AnnotationId"];
             /**
@@ -715,17 +714,17 @@ export interface components {
              * Metadata
              * @default []
              */
-            metadata: components["schemas"]["AnnotationMetadata-Output"][];
+            metadata: components["schemas"]["AnnotationMetadata"][];
         };
         /** AnnotationTopicAssignment */
-        "AnnotationTopicAssignment-Output": {
+        AnnotationTopicAssignment: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "competency" | "interest" | "responsibility" | "topic_assignment";
-            topic: components["schemas"]["AnnotationReference_Literal__topic___-Output"];
-            subject: components["schemas"]["AnnotationReference_Literal__person____project____document___-Output"];
+            topic: components["schemas"]["AnnotationReference_Literal__topic___"];
+            subject: components["schemas"]["AnnotationReference_Literal__person____project____document___"];
         };
         /** Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post */
         Body_upload_ib_workbook_api_v1_ubwfris_snapshots_ib_post: {
@@ -743,11 +742,10 @@ export interface components {
              */
             file: string;
         };
-        "DocumentDefaultsPayloadValue-Input": components["schemas"]["serialization__annotations__AnnotationPayload-Input"];
-        "DocumentDefaultsPayloadValue-Output": components["schemas"]["AnnotationPayload-Output"];
+        DocumentDefaultsPayloadValue: components["schemas"]["AnnotationPayload"];
         /** DocumentDefaultsResponse */
         DocumentDefaultsResponse: {
-            payload: components["schemas"]["DocumentDefaultsPayloadValue-Output"];
+            payload: components["schemas"]["DocumentDefaultsPayloadValue"];
             /** Edited By */
             edited_by: string;
             /**
@@ -758,7 +756,7 @@ export interface components {
         };
         /** DocumentDefaultsSaveRequestBody */
         DocumentDefaultsSaveRequestBody: {
-            payload: components["schemas"]["DocumentDefaultsPayloadValue-Input"];
+            payload: components["schemas"]["DocumentDefaultsPayloadValue"];
             /** Edited At */
             edited_at: string | null;
         };
@@ -833,7 +831,7 @@ export interface components {
             folder_id: string;
             /** Folder Name */
             folder_name: string;
-            payload: components["schemas"]["AnnotationPayloadValue-Output"];
+            payload: components["schemas"]["AnnotationPayloadValue"];
         };
         /** OperationRunResponse */
         OperationRunResponse: {
@@ -939,13 +937,13 @@ export interface components {
             published_at: string | null;
             /** Published Revision At */
             published_revision_at: string | null;
-            payload: components["schemas"]["AnnotationPayloadValue-Output"];
+            payload: components["schemas"]["AnnotationPayloadValue"];
         };
         /** StandaloneAnnotationSaveRequestBody */
         StandaloneAnnotationSaveRequestBody: {
             /** Name */
             name: string;
-            payload: components["schemas"]["AnnotationPayloadValue-Input"];
+            payload: components["schemas"]["AnnotationPayloadValue"];
             /** Edited At */
             edited_at: string | null;
         };
@@ -1028,581 +1026,6 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
-        };
-        /** AnnotationContactCard */
-        domain__models__annotations__payload__AnnotationContactCard: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "contact_card";
-            /** Mail */
-            mail?: string | null;
-            /** Phone */
-            phone?: string | null;
-            /** Website */
-            website?: string | null;
-        };
-        /** AnnotationContactChannel */
-        domain__models__annotations__payload__AnnotationContactChannel: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "contact_channel";
-            information: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__contact_card___"];
-            contactable: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___"];
-        };
-        /** AnnotationDocument */
-        domain__models__annotations__payload__AnnotationDocument: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "document";
-            /** Title */
-            title?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationDocumentContribution */
-        domain__models__annotations__payload__AnnotationDocumentContribution: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "document_contribution" | "authoring";
-            document: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__document___"];
-            person: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationEmployment */
-        domain__models__annotations__payload__AnnotationEmployment: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "employment";
-            employee: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
-            employer: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__organization___"];
-            /** Job Title */
-            job_title?: string | null;
-        };
-        domain__models__annotations__payload__AnnotationEntity: components["schemas"]["domain__models__annotations__payload__AnnotationPerson"] | components["schemas"]["domain__models__annotations__payload__AnnotationContactCard"] | components["schemas"]["domain__models__annotations__payload__AnnotationProject"] | components["schemas"]["domain__models__annotations__payload__AnnotationDocument"] | components["schemas"]["domain__models__annotations__payload__AnnotationTopic"];
-        /** AnnotationMetadata */
-        domain__models__annotations__payload__AnnotationMetadata: {
-            /** Key */
-            key: string;
-            /** Value */
-            value: string;
-        };
-        /** AnnotationPayload */
-        domain__models__annotations__payload__AnnotationPayload: {
-            /**
-             * Entities
-             * @default []
-             */
-            entities: components["schemas"]["domain__models__annotations__payload__AnnotationEntity"][];
-            /**
-             * Relations
-             * @default []
-             */
-            relations: components["schemas"]["domain__models__annotations__payload__AnnotationRelation"][];
-        };
-        /** AnnotationPerson */
-        domain__models__annotations__payload__AnnotationPerson: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "person";
-            /** Default Entity Id */
-            default_entity_id?: string | null;
-            /** Given Name */
-            given_name?: string | null;
-            /** Surname */
-            surname?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationProject */
-        domain__models__annotations__payload__AnnotationProject: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "project";
-            /** Default Entity Id */
-            default_entity_id?: string | null;
-            /** Project Name */
-            project_name?: string | null;
-            /** Project Id Manual */
-            project_id_manual?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectMaterial */
-        domain__models__annotations__payload__AnnotationProjectMaterial: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "project_material";
-            project: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
-            document: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__document___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectParticipation */
-        domain__models__annotations__payload__AnnotationProjectParticipation: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "project_participation" | "project_management";
-            project: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
-            person: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectStructure */
-        domain__models__annotations__payload__AnnotationProjectStructure: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "project_structure";
-            parent: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
-            child: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__project___"];
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__contact_card___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "contact_card";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__document___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "document";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__organization___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "organization";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__person___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "person";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "person" | "project" | "document";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "person" | "project" | "organization";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__project___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "project";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        /** AnnotationReference */
-        domain__models__annotations__payload__AnnotationReference_Literal__topic___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "topic";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-        };
-        domain__models__annotations__payload__AnnotationRelation: components["schemas"]["domain__models__annotations__payload__AnnotationContactChannel"] | components["schemas"]["domain__models__annotations__payload__AnnotationEmployment"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectStructure"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectMaterial"] | components["schemas"]["domain__models__annotations__payload__AnnotationDocumentContribution"] | components["schemas"]["domain__models__annotations__payload__AnnotationProjectParticipation"] | components["schemas"]["domain__models__annotations__payload__AnnotationTopicAssignment"];
-        /** AnnotationTopic */
-        domain__models__annotations__payload__AnnotationTopic: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "topic";
-            /** Topic Name */
-            topic_name?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["domain__models__annotations__payload__AnnotationMetadata"][];
-        };
-        /** AnnotationTopicAssignment */
-        domain__models__annotations__payload__AnnotationTopicAssignment: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "topic_assignment" | "competency" | "interest" | "responsibility";
-            topic: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__topic___"];
-            subject: components["schemas"]["domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___"];
-        };
-        /** AnnotationContactCard */
-        serialization__annotations__AnnotationContactCard: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "contact_card";
-            /** Mail */
-            mail?: string | null;
-            /** Phone */
-            phone?: string | null;
-            /** Website */
-            website?: string | null;
-        };
-        /** AnnotationContactChannel */
-        serialization__annotations__AnnotationContactChannel: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "contact_channel";
-            information: components["schemas"]["serialization__annotations__AnnotationReference_Literal__contact_card___"];
-            contactable: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person____project____organization___"];
-        };
-        /** AnnotationDocument */
-        serialization__annotations__AnnotationDocument: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "document";
-            /** Title */
-            title?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationDocumentContribution */
-        serialization__annotations__AnnotationDocumentContribution: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "authoring" | "document_contribution";
-            document: components["schemas"]["serialization__annotations__AnnotationReference_Literal__document___"];
-            person: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationEmployment */
-        serialization__annotations__AnnotationEmployment: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "employment";
-            employee: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
-            employer: components["schemas"]["serialization__annotations__AnnotationReference_Literal__organization___"];
-            /** Job Title */
-            job_title?: string | null;
-        };
-        serialization__annotations__AnnotationEntity: components["schemas"]["serialization__annotations__AnnotationPerson"] | components["schemas"]["serialization__annotations__AnnotationContactCard"] | components["schemas"]["serialization__annotations__AnnotationProject"] | components["schemas"]["serialization__annotations__AnnotationDocument"] | components["schemas"]["serialization__annotations__AnnotationTopic"];
-        /** AnnotationMetadata */
-        serialization__annotations__AnnotationMetadata: {
-            /** Key */
-            key: string;
-            /** Value */
-            value: string;
-        };
-        /** AnnotationPayload */
-        "serialization__annotations__AnnotationPayload-Input": {
-            /**
-             * Entities
-             * @default []
-             */
-            entities: components["schemas"]["serialization__annotations__AnnotationEntity"][];
-            /**
-             * Relations
-             * @default []
-             */
-            relations: components["schemas"]["serialization__annotations__AnnotationRelation"][];
-        };
-        /** AnnotationPerson */
-        serialization__annotations__AnnotationPerson: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "person";
-            /** Default Entity Id */
-            default_entity_id?: string | null;
-            /** Given Name */
-            given_name?: string | null;
-            /** Surname */
-            surname?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationProject */
-        serialization__annotations__AnnotationProject: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "project";
-            /** Default Entity Id */
-            default_entity_id?: string | null;
-            /** Project Name */
-            project_name?: string | null;
-            /** Project Id Manual */
-            project_id_manual?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectMaterial */
-        serialization__annotations__AnnotationProjectMaterial: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "project_material";
-            project: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
-            document: components["schemas"]["serialization__annotations__AnnotationReference_Literal__document___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectParticipation */
-        serialization__annotations__AnnotationProjectParticipation: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "project_management" | "project_participation";
-            project: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
-            person: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person___"];
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationProjectStructure */
-        serialization__annotations__AnnotationProjectStructure: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "project_structure";
-            parent: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
-            child: components["schemas"]["serialization__annotations__AnnotationReference_Literal__project___"];
-        };
-        /** AnnotationReference[Literal['contact_card']] */
-        serialization__annotations__AnnotationReference_Literal__contact_card___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "contact_card";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['document']] */
-        serialization__annotations__AnnotationReference_Literal__document___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "document";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['organization']] */
-        serialization__annotations__AnnotationReference_Literal__organization___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "organization";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['person']] */
-        serialization__annotations__AnnotationReference_Literal__person___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "person";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['person', 'project', 'document']] */
-        serialization__annotations__AnnotationReference_Literal__person____project____document___: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "person" | "project" | "document";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['person', 'project', 'organization']] */
-        serialization__annotations__AnnotationReference_Literal__person____project____organization___: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "person" | "project" | "organization";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['project']] */
-        serialization__annotations__AnnotationReference_Literal__project___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "project";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        /** AnnotationReference[Literal['topic']] */
-        serialization__annotations__AnnotationReference_Literal__topic___: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "topic";
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-        };
-        serialization__annotations__AnnotationRelation: components["schemas"]["serialization__annotations__AnnotationContactChannel"] | components["schemas"]["serialization__annotations__AnnotationEmployment"] | components["schemas"]["serialization__annotations__AnnotationProjectStructure"] | components["schemas"]["serialization__annotations__AnnotationProjectMaterial"] | components["schemas"]["serialization__annotations__AnnotationDocumentContribution"] | components["schemas"]["serialization__annotations__AnnotationProjectParticipation"] | components["schemas"]["serialization__annotations__AnnotationTopicAssignment"];
-        /** AnnotationTopic */
-        serialization__annotations__AnnotationTopic: {
-            source: components["schemas"]["AnnotationReferenceSource"];
-            id: components["schemas"]["AnnotationId"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "topic";
-            /** Topic Name */
-            topic_name?: string | null;
-            /**
-             * Metadata
-             * @default []
-             */
-            metadata: components["schemas"]["serialization__annotations__AnnotationMetadata"][];
-        };
-        /** AnnotationTopicAssignment */
-        serialization__annotations__AnnotationTopicAssignment: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "competency" | "interest" | "responsibility" | "topic_assignment";
-            topic: components["schemas"]["serialization__annotations__AnnotationReference_Literal__topic___"];
-            subject: components["schemas"]["serialization__annotations__AnnotationReference_Literal__person____project____document___"];
         };
     };
     responses: never;
@@ -2288,7 +1711,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["domain__models__annotations__payload__AnnotationPayload"];
+                "application/json": components["schemas"]["AnnotationPayload"];
             };
         };
         responses: {
