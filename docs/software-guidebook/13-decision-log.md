@@ -4,7 +4,7 @@ These records capture architectural choices and their status. The [Architecture 
 
 | Record                                                   | Decision and implementation status                                                                                                                                 |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [ADR-001](adr/ADR-001-runtime-and-deployment-target.md)  | Accepted runtime target. Container deployment to the existing Linux AMD64 VM.                                                                                      |
+| [ADR-001](adr/ADR-001-runtime-and-deployment-target.md)  | Initial container deployment decision. [Deployment](11-deployment.md) describes the current local Compose setup.                                                   |
 | [ADR-002](adr/ADR-002-application-structure.md)          | Accepted application split. ADR-009 clarifies the implemented ingestion API and the MCP application still in progress.                                             |
 | [ADR-003](adr/ADR-003-programming-language.md)           | Accepted Python as the language for both backend applications.                                                                                                     |
 | [ADR-004](adr/ADR-004-data-storage.md)                   | Accepted TypeDB for graph facts and PostgreSQL for retained sources and ingestion state.                                                                           |

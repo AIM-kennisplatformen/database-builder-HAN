@@ -7,7 +7,7 @@
 
 ## Organizational constraints
 
-The local demonstration uses existing access and configured services within the project's budget for subscriptions. [Project resource constraints](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/04-constraints.md#organizational-constraints)
+HAN uses existing access and configured services within the project's budget for subscriptions. [Project resource constraints](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/f0e8c9be034e1819ff4b2427d2d2226f716a995a/docs/software-guidebook/04-constraints.md#organizational-constraints)
 
 ## First-party dependencies
 

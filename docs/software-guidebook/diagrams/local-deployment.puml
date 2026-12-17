@@ -1,0 +1,36 @@
+@startuml
+!include <C4/C4_Deployment>
+
+title HAN on a single Docker host
+
+Deployment_Node(host, "Local Docker host", "Development machine") {
+  Deployment_Node(browser, "Browser", "Host process")
+  Deployment_Node(studio, "Studio backend", "Separate Compose project")
+
+  Deployment_Node(han, "HAN Compose project", "Default Compose network") {
+    Container(frontend, "han-frontend", "Vite", "Serves the annotation interface")
+    Container(backend, "han-backend", "Uvicorn / FastAPI + FastMCP", "One API worker and a loopback callback forwarder")
+    ContainerDb(postgres, "postgres", "PostgreSQL", "Named Docker volume")
+    ContainerDb(typedb, "typedb", "TypeDB", "Named Docker volume")
+    ContainerDb(qdrant, "qdrant", "Qdrant", "Named Docker volume")
+  }
+}
+
+System_Ext(graph, "Microsoft Entra ID and Graph", "Sign-in and delegated data access")
+System_Ext(embeddings, "Embedding service", "OpenAI-compatible endpoint")
+
+Rel_D(browser, frontend, "Opens annotation UI", "Loopback HTTP")
+Rel_D(browser, backend, "Sign-in callback", "Loopback HTTP")
+Rel_D(frontend, backend, "Proxies API requests", "HTTP / SSE")
+Rel_D(studio, backend, "Sign-in and expertise", "HTTP / MCP on han-studio")
+Rel_D(backend, postgres, "Source and operation records")
+Rel_D(backend, typedb, "Graph facts")
+Rel_D(backend, qdrant, "Passage generations")
+Rel_D(backend, graph, "Authenticates and reads data", "HTTPS")
+Rel_D(backend, embeddings, "Embeds passages", "HTTPS")
+
+Lay_R(postgres, typedb)
+Lay_R(typedb, qdrant)
+Lay_D(graph, embeddings)
+skinparam backgroundColor white
+@enduml
