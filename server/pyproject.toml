@@ -63,6 +63,11 @@ typecheck = "ty check"
 help = "Run migrate up for postgres and typedb"
 sequence = ["migrate-postgres-up", "migrate-typedb-up"]
 
+[tool.poe.tasks.watch-microsoft-login]
+help = "Open Microsoft sign-in links from the Compose backend in the host browser"
+cmd = "python scripts/watch_microsoft_login.py"
+use_exec = true
+
 [tool.poe.tasks.coverage]
 help = "Run pytest with coverage, optionally scoped to specific files"
 cmd = "pytest --cov=${cov} --cov-report=term-missing --cov-report=xml:coverage.xml ${tests}"
