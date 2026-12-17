@@ -32,4 +32,4 @@ See the [problem space](01-context.problem-space.md) for the broader questions t
 </details>
 
 Microsoft Graph supplies employee profiles and access to Teams and SharePoint files.
-UBW FRIS supplies project and hours data through workbook exports. The available workbooks contain demo data. [Data sources](../data-sources/index.md)
+UBW FRIS supplies project and hours data through workbook exports. The available workbooks contain demo data. [Data sources](09-data.sources.md)

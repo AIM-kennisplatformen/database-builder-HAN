@@ -30,7 +30,7 @@ client/src/
 
 Keep workflow rules in use cases, request validation in the transport layer, and external calls behind the relevant ports or adapters.
 Keep port-specific request and result types with the port.
-Group files that change together by feature. For example, document ingestion keeps file selection and per-file processing in separate modules under the same package. [Document ingestion use cases](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/use_cases/document_ingestion) · [Naming conventions](08-code.naming-conventions.md#modules-and-packages) · [Testing strategy](08-code.testing-strategy.md)
+Group files that change together by feature. For example, document ingestion keeps file selection and per-file processing in separate modules under the same package. [SharePoint ingestion behavior](08-code.sharepoint-ingestion.md) · [Document ingestion use cases](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/domain/use_cases/document_ingestion) · [Naming conventions](08-code.naming-conventions.md#modules-and-packages) · [Testing strategy](08-code.testing-strategy.md)
 
 ## Where to start a change
 

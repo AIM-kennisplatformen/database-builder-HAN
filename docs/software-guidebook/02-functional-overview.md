@@ -13,9 +13,9 @@ With the [local Compose stack](https://github.com/AIM-kennisplatformen/database-
 
 ## Import source data
 
-- **Sync employees.** Import names, work contact details, employment information, and self-reported skills, responsibilities, and interests from Microsoft Graph. [Employee profiles](../data-sources/msgraph/employees.md)
-- **Upload project workbooks.** Import project and employee associations and hours figures from UBW FRIS IB and RHA exports. [Workbook formats](../data-sources/ubwfris.md)
-- **Index Teams and SharePoint files.** Select files or folders from a team page and follow ingestion progress. HAN records file metadata and indexes passages with source references. [SharePoint ingestion](sharepoint-documents/selection-and-api.md#start-ingestion-from-the-annotation-interface) · [OpenAPI](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/openapi.json)
+- **Sync employees.** Import names, work contact details, employment information, and self-reported skills, responsibilities, and interests from Microsoft Graph. [Employee profiles](09-data.sources.msgraph-employees.md)
+- **Upload project workbooks.** Import project and employee associations and hours figures from UBW FRIS IB and RHA exports. [Workbook formats](09-data.sources.ubwfris.md)
+- **Index Teams and SharePoint files.** Select files or folders from a team page and follow ingestion progress. HAN records file metadata and indexes passages with source references. [SharePoint ingestion](08-code.sharepoint-ingestion.md#start-ingestion-from-the-annotation-interface) · [OpenAPI](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/openapi.json)
 
 ## Using the annotation interface
 

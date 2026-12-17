@@ -1,5 +1,8 @@
 # Publications
 
+OpenAlex and SURFsharekit are possible sources of information about HAN publications.
+HAN currently imports publication data from neither source.
+
 ## OpenAlex
 
 OpenAlex is a public index of scholarly work, including journal articles, conference papers, books, preprints, and datasets. A work record can provide a title, publication date and type, DOI, authors and their institutional affiliations, topics, keywords, citation counts, and links to available copies. Abstracts and downloadable full text are available for some works. [OpenAlex work fields](https://help.openalex.org/data/works/attributes/) · [OpenAlex authorships](https://help.openalex.org/data/authorships/)
