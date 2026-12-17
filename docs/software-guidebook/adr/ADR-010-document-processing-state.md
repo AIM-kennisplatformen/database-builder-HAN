@@ -9,7 +9,7 @@ Supersedes [ADR-008](ADR-008-document-generation-activation.md) and the document
 
 Store the canonical SharePoint document in TypeDB so it can be annotated independently of ingestion.
 The document owns its encoded identity, drive ID, item ID, file name, and optional title.
-In the annotation schema discussion, the maintainer specified that processing policy, chunk count, content version, and active generation belong in PostgreSQL.
+Store the processing policy, chunk count, content version, and active generation in PostgreSQL. [Processing state and publication](../sharepoint-documents/processing-and-storage.md)
 
 ## Consequences
 

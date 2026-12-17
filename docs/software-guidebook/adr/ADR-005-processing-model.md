@@ -23,8 +23,7 @@ It must refresh Microsoft Graph data, load new UBW FRIS demo data, and load or u
 Source access methods, update frequency, and acceptable data age are not yet established.
 At the time of this decision, ingestion, scheduling, and worker execution were still in design. See [Software Architecture](../06-software-architecture.md) for the current ingestion path.
 
-The [pipeline design issue](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16) still needs to define partial-data handling, retryable failures, and the TypeDB write boundary.
-This decision addresses where refresh work runs and how it starts, without specifying source-specific extraction or graph update rules.
+This decision addresses where refresh work runs and how it starts. Source-specific extraction, partial-data handling, retryable failures, and the TypeDB write boundary were open at the time.
 
 ## Options Considered
 
@@ -73,7 +72,7 @@ Cons:
 
 Use the API-run employee-sync path with shared use cases. The asynchronous `sync_employees` route awaits the complete refresh in the management API process. It may translate use-case progress into SSE messages. Domain use cases and ports remain independent of HTTP and SSE. Automatic refreshes run in a scheduled worker within the same management and ingestion application boundary; the worker invokes those use cases without going through the API route.
 
-PostgreSQL retains source records and refresh state as specified by [ADR-004](ADR-004-data-storage.md); modeled entities, relations, and provenance are written to TypeDB. Progress and outcome recording must remain available for operator inspection, including when the HTTP connection closes. Define the schedule, concurrency controls, retry and cancellation policies, and recovery behavior after source access and failure handling are validated under [issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16).
+PostgreSQL retains source records and refresh state as specified by [ADR-004](ADR-004-data-storage.md); modeled entities, relations, and provenance are written to TypeDB. Progress and outcome recording must remain available for operator inspection, including when the HTTP connection closes. Define the schedule, concurrency controls, retry and cancellation policies, and recovery behavior after validating source access and failure handling.
 
 ## Consequences
 

@@ -1,0 +1,30 @@
+@startuml
+!include <C4/C4_Component>
+
+title Annotation interface components
+
+Person(editor, "Editor", "Annotates files and adds graph relationships")
+Container(api, "HAN backend", "Python / FastAPI + FastMCP", "Serves the annotation HTTP API")
+
+Container_Boundary(browser, "Annotation browser") {
+  Component(teams, "Team workspace", "React", "Browses drives and opens file, folder, and defaults editors")
+  Component(standalone, "Standalone workspace", "React", "Lists saved annotations and opens named drafts")
+  Component(editors, "Annotation editors", "React", "Edit entities, relationships, defaults, and project links")
+  Component(drafts, "Draft cache", "Browser local storage", "Retains unsaved file and standalone drafts")
+  Component(client, "HTTP client", "TypeScript", "Uses the generated OpenAPI types")
+}
+
+Rel_R(editor, teams, "Browses team files")
+Rel_R(editor, standalone, "Opens standalone annotations")
+Rel_D(teams, editors, "Opens team and document editors")
+Rel_D(standalone, editors, "Opens the standalone editor")
+Rel_D(teams, drafts, "Keeps file drafts")
+Rel_D(standalone, drafts, "Keeps standalone drafts")
+Rel_D(teams, client, "Browses files and saves batches")
+Rel_D(standalone, client, "Lists saved annotations")
+Rel_D(editors, client, "Loads and saves annotations and looks up entities")
+Rel_D(client, api, "Sends annotation and browsing requests", "HTTP")
+
+Lay_R(teams, standalone)
+Lay_R(editors, drafts)
+@enduml

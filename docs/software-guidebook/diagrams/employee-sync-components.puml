@@ -1,0 +1,27 @@
+@startuml
+!include <C4/C4_Component>
+
+title Employee sync components
+
+System_Ext(graph, "Microsoft Graph", "Group members and employee profiles")
+ContainerDb(postgres, "Ingestion store", "PostgreSQL")
+ContainerDb(typedb, "Knowledge graph", "TypeDB")
+
+Container_Boundary(api, "HAN backend") {
+  Component(http, "Employee sync API", "FastAPI", "Starts sync and streams progress")
+  Component(sync, "Employee sync", "Python use case", "Coordinates profile reads, staging, and publication")
+  Component(source, "Employee source", "Microsoft Graph SDK", "Reads group membership and batches profile requests")
+  Component(writer, "Employee writer", "Python adapter", "Tracks the run and stages profile changes")
+  Component(publication, "Profile publication", "Python adapter", "Compares profiles and publishes graph facts")
+}
+
+Rel_D(http, sync, "Starts sync")
+Rel_D(sync, source, "Streams profiles")
+Rel_D(sync, writer, "Stages profiles and publishes the completed sync")
+Rel_D(source, graph, "Reads members and profiles", "HTTPS / delegated")
+Rel_D(writer, postgres, "Stores staged profiles, provenance, and outcomes", "SQL")
+Rel_D(writer, publication, "Compares staged and published profiles")
+Rel_D(publication, typedb, "Reads and writes profile facts", "TypeQL")
+
+Lay_R(source, writer)
+@enduml

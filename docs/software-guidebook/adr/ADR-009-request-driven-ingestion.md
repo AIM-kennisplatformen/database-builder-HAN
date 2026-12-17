@@ -10,7 +10,7 @@ Accepted. Supersedes the scheduled-worker part of [ADR-005](ADR-005-processing-m
 
 ## Context
 
-ADR-002 and ADR-005 were written while ingestion and worker execution were still in design. The ingestion API now runs employee sync, UBW FRIS workbook import, and selected SharePoint document ingestion. Source mappings and publication boundaries are implemented. The separate MCP application and project annotation interface remain in progress. [Software Architecture](../06-software-architecture.md) · [Pipeline design issue #16](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/16) · [MCP design issue #17](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/17) · [Annotation issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
+ADR-002 and ADR-005 were written while ingestion and worker execution were still in design. The ingestion API now runs employee sync, UBW FRIS workbook import, and selected SharePoint document ingestion. Source mappings and publication boundaries are implemented. The separate MCP application and project annotation interface remain in progress. [Software Architecture](../06-software-architecture.md)
 
 The confirmed delivery scope uses ingestion started explicitly by an operator. Scheduled refreshes are outside that scope.
 
@@ -31,7 +31,7 @@ Run one API instance with one worker, as startup recovery treats running operati
 - Operators start ingestion and inspect its persisted outcome after a request.
 - Request timeouts and disconnects can interrupt ingestion before publication.
 - PostgreSQL and TypeDB have separate publication and recovery boundaries.
-- Acceptable data age remains open in the [Quality Attributes](../03-quality-attributes.md). The planned annotation interface must preserve editorial intent across document reprocessing, as tracked in [issue #20](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20).
+- Acceptable data age remains open in the [Quality Attributes](../03-quality-attributes.md). The planned annotation interface must preserve editorial intent across document reprocessing.
 
 ## Related Decisions
 

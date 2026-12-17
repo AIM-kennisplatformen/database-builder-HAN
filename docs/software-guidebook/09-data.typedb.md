@@ -8,7 +8,7 @@ Several entity types connected to the same role are alternatives. A count by a r
 ## Domain overview
 
 This overview connects the main domain entities through named relations.
-Hours declarations have three required role players.
+Both hours declaration types require a person, project, and cost centre. RHA also requires a booking unit.
 The detailed views show subtype roles, cardinalities, and metadata annotations.
 Select the diagram to zoom in.
 
@@ -29,8 +29,8 @@ Select the diagram to zoom in.
 
 A keyed account-link relation connects each external account to a person.
 A person can have multiple Microsoft accounts and at most one UBWFRIS account.
-HAN stores Microsoft's `account_enabled` value as `is_active` on `account_link_microsoft` and uses it as an employment indicator.
-An absent value means unknown.
+HAN stores Microsoft's `accountEnabled` value as `is_active` on `account_link_microsoft`.
+It describes whether the Microsoft account is enabled. An absent value means unknown. [Profile publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/profile_publication.py)
 
 ```plantuml
 {{#include diagrams/data/typedb/person-identities.puml}}
@@ -106,7 +106,8 @@ Source-reported project names, statuses, and types remain available in the retai
 
 `project_material` connects a document to a project.
 `document_contribution` connects a person to a document and includes `authoring`.
-`project_participation` connects a person to a project and includes `project_management`, which represents workbook managers.
+`project_participation` connects a person to a project and includes `project_management`.
+Management links can come from workbook rows or editor annotations.
 
 ```plantuml
 {{#include diagrams/data/typedb/project-involvement.puml}}
@@ -143,10 +144,10 @@ IB remaining hours come from the workbook. Choose which snapshots to use before 
 
 ## Annotations
 
-A contact card plays the `contact_channel:information` role in exactly one channel. TypeDB migration `008` applies that constraint to existing schemas and requires existing cards to satisfy it. [Contact-card migration](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/versions/008.tql)
+A contact card plays the `contact_channel:information` role in exactly one channel. [Contact-card constraint](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/versions/008.tql)
 
 A SharePoint document can be annotated before ingestion.
-Editor annotations are saved in PostgreSQL for later publication to the knowledge graph. [Saved annotations](09-data.md#saved-annotations) · [Document identity and processing state](adr/ADR-010-document-processing-state.md) · [Planned editor interface](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20)
+HAN publishes file and standalone annotations to the knowledge graph and records the committed snapshots in PostgreSQL. [Annotation publication](09-data.md#annotation-publication) · [Document identity and processing state](adr/ADR-010-document-processing-state.md)
 
 ### Topics
 
@@ -184,16 +185,11 @@ Each metadata entry adds one text key and value to a person, project, document, 
 
 ## Source evidence
 
-Graph facts that participate in PostgreSQL source tracking expose a `provenance_id`.
-The PostgreSQL `fact_type` and `fact_id` fields identify the graph type and its provenance value.
-Account source evidence belongs to the account-link relation.
-Workbook row facts retain their snapshot and row references in PostgreSQL.
-[Graph provenance storage](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/013_graph_provenance.py) · [Workbook fact support view](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/postgres/versions/014_workbook_resolution.py)
+Imported graph facts with a `provenance_id` can be traced through the PostgreSQL `fact_type` and `fact_id` fields.
+Account evidence belongs to the account-link relation, and workbook row evidence records the snapshot and worksheet row.
+Annotation publication tracks fact support separately by file or standalone annotation. [Provenance lookups](09-data.md#where-to-look)
 
-## Schema replacement
+## Schema migrations
 
-Migrations `001`–`005` retain the historical schema definitions.
-Migration `006` removes that schema, and `007` defines the current graph model.
-This replacement requires an empty graph database and source re-ingestion.
-A database with the earlier `006`–`013` revisions requires a fresh graph database with its migration ledger recreated.
-[Migration runner](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/migrate.py)
+Migration `007` defines the graph model. Migration `008` constrains contact cards to one contact channel, and `009` adds editor metadata.
+The migration runner applies the ordered TypeQL files and records the applied revisions in TypeDB. [TypeQL migrations](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/migrations/typedb/versions) · [Migration runner](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/migrations/typedb/migrate.py)

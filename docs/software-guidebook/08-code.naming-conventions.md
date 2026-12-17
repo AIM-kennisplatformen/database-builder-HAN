@@ -1,8 +1,6 @@
 # Naming conventions
 
-These conventions make names predictable and let readers infer a type's role or a value's meaning without tracing every use. Apply them to new and refactored code. Existing names will be refactored after these conventions have been documented. When a name is part of a serialized contract or public import path, account for compatibility as part of that refactor.
-
-Examples in this document illustrate the proposed conventions and are based on the suggestions supplied for this discussion; they are not a review of current source names.
+These conventions help readers infer a type's role or a value's meaning. Apply them to new and refactored code. When renaming a serialized field or public import, account for compatibility.
 
 ## Classes
 
@@ -18,7 +16,7 @@ The **domain** is the broader business area or feature, such as `Employee`, `Doc
 
 Examples:
 
-| Earlier name suggestion            | Proposed name                      |
+| Name to revise                     | Name following the convention      |
 | ---------------------------------- | ---------------------------------- |
 | `PostgresIbWriter`                 | `IbWriterPostgres`                 |
 | `PostgresRhaWriter`                | `RhaWriterPostgres`                |
@@ -37,7 +35,7 @@ Within the domain and subject, use a predictable order for additional qualificat
 Broad domain → specific subject → operation or state → role
 ```
 
-For the `Metadata` domain and `Drive` subject, prefer `MetadataDriveIngestRequest` and `MetadataDriveIngestProgress`. The domain must precede the subject, even if an earlier draft example placed them in the opposite order. Also prefer `DocumentFileIngestSelection` over `DocumentIngestFileSelection`, and `EmployeeSyncProgress` / `EmployeeSyncResult` over plural `EmployeesSyncProgress` / `EmployeesSyncResult`.
+For the `Metadata` domain and `Drive` subject, prefer `MetadataDriveIngestRequest` and `MetadataDriveIngestProgress`. Place the domain before the subject. Also prefer `DocumentFileIngestSelection` over `DocumentIngestFileSelection`, and `EmployeeSyncProgress` / `EmployeeSyncResult` over plural `EmployeesSyncProgress` / `EmployeesSyncResult`.
 
 Place the same kind of qualifier in the same position across related types. Do not put a subject before the operation in one class and after it in another.
 

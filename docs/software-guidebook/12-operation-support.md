@@ -7,10 +7,10 @@ An unknown operation and an operation owned by another identity both return HTTP
 
 ## Interrupted ingestion
 
-- **Employee sync.** Consult the durable outcome before starting another sync. Cancellation before publication discards unpublished staging and records the interruption. Publication is shielded from cancellation. Startup and later publication attempts replay pending publications, then startup marks other running syncs interrupted. [Sync cancellation](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py) · [Publication recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/typedb.py)
+- **Employee sync.** Consult the durable outcome before starting another sync. Cancellation before publication discards unpublished staging and records the interruption. Publication is shielded from cancellation. Startup and later publication attempts replay pending publications, then startup marks other running syncs interrupted. [Sync cancellation](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py) · [Publication recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/writer.py)
 - **Workbook import.** Failure cleanup and startup reconcile a saved publication marker when TypeDB confirms that publication committed. Startup clears remaining interrupted snapshots. Inspect the outcome and, once the unsuccessful snapshot has been cleared, upload the workbook again. Uploading identical bytes for a completed snapshot returns HTTP 409. [Workbook recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/ubwfris/store/typedb.py) · [Workbook recovery test](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/tests/integration/api/routes/ubwfris/snapshots/test_ingest.py)
 - **SharePoint discovery or processing.** Identify the failed drive or file stage, then start another ingestion request with the intended selectors. A failed drive refresh retains the previous checkpoint and skips file processing for that drive in the current run. A failed rebuild leaves an earlier complete generation available. Startup records interrupted operations. A later request refreshes discovery and reapplies selection against the PostgreSQL processing state. [Selection and API behavior](sharepoint-documents/selection-and-api.md) · [Interruption and cleanup](sharepoint-documents/processing-and-storage.md#freshness-and-interruption-boundaries)
-- **SharePoint passage appears missing.** Check the operation outcome, active PostgreSQL generation, and matching Qdrant points. For the planned Studio path, reader access is a separate check. An indexed passage can be outside the reader's verified access. [Data lookup](09-data.md#where-to-look) · [Reader access design](sharepoint-documents/search-design.md#access-first-search)
+- **SharePoint passage missing from the index.** Look up the ingestion outcome and confirm the active generation in PostgreSQL for the file's drive and item IDs. Check Qdrant for points under that generation. [SharePoint storage responsibilities](sharepoint-documents/processing-and-storage.md#storage-responsibilities)
 
 If an annotation save is interrupted, reopen its browser draft and retry Save.
 The next save recovers any pending TypeDB write and PostgreSQL receipt. An identical retry can return the committed result without publishing again. [Annotation publication](09-data.md#annotation-publication)
@@ -23,7 +23,7 @@ The Microsoft Graph ID identifies the account across syncs, even when profile de
 Employee publication compares staged profiles with the published graph and applies changes in batches within one TypeDB transaction.
 An identical sync keeps the existing person and account identities and reports those profiles as unchanged.
 After the graph commits, PostgreSQL records source ownership and the final counts.
-If publication stops between those two steps, recovery replays the staged profiles against the same graph identities and retains the original publication counts. [Profile publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/profile_publication.py) · [Publication recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/typedb.py)
+If publication stops between those two steps, recovery replays the staged profiles against the same graph identities and retains the original publication counts. [Profile publication](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/profile_publication.py) · [Publication recovery](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/writer.py)
 
 ### Measure employee sync performance
 
@@ -41,7 +41,7 @@ If the HTTP peer closes a connection during a batch, the sync can replay that ba
 
 Enable INFO logging for `domain.use_cases.employee_sync` to see timing summaries for completed runs by operation ID.
 Source wait measures time spent waiting for the next profile, including pagination and any retries on that path.
-Staging time includes the per-profile TypeDB read, and publication time covers the final write and bookkeeping. [Sync timing](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py) · [Staging](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/typedb.py)
+Staging time includes the per-profile TypeDB read, and publication time covers the final write and bookkeeping. [Sync timing](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/domain/use_cases/employee_sync.py) · [Staging](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/infrastructure/employees/store/writer.py)
 
 ### Diagnose a slow employee sync
 
@@ -59,10 +59,3 @@ Progress resets the timer. During a longer pause, `waiting` repeats every 10 sec
 | `profile_failed`    | Reporting an HTTP failure from the batch envelope or a profile lookup. The next `error` event carries the terminal outcome.                                                             |
 
 If the run fails, `context.phase` in the `error` event identifies the last reported phase. [Employee sync stream](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/employees/sync.py)
-
-## TypeDB schema replacement
-
-The renamed graph schema replaces the earlier revisions `006`–`013` and requires an empty graph database.
-Recreate the graph database and migration ledger, then re-ingest source data with the corresponding PostgreSQL publication state reset.
-Retained completed workbook snapshots can otherwise prevent an identical workbook from being uploaded again.
-[Schema history and source evidence](09-data.typedb.md#schema-replacement) · [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)

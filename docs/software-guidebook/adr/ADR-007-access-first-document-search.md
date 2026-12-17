@@ -50,7 +50,6 @@ The additional latency is accepted. Any broader access requires HAN Legal to det
 Permission-trimmed Microsoft Search remains a candidate for building the accessible set.
 Validate the exact drive and item identity mapping in the HAN tenant before using search hits for retrieval.
 If enumeration is incomplete, validate a smaller candidate set with direct delegated checks before searching the local stores.
-[Issue #21](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) tracks implementation and acceptance.
 
 For the local demonstration, the API and MCP each acquire a delegated token interactively and use Graph `/me` during authentication to bind it to the local user.
 File-retrieval middleware supplies the verified user ID, and group discovery uses `GET /users/{user-id}/memberOf`.

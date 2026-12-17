@@ -18,7 +18,7 @@ A timestamp can be available when its actor is missing. [Graph drive item fields
 
 HAN extracts searchable text from DOCX, UTF-8 TXT, MD, text-based PDF, and XLSX. Passages carry their best available source location, such as a PDF page, Excel worksheet, or the document itself. Scanned and image-only material is outside the current extraction coverage.
 
-HAN currently discovers group drives, inventories files, and extracts and indexes passages. [Project metadata annotation](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/20) and [access-checked search in Studio](https://github.com/AIM-kennisplatformen/database-builder-HAN/issues/21) are planned.
+HAN currently discovers group drives, inventories files, and extracts and indexes passages. Editors can link files to projects in the [annotation interface](../../software-guidebook/02-functional-overview.md#link-a-file-to-a-project).
 
 ## Graph endpoints and delegated scopes
 
@@ -33,4 +33,4 @@ HAN currently discovers group drives, inventories files, and extracts and indexe
 
 Microsoft lists `Files.Read` as the minimum for the individual drive and drive item calls. The full HAN workflow uses `Files.Read.All` to resolve channel folders and covers the other file calls with that same scope. The operator's own SharePoint and Teams access still limits which files Graph returns. [Channel folder permissions](https://learn.microsoft.com/en-us/graph/api/channel-get-filesfolder?view=graph-rest-1.0#permissions) · [Delegated file permission](https://learn.microsoft.com/en-us/graph/permissions-reference#filesreadall)
 
-See the [SharePoint document ingestion guide](../../software-guidebook/sharepoint-documents/ingestion.md) for the application workflow.
+See the [SharePoint document data](../../software-guidebook/sharepoint-documents/processing-and-storage.md) for the records HAN stores.
