@@ -1,8 +1,16 @@
 # Operation and Support
 
+## Service status and logs
+
+Run `docker compose ps -a` from the repository root to check whether the application containers are running and whether the PostgreSQL, TypeDB, and Qdrant health checks pass. Use `docker compose logs --tail=100 <service>` for recent output from a service and add `-f` to follow it. [Service definitions and health checks](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/compose.yaml)
+
+- **Annotation interface.** Check `han-frontend` logs for Vite startup and proxy errors. For errors in the browser, check the browser console and Network panel for the failed request and response.
+- **Backend and MCP.** Check `han-backend` logs for Uvicorn startup, handled server errors, and the Microsoft sign-in URL. The HTTP API and MCP share this container. API failure entries include the operation and available identifiers. [API failure logging](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/errors.py) · [Microsoft sign-in](02-functional-overview.md#sign-in-to-han)
+- **Data stores.** If the backend is waiting to start or reports a store failure, check the health status and logs for `postgres`, `typedb`, or `qdrant`. Compose checks each store before starting the backend. [Service startup](10-infrastructure.md#capacity-and-recovery)
+
 ## Find an operation
 
-Employee sync and document ingestion emit the operation ID in their SSE stream. Workbook uploads return it in the completed JSON response or ingestion-error response. Save that ID and query the operation endpoint using the identity that started it when investigating a failure or a closed connection.
+Employee sync and document ingestion emit the operation ID in their SSE stream. Workbook uploads return it in the completed JSON response or ingestion-error response. Save that ID and call `GET /api/v1/operations/{operation_id}` as the Microsoft Graph user who started the operation to inspect its stored status and outcome after a failure or closed connection.
 An unknown operation and an operation owned by another identity both return HTTP 404. [Operation lookup](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/operations.py) · [Document operation example](08-code.sharepoint-ingestion.md#follow-an-operation)
 
 ## Interrupted ingestion
@@ -15,7 +23,7 @@ An unknown operation and an operation owned by another identity both return HTTP
 If an annotation save is interrupted, reopen its browser draft and retry Save.
 The next save recovers any pending TypeDB write and PostgreSQL receipt. An identical retry can return the committed result without publishing again. [Annotation publication](09-data.md#annotation-publication)
 
-The employee and workbook delete endpoints clear shared data when enabled. Check the README for their scope and guards before using them to reset a local environment. [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)
+## Employee sync diagnostics
 
 ### Repeat an employee sync
 
@@ -59,3 +67,14 @@ Progress resets the timer. During a longer pause, `waiting` repeats every 10 sec
 | `profile_failed`    | Reporting an HTTP failure from the batch envelope or a profile lookup. The next `error` event carries the terminal outcome.                                                             |
 
 If the run fails, `context.phase` in the `error` event identifies the last reported phase. [Employee sync stream](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/api/routes/employees/sync.py)
+
+## Configuration changes
+
+The backend reads settings when its process starts. After changing backend environment values in the repository root `.env`, run `docker compose up -d han-backend` to apply the updated configuration and recreate the affected container. For a host-native backend, restart the process with the updated settings. Backend startup applies the recovery rules above to any interrupted operations. [Backend settings](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/server/src/config.py) · [Docker Compose configuration changes](https://docs.docker.com/reference/cli/docker/compose/up/#description)
+
+## Housekeeping and retained data
+
+- **Passage index.** Reprocessing can leave earlier Qdrant generations on disk. For offline cleanup, confirm the active generation in PostgreSQL for each drive and item ID. Keep the active generation and any generation whose status cannot be verified. [SharePoint storage and cleanup](09-data.sharepoint-documents.md#freshness-and-interruption-boundaries)
+- **Local data resets.** The employee and workbook delete endpoints clear shared data when enabled. Check the scope and guards for each endpoint before using it. [Delete endpoint behavior](https://github.com/AIM-kennisplatformen/database-builder-HAN/blob/main/README.md#delete-endpoints)
+
+Periodic cleanup and archival schedules are unspecified.
