@@ -1,9 +1,7 @@
 """Read published expertise relationships from TypeDB within the reader's scope."""
 
 import json
-from collections import defaultdict
 from dataclasses import replace
-from itertools import batched
 from typing import cast, override
 
 from anyio import CapacityLimiter, create_task_group
@@ -13,16 +11,8 @@ from psycopg_pool import AsyncConnectionPool
 from typedb.driver import Transaction, TransactionType
 
 from domain.exceptions.expertise_errors import ExpertiseReaderMismatch
-from domain.models.annotations.publication import (
-    AnnotationGraphFact,
-    AnnotationGraphRelation,
-)
-from domain.models.expertise import (
-    ExpertiseLink,
-    ExpertiseNode,
-    ExpertiseNodeKind,
-    TopicRelationship,
-)
+from domain.models.annotations.publication import AnnotationGraphFact
+from domain.models.expertise import ExpertiseLink
 from domain.ports.expertise.search import (
     ExpertiseEvidence,
     ExpertiseMatch,
@@ -32,60 +22,36 @@ from domain.ports.expertise.search import (
     ExpertiseSearchResult,
 )
 from domain.use_cases.expertise import find_experts
-from infrastructure.annotations.graph import build_annotation_target_pattern
 from infrastructure.documents.drive_browse_source import (
     DocumentDriveBrowseSourceMsGraph,
+)
+from infrastructure.expertise.candidates import (
+    PROFILE_RELATIONSHIPS,
+    WORKBOOK_RELATIONSHIPS,
+    ExpertiseCandidate,
+    read_expertise_candidates,
 )
 from infrastructure.expertise.details import read_expertise_details
 from infrastructure.shared.postgres.graph_provenance import graph_publication_connection
 from infrastructure.shared.typedb.client import TypeDbClient
-from infrastructure.shared.typedb.query import rows
 from serialization.annotations import annotation_graph_fact_adapter
 
 type FileKey = tuple[str, str]
-type NodeKey = tuple[ExpertiseNodeKind, str]
-type Edge = tuple[NodeKey, str, NodeKey]
-
-_RELATION_ROLES: dict[str, tuple[str, str]] = {
-    **dict.fromkeys((kind.value for kind in TopicRelationship), ("topic", "subject")),
-    "project_material": ("project", "document"),
-    "authoring": ("document", "person"),
-    "document_contribution": ("document", "person"),
-    "project_participation": ("project", "person"),
-    "project_management": ("project", "person"),
-    "project_structure": ("parent", "child"),
-}
-_WORKBOOK_MATCHES = {
-    "project_structure": """
-        $edge isa! project_structure, links (parent: $from, child: $to);
-        $from has project_id $from_id; $to has project_id $to_id;
-    """,
-    "project_management": """
-        $edge isa! project_management, links (project: $from, person: $to);
-        $from has project_id $from_id; $to has person_id $to_id;
-    """,
-}
 
 
 def _document_key(drive: str, item: str) -> str:
     return json.dumps([drive, item], ensure_ascii=False, separators=(",", ":"))
 
 
-def _orient_edge(source: NodeKey, kind: str, target: NodeKey) -> tuple[Edge, ...]:
-    if kind == "project_structure":
-        return ((source, "project_child", target), (target, "project_parent", source))
-    if kind == "project_material":
-        return ((source, kind, target), (target, kind, source))
-    return ((source, kind, target),)
-
-
 async def _load_authorized_facts(
-    connection: AsyncConnection, files: dict[FileKey, str], topic: str
-) -> list[AnnotationGraphFact]:
+    connection: AsyncConnection,
+    files: dict[FileKey, str],
+    annotation_fact_ids: set[str],
+) -> dict[str, AnnotationGraphFact]:
     drives = [drive for drive, _ in files]
     items = [item for _, item in files]
     result = await connection.execute(
-        """SELECT fact.fact
+        """SELECT fact.fact_id, fact.fact
            FROM annotation_graph_facts AS fact
            JOIN (
                SELECT fact_id FROM annotation_workspace_support
@@ -96,19 +62,16 @@ async def _load_authorized_facts(
            ) AS visible USING (fact_id)
            WHERE fact.fact->>'metadata_key' IS NULL
              AND (
-                 (fact.fact->'target'->>'kind' = ANY(%s)
-                   AND fact.fact->>'attribute' IS NULL
-                   AND (NOT (fact.fact->'target'->>'kind' = ANY(%s))
-                        OR fact.fact->'target'->'roles' @> %s::jsonb))
+                 fact.fact_id = ANY(%s)
+                 OR (fact.fact->'target'->>'kind' = 'contact_channel'
+                     AND fact.fact->>'attribute' IS NULL)
                  OR (fact.fact->'target'->>'kind' = ANY(%s)
                      AND fact.fact->>'attribute' = ANY(%s))
              )""",
         (
             drives,
             items,
-            [*_RELATION_ROLES, "contact_channel"],
-            [kind.value for kind in TopicRelationship],
-            json.dumps([{"name": "topic", "player": {"kind": "topic", "id": topic}}]),
+            list(annotation_fact_ids),
             ["person", "project", "document", "contact_card"],
             [
                 "given_name",
@@ -121,108 +84,59 @@ async def _load_authorized_facts(
             ],
         ),
     )
-    return [
-        annotation_graph_fact_adapter.validate_python(row[0])
-        for row in await result.fetchall()
-    ]
+    return {
+        fact_id: annotation_graph_fact_adapter.validate_python(fact)
+        for fact_id, fact in await result.fetchall()
+    }
 
 
-def _read_annotation_edges(
-    transaction: Transaction,
-    relations: list[AnnotationGraphRelation],
-    document_names: dict[str, str],
-) -> set[Edge]:
-    queries: dict[str, list[tuple[dict[str, object], tuple[Edge, ...]]]] = defaultdict(
-        list
+async def _load_imported_provenance(
+    connection: AsyncConnection, candidates: set[ExpertiseCandidate]
+) -> set[tuple[str, str]]:
+    fact_ids = {
+        candidate.provenance[1]
+        for candidate in candidates
+        if candidate.provenance is not None
+    }
+    cursor = await connection.execute(
+        """SELECT DISTINCT fact_type, fact_id FROM graph_provenance
+           WHERE fact_id = ANY(%s)
+             AND ((source_type IN ('ubwfris.ib', 'ubwfris.rha') AND fact_type = ANY(%s))
+                  OR (source_type = 'microsoft_graph' AND fact_type = ANY(%s)))""",
+        (list(fact_ids), list(WORKBOOK_RELATIONSHIPS), list(PROFILE_RELATIONSHIPS)),
     )
-    for relation in relations:
-        players = {role.name: role.player for role in relation.roles}
-        if any(
-            player.kind == "document" and player.id not in document_names
-            for player in players.values()
-        ):
-            continue
-        from_role, to_role = _RELATION_ROLES[relation.kind]
-        source, target = players[from_role], players[to_role]
-        endpoints = (
-            cast(NodeKey, (source.kind, source.id)),
-            cast(NodeKey, (target.kind, target.id)),
-        )
-        pattern, declaration, parameters = build_annotation_target_pattern(relation)
-        given = ", ".join(f"${key}: string" for key in parameters)
-        query = f"given {given}, $input: integer; match {pattern}{declaration} select $input;"
-        queries[query].append(
-            (parameters, _orient_edge(endpoints[0], relation.kind, endpoints[1]))
-        )
-
-    edges: set[Edge] = set()
-    for query, records in queries.items():
-        for batch in batched(records, 200):
-            inputs = [
-                {**parameters, "input": index}
-                for index, (parameters, _) in enumerate(batch)
-            ]
-            for row in rows(transaction, query, inputs):
-                index = row.get("input")
-                if index is not None:
-                    edges.update(batch[index.as_value().get_integer()][1])
-    return edges
+    return {(kind, fact_id) for kind, fact_id in await cursor.fetchall()}
 
 
-def _read_workbook_edges(
-    transaction: Transaction, workbook: dict[str, list[str]]
-) -> set[Edge]:
-    edges: set[Edge] = set()
-    for kind, ids in workbook.items():
-        query = f"""given $id: string;
-        match {_WORKBOOK_MATCHES[kind]} $edge has provenance_id == $id;
-        select $from_id, $to_id;"""
-        target_kind: ExpertiseNodeKind = (
-            "person" if kind == "project_management" else "project"
+def _select_authorized_links(
+    candidates: set[ExpertiseCandidate],
+    annotation_fact_ids: set[str],
+    imported_provenance: set[tuple[str, str]],
+    document_names: dict[str, str],
+) -> set[ExpertiseLink]:
+    return {
+        candidate.link
+        for candidate in candidates
+        if (
+            candidate.annotation_fact_id in annotation_fact_ids
+            or candidate.provenance in imported_provenance
         )
-        for batch in batched(ids, 200):
-            for row in rows(transaction, query, [{"id": id_} for id_ in batch]):
-                source, target = row.get("from_id"), row.get("to_id")
-                if source is not None and target is not None:
-                    edges.update(
-                        _orient_edge(
-                            ("project", source.as_attribute().get_string()),
-                            kind,
-                            (target_kind, target.as_attribute().get_string()),
-                        )
-                    )
-    return edges
+        and all(
+            node.kind != "document" or node.id in document_names
+            for node in (candidate.link.source, candidate.link.target)
+        )
+    }
 
 
 def _rank_expertise(
     transaction: Transaction,
     request: ExpertiseSearchRequest,
+    links: set[ExpertiseLink],
+    document_names: dict[str, str],
     facts: list[AnnotationGraphFact],
-    workbook: dict[str, list[str]],
-    files: dict[FileKey, str],
     directory_channels: set[str],
 ) -> ExpertiseSearchResult:
-    document_names = {_document_key(*key): name for key, name in files.items()}
-    relations = [
-        fact.target
-        for fact in facts
-        if isinstance(fact.target, AnnotationGraphRelation)
-        and fact.target.kind in _RELATION_ROLES
-    ]
-    edges = _read_annotation_edges(transaction, relations, document_names)
-    edges.update(_read_workbook_edges(transaction, workbook))
-
-    ranked = find_experts(
-        request,
-        (
-            ExpertiseLink(
-                source=ExpertiseNode(kind=source[0], id=source[1]),
-                relationship=relationship,
-                target=ExpertiseNode(kind=target[0], id=target[1]),
-            )
-            for source, relationship, target in edges
-        ),
-    )
+    ranked = find_experts(request, links)
     if not ranked:
         return ExpertiseSearchResult(topic=request.topic, matches=[])
     details = read_expertise_details(
@@ -278,11 +192,53 @@ class ExpertiseSearchTypeDb(ExpertiseSearch):
                 "The Microsoft Graph reader must match the Studio user"
             )
 
-        async with self._pool.connection() as connection:
+        async with graph_publication_connection(self._pool) as connection:
+            candidates = await self._typedb.transaction(
+                TransactionType.READ,
+                lambda tx: read_expertise_candidates(tx, request),
+            )
             cursor = await connection.execute(
                 "SELECT drive_id, item_id FROM annotation_publications"
             )
             keys = cast(list[FileKey], await cursor.fetchall())
+            files = await self._read_accessible_files(keys)
+            coverage = "partial" if len(files) < len(keys) else "complete"
+            if not candidates:
+                return ExpertiseSearchResult(
+                    topic=request.topic, matches=[], document_coverage=coverage
+                )
+
+            facts = await _load_authorized_facts(
+                connection,
+                files,
+                {candidate.annotation_fact_id for candidate in candidates},
+            )
+            imported_provenance = await _load_imported_provenance(
+                connection, candidates
+            )
+            document_names = {_document_key(*key): name for key, name in files.items()}
+            links = _select_authorized_links(
+                candidates, set(facts), imported_provenance, document_names
+            )
+            cursor = await connection.execute(
+                """SELECT DISTINCT fact_id FROM graph_provenance
+                   WHERE source_type = 'microsoft_graph' AND fact_type = 'contact_channel'"""
+            )
+            directory_channels = {fact_id for (fact_id,) in await cursor.fetchall()}
+            result = await self._typedb.transaction(
+                TransactionType.READ,
+                lambda tx: _rank_expertise(
+                    tx,
+                    request,
+                    links,
+                    document_names,
+                    list(facts.values()),
+                    directory_channels,
+                ),
+            )
+        return replace(result, document_coverage=coverage)
+
+    async def _read_accessible_files(self, keys: list[FileKey]) -> dict[FileKey, str]:
         files: dict[FileKey, str] = {}
 
         async def verify_file(drive: str, item: str) -> None:
@@ -294,30 +250,4 @@ class ExpertiseSearchTypeDb(ExpertiseSearch):
         async with create_task_group() as tasks:
             for drive, item in keys:
                 tasks.start_soon(verify_file, drive, item)
-
-        async with graph_publication_connection(self._pool) as connection:
-            facts = await _load_authorized_facts(connection, files, request.topic)
-            cursor = await connection.execute(
-                """SELECT DISTINCT fact_type, fact_id FROM graph_provenance
-                   WHERE source_type IN ('ubwfris.ib', 'ubwfris.rha')
-                     AND fact_type = ANY(%s)""",
-                (list(_WORKBOOK_MATCHES),),
-            )
-            workbook: dict[str, list[str]] = defaultdict(list)
-            for kind, fact_id in await cursor.fetchall():
-                workbook[kind].append(fact_id)
-            cursor = await connection.execute(
-                """SELECT DISTINCT fact_id FROM graph_provenance
-                   WHERE source_type = 'microsoft_graph' AND fact_type = 'contact_channel'"""
-            )
-            directory_channels = {fact_id for (fact_id,) in await cursor.fetchall()}
-            result = await self._typedb.transaction(
-                TransactionType.READ,
-                lambda tx: _rank_expertise(
-                    tx, request, facts, workbook, files, directory_channels
-                ),
-            )
-        return replace(
-            result,
-            document_coverage="partial" if len(files) < len(keys) else "complete",
-        )
+        return files

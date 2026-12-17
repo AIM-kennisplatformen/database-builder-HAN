@@ -1,10 +1,14 @@
 import time
 from types import SimpleNamespace
+from typing import Any
+from uuid import uuid4
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from psycopg import AsyncConnection
 from pydantic import SecretStr
 
 from config import config
@@ -22,6 +26,120 @@ from domain.ports.expertise.search import (
 from src.mcp.server import mcp_app
 
 _ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+@pytest.fixture
+def studio_headers(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    key = Fernet.generate_key()
+    monkeypatch.setattr(config.studio_auth, "service_key", SecretStr("test-service"))
+    monkeypatch.setattr(config.studio_auth, "encryption_key", SecretStr(key.decode()))
+    return {
+        **_ACCEPT,
+        "Host": "han-backend",
+        "Authorization": "Bearer test-service",
+        "X-HAN-Identity-Token": Fernet(key).encrypt(b"operator").decode(),
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.vcr("employee_source_topics.yaml", allow_playback_repeats=True)
+@pytest.mark.default_cassette("me.yaml")
+async def test_mcp_finds_experts_using_synced_employee_topics(
+    studio_headers: dict[str, str],
+    api_client: httpx.AsyncClient,
+    postgres: AsyncConnection,
+) -> None:
+    async def find_matches(topic: str, max_hops: int = 1) -> list[dict[str, Any]]:
+        response = await api_client.post(
+            "/mcp/",
+            headers=studio_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "find_experts",
+                    "arguments": {"topic": topic, "max_hops": max_hops},
+                },
+            },
+        )
+        assert response.status_code == 200
+        result = response.json()["result"]
+        assert not result["isError"], result
+        matches: list[dict[str, Any]] = result["structuredContent"]["matches"]
+        return matches
+
+    sync = await api_client.post("/api/v1/employees/sync", json={"limit_count": 2})
+    assert sync.status_code == 200
+    assert "event: complete" in sync.text
+
+    for topic, relationship, score in (
+        ("Python", "competency", 1.0),
+        ("Sustainability", "interest", 0.6),
+        ("Project coordination", "responsibility", 0.8),
+    ):
+        matches = await find_matches(topic)
+        assert {match["person"]["name"] for match in matches} == {
+            "Noor de Vries",
+            "Sam de Vries",
+        }
+        assert len(matches) == 2
+        for match in matches:
+            assert match["score"] == score
+            assert match["path"] == [
+                {
+                    "source": {"kind": "topic", "name": topic},
+                    "relationship": relationship,
+                    "target": match["person"],
+                }
+            ]
+
+    assert await find_matches("python") == []
+
+    # Leave the TypeDB relation in place to exercise missing publication backing.
+    cursor = await postgres.execute(
+        """DELETE FROM graph_provenance
+           WHERE source_type = 'microsoft_graph' AND source_id = 'employee-1'
+             AND fact_type = 'competency'"""
+    )
+    assert cursor.rowcount == 2
+    assert [match["person"]["name"] for match in await find_matches("Python")] == [
+        "Sam de Vries"
+    ]
+
+    topic = {"kind": "topic", "source": "graph", "id": "Python"}
+    project = {"kind": "project", "source": "local", "id": "training"}
+    person = {"kind": "person", "source": "local", "id": "instructor"}
+    saved = await api_client.put(
+        f"/api/v1/annotations/{uuid4()}",
+        json={
+            "name": "Python training",
+            "edited_at": None,
+            "payload": {
+                "entities": [
+                    {**project, "project_name": "Python training"},
+                    {**person, "given_name": "Casey", "surname": "Instructor"},
+                ],
+                "relations": [
+                    {"kind": "topic_assignment", "topic": topic, "subject": project},
+                    {
+                        "kind": "project_management",
+                        "project": project,
+                        "person": person,
+                    },
+                ],
+            },
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    direct, indirect = await find_matches("Python", max_hops=2)
+    assert direct["person"]["name"] == "Sam de Vries"
+    assert indirect["person"]["name"] == "Casey Instructor"
+    assert [step["relationship"] for step in indirect["path"]] == [
+        "topic_assignment",
+        "project_management",
+    ]
 
 
 def test_mcp_lists_expertise_only_after_authentication(

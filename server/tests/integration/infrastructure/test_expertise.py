@@ -2,7 +2,7 @@ import json
 from contextlib import closing
 from dataclasses import asdict
 
-from typedb.driver import TransactionType
+from typedb.driver import Transaction, TransactionType
 
 from domain.models.annotations.publication import (
     AnnotationGraphEntity,
@@ -10,8 +10,10 @@ from domain.models.annotations.publication import (
     AnnotationGraphRelation,
     AnnotationGraphRole,
 )
-from domain.ports.expertise.search import ExpertiseSearchRequest
-from infrastructure.expertise.typedb import _rank_expertise
+from domain.ports.expertise.search import ExpertiseMatch, ExpertiseSearchRequest
+from infrastructure.annotations.publication.intent import build_annotation_fact_id
+from infrastructure.expertise.candidates import read_expertise_candidates
+from infrastructure.expertise.typedb import _rank_expertise, _select_authorized_links
 from infrastructure.shared.typedb.client import TypeDbClient
 from infrastructure.shared.typedb.query import execute
 
@@ -26,8 +28,8 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
         AnnotationGraphRelation(
             kind="competency",
             roles=(
-                AnnotationGraphRole(name="topic", player=topic),
                 AnnotationGraphRole(name="subject", player=document),
+                AnnotationGraphRole(name="topic", player=topic),
             ),
         ),
         AnnotationGraphRelation(
@@ -61,7 +63,29 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
         ),
     ]
     request = ExpertiseSearchRequest(topic=topic.id)
-    files = {("drive", "item"): "Hydrology report"}
+    document_names = {document.id: "Hydrology report"}
+
+    def find_matches(
+        transaction: Transaction,
+        authorized_facts: list[AnnotationGraphFact],
+        accessible_documents: dict[str, str],
+    ) -> list[ExpertiseMatch]:
+        candidates = read_expertise_candidates(transaction, request)
+        links = _select_authorized_links(
+            candidates,
+            {build_annotation_fact_id(fact) for fact in authorized_facts},
+            set(),
+            accessible_documents,
+        )
+        return _rank_expertise(
+            transaction,
+            request,
+            links,
+            accessible_documents,
+            authorized_facts,
+            {"channel-2"},
+        ).matches
+
     with closing(TypeDbClient()) as client:
         with client.sync_transaction(TransactionType.WRITE) as transaction:
             execute(
@@ -77,12 +101,7 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
             )
             transaction.commit()
         with client.sync_transaction(TransactionType.READ) as transaction:
-            assert (
-                _rank_expertise(
-                    transaction, request, facts, {}, files, {"channel-2"}
-                ).matches
-                == []
-            )
+            assert find_matches(transaction, facts, document_names) == []
         with client.sync_transaction(TransactionType.WRITE) as transaction:
             execute(
                 transaction,
@@ -102,19 +121,11 @@ def test_expertise_uses_live_typedb_relationships_and_confirmed_files(
             )
             transaction.commit()
         with client.sync_transaction(TransactionType.READ) as transaction:
-            assert (
-                _rank_expertise(
-                    transaction, request, facts, {}, {}, {"channel-2"}
-                ).matches
-                == []
-            )
-            matches = _rank_expertise(
-                transaction, request, facts, {}, files, {"channel-2"}
-            ).matches
-
-            restricted = _rank_expertise(
-                transaction, request, relationship_facts, {}, files, {"channel-2"}
-            ).matches[0]
+            assert find_matches(transaction, facts, {}) == []
+            matches = find_matches(transaction, facts, document_names)
+            restricted = find_matches(transaction, relationship_facts, document_names)[
+                0
+            ]
 
     assert asdict(restricted.path[0].target)["title"] is None
     assert [channel.emails for channel in restricted.person.contact_channels] == [

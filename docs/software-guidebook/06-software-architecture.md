@@ -105,7 +105,7 @@ Both keep unsaved drafts in browser storage and use the same HTTP client for sav
 
 FastMCP runs inside the HAN backend.
 Requests pass through authentication before dispatch, and expertise lookup uses the verified reader identity to scope its evidence.
-PostgreSQL supplies publication and provenance records, while TypeDB supplies the current graph relationships. [External interfaces](07-external-interfaces.md) · [MCP code](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/mcp)
+The search discovers candidate paths from the requested topic in TypeDB, checks their publication backing in PostgreSQL, and ranks the paths supported by sources the reader can use. [External interfaces](07-external-interfaces.md) · [Expertise search](https://github.com/AIM-kennisplatformen/database-builder-HAN/tree/main/server/src/infrastructure/expertise)
 
 ```plantuml
 {{#include diagrams/mcp-service-components.puml}}
