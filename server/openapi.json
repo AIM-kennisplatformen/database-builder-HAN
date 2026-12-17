@@ -992,7 +992,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnnotationPayload"
+                "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationPayload"
               }
             }
           }
@@ -2408,7 +2408,7 @@
         ],
         "title": "AnnotationAccessErrorResponse"
       },
-      "AnnotationContactCard": {
+      "AnnotationContactCard-Output": {
         "properties": {
           "source": {
             "$ref": "#/components/schemas/AnnotationReferenceSource"
@@ -2464,7 +2464,7 @@
         ],
         "title": "AnnotationContactCard"
       },
-      "AnnotationContactChannel": {
+      "AnnotationContactChannel-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2472,10 +2472,10 @@
             "title": "Kind"
           },
           "information": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__contact_card___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__contact_card___-Output"
           },
           "contactable": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__person____project____organization___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__person____project____organization___-Output"
           }
         },
         "additionalProperties": false,
@@ -2487,7 +2487,7 @@
         ],
         "title": "AnnotationContactChannel"
       },
-      "AnnotationDocument": {
+      "AnnotationDocument-Output": {
         "properties": {
           "source": {
             "$ref": "#/components/schemas/AnnotationReferenceSource"
@@ -2513,7 +2513,7 @@
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2529,7 +2529,7 @@
         ],
         "title": "AnnotationDocument"
       },
-      "AnnotationDocumentContribution": {
+      "AnnotationDocumentContribution-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2540,14 +2540,14 @@
             "title": "Kind"
           },
           "document": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__document___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__document___-Output"
           },
           "person": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__person___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__person___-Output"
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2563,7 +2563,7 @@
         ],
         "title": "AnnotationDocumentContribution"
       },
-      "AnnotationEmployment": {
+      "AnnotationEmployment-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2571,10 +2571,10 @@
             "title": "Kind"
           },
           "employee": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__person___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__person___-Output"
           },
           "employer": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__organization___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__organization___-Output"
           },
           "job_title": {
             "anyOf": [
@@ -2597,32 +2597,32 @@
         ],
         "title": "AnnotationEmployment"
       },
-      "AnnotationEntity": {
+      "AnnotationEntity-Output": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/AnnotationPerson"
+            "$ref": "#/components/schemas/AnnotationPerson-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationContactCard"
+            "$ref": "#/components/schemas/AnnotationContactCard-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationProject"
+            "$ref": "#/components/schemas/AnnotationProject-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationDocument"
+            "$ref": "#/components/schemas/AnnotationDocument-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationTopic"
+            "$ref": "#/components/schemas/AnnotationTopic-Output"
           }
         ],
         "discriminator": {
           "propertyName": "kind",
           "mapping": {
-            "contact_card": "#/components/schemas/AnnotationContactCard",
-            "document": "#/components/schemas/AnnotationDocument",
-            "person": "#/components/schemas/AnnotationPerson",
-            "project": "#/components/schemas/AnnotationProject",
-            "topic": "#/components/schemas/AnnotationTopic"
+            "contact_card": "#/components/schemas/AnnotationContactCard-Output",
+            "document": "#/components/schemas/AnnotationDocument-Output",
+            "person": "#/components/schemas/AnnotationPerson-Output",
+            "project": "#/components/schemas/AnnotationProject-Output",
+            "topic": "#/components/schemas/AnnotationTopic-Output"
           }
         }
       },
@@ -2669,7 +2669,7 @@
         "type": "string",
         "minLength": 1
       },
-      "AnnotationMetadata": {
+      "AnnotationMetadata-Output": {
         "properties": {
           "key": {
             "type": "string",
@@ -2698,11 +2698,11 @@
           "contact_card"
         ]
       },
-      "AnnotationPayload": {
+      "AnnotationPayload-Output": {
         "properties": {
           "entities": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationEntity"
+              "$ref": "#/components/schemas/AnnotationEntity-Output"
             },
             "type": "array",
             "title": "Entities",
@@ -2710,7 +2710,7 @@
           },
           "relations": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationRelation"
+              "$ref": "#/components/schemas/AnnotationRelation-Output"
             },
             "type": "array",
             "title": "Relations",
@@ -2721,7 +2721,13 @@
         "type": "object",
         "title": "AnnotationPayload"
       },
-      "AnnotationPerson": {
+      "AnnotationPayloadValue-Input": {
+        "$ref": "#/components/schemas/serialization__annotations__AnnotationPayload-Input"
+      },
+      "AnnotationPayloadValue-Output": {
+        "$ref": "#/components/schemas/AnnotationPayload-Output"
+      },
+      "AnnotationPerson-Output": {
         "properties": {
           "source": {
             "$ref": "#/components/schemas/AnnotationReferenceSource"
@@ -2770,7 +2776,7 @@
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2786,7 +2792,7 @@
         ],
         "title": "AnnotationPerson"
       },
-      "AnnotationProject": {
+      "AnnotationProject-Output": {
         "properties": {
           "source": {
             "$ref": "#/components/schemas/AnnotationReferenceSource"
@@ -2835,7 +2841,7 @@
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2851,7 +2857,7 @@
         ],
         "title": "AnnotationProject"
       },
-      "AnnotationProjectMaterial": {
+      "AnnotationProjectMaterial-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2859,14 +2865,14 @@
             "title": "Kind"
           },
           "project": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__project___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__project___-Output"
           },
           "document": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__document___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__document___-Output"
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2882,7 +2888,7 @@
         ],
         "title": "AnnotationProjectMaterial"
       },
-      "AnnotationProjectParticipation": {
+      "AnnotationProjectParticipation-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2893,14 +2899,14 @@
             "title": "Kind"
           },
           "project": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__project___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__project___-Output"
           },
           "person": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__person___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__person___-Output"
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -2916,7 +2922,7 @@
         ],
         "title": "AnnotationProjectParticipation"
       },
-      "AnnotationProjectStructure": {
+      "AnnotationProjectStructure-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2924,10 +2930,10 @@
             "title": "Kind"
           },
           "parent": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__project___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__project___-Output"
           },
           "child": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__project___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__project___-Output"
           }
         },
         "additionalProperties": false,
@@ -2946,7 +2952,7 @@
           "graph"
         ]
       },
-      "AnnotationReference_Literal__contact_card___": {
+      "AnnotationReference_Literal__contact_card___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2969,7 +2975,7 @@
         ],
         "title": "AnnotationReference[Literal['contact_card']]"
       },
-      "AnnotationReference_Literal__document___": {
+      "AnnotationReference_Literal__document___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -2992,7 +2998,7 @@
         ],
         "title": "AnnotationReference[Literal['document']]"
       },
-      "AnnotationReference_Literal__organization___": {
+      "AnnotationReference_Literal__organization___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3015,7 +3021,7 @@
         ],
         "title": "AnnotationReference[Literal['organization']]"
       },
-      "AnnotationReference_Literal__person___": {
+      "AnnotationReference_Literal__person___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3038,7 +3044,7 @@
         ],
         "title": "AnnotationReference[Literal['person']]"
       },
-      "AnnotationReference_Literal__person____project____document___": {
+      "AnnotationReference_Literal__person____project____document___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3065,7 +3071,7 @@
         ],
         "title": "AnnotationReference[Literal['person', 'project', 'document']]"
       },
-      "AnnotationReference_Literal__person____project____organization___": {
+      "AnnotationReference_Literal__person____project____organization___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3092,7 +3098,7 @@
         ],
         "title": "AnnotationReference[Literal['person', 'project', 'organization']]"
       },
-      "AnnotationReference_Literal__project___": {
+      "AnnotationReference_Literal__project___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3115,7 +3121,7 @@
         ],
         "title": "AnnotationReference[Literal['project']]"
       },
-      "AnnotationReference_Literal__topic___": {
+      "AnnotationReference_Literal__topic___-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3138,52 +3144,52 @@
         ],
         "title": "AnnotationReference[Literal['topic']]"
       },
-      "AnnotationRelation": {
+      "AnnotationRelation-Output": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/AnnotationContactChannel"
+            "$ref": "#/components/schemas/AnnotationContactChannel-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationEmployment"
+            "$ref": "#/components/schemas/AnnotationEmployment-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationProjectStructure"
+            "$ref": "#/components/schemas/AnnotationProjectStructure-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationProjectMaterial"
+            "$ref": "#/components/schemas/AnnotationProjectMaterial-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationDocumentContribution"
+            "$ref": "#/components/schemas/AnnotationDocumentContribution-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationProjectParticipation"
+            "$ref": "#/components/schemas/AnnotationProjectParticipation-Output"
           },
           {
-            "$ref": "#/components/schemas/AnnotationTopicAssignment"
+            "$ref": "#/components/schemas/AnnotationTopicAssignment-Output"
           }
         ],
         "discriminator": {
           "propertyName": "kind",
           "mapping": {
-            "authoring": "#/components/schemas/AnnotationDocumentContribution",
-            "competency": "#/components/schemas/AnnotationTopicAssignment",
-            "contact_channel": "#/components/schemas/AnnotationContactChannel",
-            "document_contribution": "#/components/schemas/AnnotationDocumentContribution",
-            "employment": "#/components/schemas/AnnotationEmployment",
-            "interest": "#/components/schemas/AnnotationTopicAssignment",
-            "project_management": "#/components/schemas/AnnotationProjectParticipation",
-            "project_material": "#/components/schemas/AnnotationProjectMaterial",
-            "project_participation": "#/components/schemas/AnnotationProjectParticipation",
-            "project_structure": "#/components/schemas/AnnotationProjectStructure",
-            "responsibility": "#/components/schemas/AnnotationTopicAssignment",
-            "topic_assignment": "#/components/schemas/AnnotationTopicAssignment"
+            "authoring": "#/components/schemas/AnnotationDocumentContribution-Output",
+            "competency": "#/components/schemas/AnnotationTopicAssignment-Output",
+            "contact_channel": "#/components/schemas/AnnotationContactChannel-Output",
+            "document_contribution": "#/components/schemas/AnnotationDocumentContribution-Output",
+            "employment": "#/components/schemas/AnnotationEmployment-Output",
+            "interest": "#/components/schemas/AnnotationTopicAssignment-Output",
+            "project_management": "#/components/schemas/AnnotationProjectParticipation-Output",
+            "project_material": "#/components/schemas/AnnotationProjectMaterial-Output",
+            "project_participation": "#/components/schemas/AnnotationProjectParticipation-Output",
+            "project_structure": "#/components/schemas/AnnotationProjectStructure-Output",
+            "responsibility": "#/components/schemas/AnnotationTopicAssignment-Output",
+            "topic_assignment": "#/components/schemas/AnnotationTopicAssignment-Output"
           }
         }
       },
       "AnnotationResponse": {
         "properties": {
           "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
+            "$ref": "#/components/schemas/AnnotationPayloadValue-Output"
           },
           "edited_by": {
             "type": "string",
@@ -3206,7 +3212,7 @@
       "AnnotationSaveRequestBody": {
         "properties": {
           "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
+            "$ref": "#/components/schemas/AnnotationPayloadValue-Input"
           },
           "edited_at": {
             "anyOf": [
@@ -3228,7 +3234,7 @@
         ],
         "title": "AnnotationSaveRequestBody"
       },
-      "AnnotationTopic": {
+      "AnnotationTopic-Output": {
         "properties": {
           "source": {
             "$ref": "#/components/schemas/AnnotationReferenceSource"
@@ -3254,7 +3260,7 @@
           },
           "metadata": {
             "items": {
-              "$ref": "#/components/schemas/AnnotationMetadata"
+              "$ref": "#/components/schemas/AnnotationMetadata-Output"
             },
             "type": "array",
             "title": "Metadata",
@@ -3270,7 +3276,7 @@
         ],
         "title": "AnnotationTopic"
       },
-      "AnnotationTopicAssignment": {
+      "AnnotationTopicAssignment-Output": {
         "properties": {
           "kind": {
             "type": "string",
@@ -3283,10 +3289,10 @@
             "title": "Kind"
           },
           "topic": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__topic___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__topic___-Output"
           },
           "subject": {
-            "$ref": "#/components/schemas/AnnotationReference_Literal__person____project____document___"
+            "$ref": "#/components/schemas/AnnotationReference_Literal__person____project____document___-Output"
           }
         },
         "additionalProperties": false,
@@ -3328,33 +3334,16 @@
         ],
         "title": "Body_upload_rha_workbook_api_v1_ubwfris_snapshots_rha_post"
       },
-      "DocumentDefaultsPayload": {
-        "properties": {
-          "entities": {
-            "items": {
-              "$ref": "#/components/schemas/AnnotationEntity"
-            },
-            "type": "array",
-            "title": "Entities",
-            "default": []
-          },
-          "relations": {
-            "items": {
-              "$ref": "#/components/schemas/AnnotationRelation"
-            },
-            "type": "array",
-            "title": "Relations",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "DocumentDefaultsPayload"
+      "DocumentDefaultsPayloadValue-Input": {
+        "$ref": "#/components/schemas/serialization__annotations__AnnotationPayload-Input"
+      },
+      "DocumentDefaultsPayloadValue-Output": {
+        "$ref": "#/components/schemas/AnnotationPayload-Output"
       },
       "DocumentDefaultsResponse": {
         "properties": {
           "payload": {
-            "$ref": "#/components/schemas/DocumentDefaultsPayload"
+            "$ref": "#/components/schemas/DocumentDefaultsPayloadValue-Output"
           },
           "edited_by": {
             "type": "string",
@@ -3377,7 +3366,7 @@
       "DocumentDefaultsSaveRequestBody": {
         "properties": {
           "payload": {
-            "$ref": "#/components/schemas/DocumentDefaultsPayload"
+            "$ref": "#/components/schemas/DocumentDefaultsPayloadValue-Input"
           },
           "edited_at": {
             "anyOf": [
@@ -3584,7 +3573,7 @@
             "title": "Folder Name"
           },
           "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
+            "$ref": "#/components/schemas/AnnotationPayloadValue-Output"
           }
         },
         "type": "object",
@@ -3885,7 +3874,7 @@
             "title": "Published Revision At"
           },
           "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
+            "$ref": "#/components/schemas/AnnotationPayloadValue-Output"
           }
         },
         "type": "object",
@@ -3908,7 +3897,7 @@
             "title": "Name"
           },
           "payload": {
-            "$ref": "#/components/schemas/AnnotationPayload"
+            "$ref": "#/components/schemas/AnnotationPayloadValue-Input"
           },
           "edited_at": {
             "anyOf": [
@@ -4142,6 +4131,1534 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "domain__models__annotations__payload__AnnotationContactCard": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "contact_card",
+            "title": "Kind"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationContactCard"
+      },
+      "domain__models__annotations__payload__AnnotationContactChannel": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "contact_channel",
+            "title": "Kind"
+          },
+          "information": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__contact_card___"
+          },
+          "contactable": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "information",
+          "contactable"
+        ],
+        "title": "AnnotationContactChannel"
+      },
+      "domain__models__annotations__payload__AnnotationDocument": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationDocument"
+      },
+      "domain__models__annotations__payload__AnnotationDocumentContribution": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document_contribution",
+              "authoring"
+            ],
+            "title": "Kind"
+          },
+          "document": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__document___"
+          },
+          "person": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__person___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "document",
+          "person"
+        ],
+        "title": "AnnotationDocumentContribution"
+      },
+      "domain__models__annotations__payload__AnnotationEmployment": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "employment",
+            "title": "Kind"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__person___"
+          },
+          "employer": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__organization___"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "employee",
+          "employer"
+        ],
+        "title": "AnnotationEmployment"
+      },
+      "domain__models__annotations__payload__AnnotationEntity": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationPerson"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationContactCard"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationProject"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationDocument"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationTopic"
+          }
+        ]
+      },
+      "domain__models__annotations__payload__AnnotationMetadata": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "AnnotationMetadata"
+      },
+      "domain__models__annotations__payload__AnnotationPayload": {
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationEntity"
+            },
+            "type": "array",
+            "title": "Entities",
+            "default": []
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationRelation"
+            },
+            "type": "array",
+            "title": "Relations",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "AnnotationPayload"
+      },
+      "domain__models__annotations__payload__AnnotationPerson": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "person",
+            "title": "Kind"
+          },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given Name"
+          },
+          "surname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surname"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationPerson"
+      },
+      "domain__models__annotations__payload__AnnotationProject": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "project",
+            "title": "Kind"
+          },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "project_id_manual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id Manual"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationProject"
+      },
+      "domain__models__annotations__payload__AnnotationProjectMaterial": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project_material",
+            "title": "Kind"
+          },
+          "project": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__project___"
+          },
+          "document": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__document___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "project",
+          "document"
+        ],
+        "title": "AnnotationProjectMaterial"
+      },
+      "domain__models__annotations__payload__AnnotationProjectParticipation": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "project_participation",
+              "project_management"
+            ],
+            "title": "Kind"
+          },
+          "project": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__project___"
+          },
+          "person": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__person___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "project",
+          "person"
+        ],
+        "title": "AnnotationProjectParticipation"
+      },
+      "domain__models__annotations__payload__AnnotationProjectStructure": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project_structure",
+            "title": "Kind"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__project___"
+          },
+          "child": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__project___"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "parent",
+          "child"
+        ],
+        "title": "AnnotationProjectStructure"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__contact_card___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "contact_card",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__document___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__organization___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "organization",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__person___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "person",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "project",
+              "document"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__person____project____organization___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "project",
+              "organization"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__project___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationReference_Literal__topic___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "topic",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference"
+      },
+      "domain__models__annotations__payload__AnnotationRelation": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationContactChannel"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationEmployment"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationProjectStructure"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationProjectMaterial"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationDocumentContribution"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationProjectParticipation"
+          },
+          {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationTopicAssignment"
+          }
+        ]
+      },
+      "domain__models__annotations__payload__AnnotationTopic": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "topic",
+            "title": "Kind"
+          },
+          "topic_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Name"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationTopic"
+      },
+      "domain__models__annotations__payload__AnnotationTopicAssignment": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "topic_assignment",
+              "competency",
+              "interest",
+              "responsibility"
+            ],
+            "title": "Kind"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__topic___"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/domain__models__annotations__payload__AnnotationReference_Literal__person____project____document___"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "topic",
+          "subject"
+        ],
+        "title": "AnnotationTopicAssignment"
+      },
+      "serialization__annotations__AnnotationContactCard": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "contact_card",
+            "title": "Kind"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationContactCard"
+      },
+      "serialization__annotations__AnnotationContactChannel": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "contact_channel",
+            "title": "Kind"
+          },
+          "information": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__contact_card___"
+          },
+          "contactable": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__person____project____organization___"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "information",
+          "contactable"
+        ],
+        "title": "AnnotationContactChannel"
+      },
+      "serialization__annotations__AnnotationDocument": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationDocument"
+      },
+      "serialization__annotations__AnnotationDocumentContribution": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document_contribution",
+              "authoring"
+            ],
+            "title": "Kind"
+          },
+          "document": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__document___"
+          },
+          "person": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__person___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "document",
+          "person"
+        ],
+        "title": "AnnotationDocumentContribution"
+      },
+      "serialization__annotations__AnnotationEmployment": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "employment",
+            "title": "Kind"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__person___"
+          },
+          "employer": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__organization___"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "employee",
+          "employer"
+        ],
+        "title": "AnnotationEmployment"
+      },
+      "serialization__annotations__AnnotationEntity": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationPerson"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationContactCard"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationProject"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationDocument"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationTopic"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "contact_card": "#/components/schemas/serialization__annotations__AnnotationContactCard",
+            "document": "#/components/schemas/serialization__annotations__AnnotationDocument",
+            "person": "#/components/schemas/serialization__annotations__AnnotationPerson",
+            "project": "#/components/schemas/serialization__annotations__AnnotationProject",
+            "topic": "#/components/schemas/serialization__annotations__AnnotationTopic"
+          }
+        }
+      },
+      "serialization__annotations__AnnotationMetadata": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "AnnotationMetadata"
+      },
+      "serialization__annotations__AnnotationPayload-Input": {
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationEntity"
+            },
+            "type": "array",
+            "title": "Entities",
+            "default": []
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationRelation"
+            },
+            "type": "array",
+            "title": "Relations",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AnnotationPayload"
+      },
+      "serialization__annotations__AnnotationPerson": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "person",
+            "title": "Kind"
+          },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given Name"
+          },
+          "surname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surname"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationPerson"
+      },
+      "serialization__annotations__AnnotationProject": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "project",
+            "title": "Kind"
+          },
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "project_id_manual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id Manual"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationProject"
+      },
+      "serialization__annotations__AnnotationProjectMaterial": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project_material",
+            "title": "Kind"
+          },
+          "project": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__project___"
+          },
+          "document": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__document___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "project",
+          "document"
+        ],
+        "title": "AnnotationProjectMaterial"
+      },
+      "serialization__annotations__AnnotationProjectParticipation": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "project_participation",
+              "project_management"
+            ],
+            "title": "Kind"
+          },
+          "project": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__project___"
+          },
+          "person": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__person___"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "project",
+          "person"
+        ],
+        "title": "AnnotationProjectParticipation"
+      },
+      "serialization__annotations__AnnotationProjectStructure": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project_structure",
+            "title": "Kind"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__project___"
+          },
+          "child": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__project___"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "parent",
+          "child"
+        ],
+        "title": "AnnotationProjectStructure"
+      },
+      "serialization__annotations__AnnotationReference_Literal__contact_card___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "contact_card",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['contact_card']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__document___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['document']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__organization___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "organization",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['organization']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__person___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "person",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['person']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__person____project____document___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "project",
+              "document"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['person', 'project', 'document']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__person____project____organization___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "project",
+              "organization"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['person', 'project', 'organization']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__project___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "project",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['project']]"
+      },
+      "serialization__annotations__AnnotationReference_Literal__topic___": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "topic",
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "title": "AnnotationReference[Literal['topic']]"
+      },
+      "serialization__annotations__AnnotationRelation": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationContactChannel"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationEmployment"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationProjectStructure"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationProjectMaterial"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationDocumentContribution"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationProjectParticipation"
+          },
+          {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationTopicAssignment"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "authoring": "#/components/schemas/serialization__annotations__AnnotationDocumentContribution",
+            "competency": "#/components/schemas/serialization__annotations__AnnotationTopicAssignment",
+            "contact_channel": "#/components/schemas/serialization__annotations__AnnotationContactChannel",
+            "document_contribution": "#/components/schemas/serialization__annotations__AnnotationDocumentContribution",
+            "employment": "#/components/schemas/serialization__annotations__AnnotationEmployment",
+            "interest": "#/components/schemas/serialization__annotations__AnnotationTopicAssignment",
+            "project_management": "#/components/schemas/serialization__annotations__AnnotationProjectParticipation",
+            "project_material": "#/components/schemas/serialization__annotations__AnnotationProjectMaterial",
+            "project_participation": "#/components/schemas/serialization__annotations__AnnotationProjectParticipation",
+            "project_structure": "#/components/schemas/serialization__annotations__AnnotationProjectStructure",
+            "responsibility": "#/components/schemas/serialization__annotations__AnnotationTopicAssignment",
+            "topic_assignment": "#/components/schemas/serialization__annotations__AnnotationTopicAssignment"
+          }
+        }
+      },
+      "serialization__annotations__AnnotationTopic": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnnotationReferenceSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AnnotationId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "topic",
+            "title": "Kind"
+          },
+          "topic_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Name"
+          },
+          "metadata": {
+            "items": {
+              "$ref": "#/components/schemas/serialization__annotations__AnnotationMetadata"
+            },
+            "type": "array",
+            "title": "Metadata",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "kind"
+        ],
+        "title": "AnnotationTopic"
+      },
+      "serialization__annotations__AnnotationTopicAssignment": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "topic_assignment",
+              "competency",
+              "interest",
+              "responsibility"
+            ],
+            "title": "Kind"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__topic___"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/serialization__annotations__AnnotationReference_Literal__person____project____document___"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "topic",
+          "subject"
+        ],
+        "title": "AnnotationTopicAssignment"
       }
     },
     "securitySchemes": {
